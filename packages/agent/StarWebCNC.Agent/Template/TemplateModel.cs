@@ -11,7 +11,11 @@ public class MachineTemplate
 {
     public string Id { get; set; } = "";
     public string TemplateId { get; set; } = "";
+    public string CounterSourceKey { get; set; } = "";
+    [JsonIgnore]
+    public string EffectiveCounterSourceKey => string.IsNullOrWhiteSpace(CounterSourceKey) ? TemplateId : CounterSourceKey;
     public string Version { get; set; } = "";
+    public DateTimeOffset? UpdatedAt { get; set; }
     public string Name { get; set; } = "";
     public string? Description { get; set; }
 

@@ -11,3 +11,13 @@ services:
       - "127.0.0.1:8888:8888"
       - "127.0.0.1:8189:8189/udp"
       - "127.0.0.1:9997:9997"
+      - "127.0.0.1:8554:8554"
+  turn:
+    image: coturn/coturn:4.6.3
+    profiles: [webrtc]
+    restart: unless-stopped
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - ${CAMERA_TURN_CONFIG:-../agent-runtime/camera/turnserver.conf}:/etc/coturn/turnserver.conf:ro
+    ports:
+      - "127.0.0.1:3478:3478/tcp"

@@ -32,6 +32,9 @@ export default defineConfig({
           });
           proxy.on('proxyRes', (upstream, req, res) => {
             if (cameraStreamPath.test(req.url ?? '')) {
+              const cancel = () => { if (!res.writableEnded) upstream.destroy(); };
+              res.once('close', cancel);
+              upstream.once('end', () => res.off('close', cancel));
               upstream.once('aborted', () => res.destroy());
             }
           });

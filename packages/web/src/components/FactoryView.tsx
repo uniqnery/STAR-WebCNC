@@ -46,6 +46,8 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
 
   // 선택된 장비 (좌측 패널)
   const selectedMachine = machines.find((m) => m.machineId === selectedMachineId) ?? null;
+  const itemLabel = (item: LayoutItem) => item.type === 'machine'
+    ? machines.find(machine => machine.machineId === item.machineId)?.name || item.label : item.label;
 
   const [draggedItem, setDraggedItem] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
@@ -419,7 +421,7 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
                     fill="white" fontWeight="bold"
                     transform={`rotate(${-item.rotation}, ${W / 2}, ${H / 2})`}
                     style={{ filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.8))' }}>
-                    {item.label}
+                    {itemLabel(item)}
                   </text>
                 );
               })()}
@@ -770,14 +772,16 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
               return (
                 <div className="border-t border-gray-200 dark:border-gray-700 pt-3 space-y-2">
                   <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                    선택: {item.label || `(${item.type})`}
+                    선택: {itemLabel(item) || `(${item.type})`}
                   </p>
 
                   {/* 라벨 + 글씨 크기 */}
                   <div className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
                       <label className="text-xs text-gray-500">라벨</label>
-                      <input type="text" value={item.label}
+                      <input type="text" value={itemLabel(item)}
+                        readOnly={item.type === 'machine' && machines.some(machine => machine.machineId === item.machineId)}
+                        title={item.type === 'machine' ? '설비명은 설비 관리에서 변경할 수 있습니다.' : undefined}
                         onChange={(e) => updateItem(item.id, { label: e.target.value })}
                         className="w-full px-2 py-1 text-sm border rounded dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
                     </div>

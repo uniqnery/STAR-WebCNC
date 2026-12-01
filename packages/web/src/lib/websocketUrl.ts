@@ -1,6 +1,8 @@
 export function websocketUrl(location: Pick<Location, 'protocol' | 'host' | 'hostname'>, apiUrl = '', wsUrl = ''): string {
   if (wsUrl) {
-    const url = new URL(wsUrl);
+    const url = new URL(wsUrl, `${location.protocol}//${location.host}`);
+    if (url.protocol === 'http:') url.protocol = 'ws:';
+    if (url.protocol === 'https:') url.protocol = 'wss:';
     if (location.protocol === 'https:' && url.protocol === 'ws:') url.protocol = 'wss:';
     return url.toString();
   }

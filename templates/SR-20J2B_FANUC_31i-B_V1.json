@@ -1,0 +1,1182 @@
+{
+  "templateId": "SR-20J2B_FANUC_31i-B_V1",
+  "version": "1.0.0",
+  "name": "Star SR-20J2B (FANUC 32i-B)",
+  "description": "",
+  "cncType": "FANUC",
+  "seriesName": "0i-TF Plus",
+  "systemInfo": {
+    "cncType": "FANUC",
+    "maxAxes": 5,
+    "maxPaths": 2,
+    "modelName": "SB-20R2",
+    "seriesName": "0i-TF Plus",
+    "supportedOptions": [],
+    "coordinateDecimalPlaces": 4
+  },
+  "axisConfig": {
+    "path1": {
+      "axes": [
+        "X",
+        "Z",
+        "C",
+        "Y",
+        "A",
+        "CRG"
+      ],
+      "toolPrefix": "T0100 ~ T3523",
+      "spindleName": "S1"
+    },
+    "path2": {
+      "axes": [
+        "X",
+        "Z",
+        "C",
+        "A"
+      ],
+      "toolPrefix": "T2000 ~ T2900",
+      "spindleName": "S2"
+    },
+    "path3": {
+      "axes": null,
+      "toolPrefix": null,
+      "spindleName": null
+    }
+  },
+  "pmcMap": {
+    "status": {
+      "programEnd": {
+        "bit": 4,
+        "type": "R",
+        "address": 6002,
+        "dataType": "bit"
+      },
+      "alarmActive": null,
+      "cycleRunning": {
+        "bit": 0,
+        "type": "R",
+        "address": 6003,
+        "dataType": "bit"
+      },
+      "emergencyStop": {
+        "bit": 2,
+        "type": "R",
+        "address": 6001,
+        "dataType": "bit"
+      },
+      "operationMode": null
+    },
+    "control": {
+      "reset": {
+        "bit": 0,
+        "type": "R",
+        "address": 6103,
+        "dataType": "bit"
+      },
+      "feedHold": {
+        "bit": 3,
+        "type": "R",
+        "address": 6105,
+        "dataType": "bit"
+      },
+      "cycleStart": {
+        "bit": 4,
+        "type": "R",
+        "address": 6105,
+        "dataType": "bit"
+      },
+      "singleBlock": {
+        "bit": 1,
+        "type": "R",
+        "address": 6106,
+        "dataType": "bit"
+      }
+    },
+    "counters": {
+      "cycleTime": null,
+      "partCount": null,
+      "targetCount": null
+    },
+    "interlock": {
+      "doorClosed": {
+        "bit": 3,
+        "type": "R",
+        "address": 6001,
+        "dataType": "bit"
+      },
+      "chuckClamped": {
+        "bit": 2,
+        "type": "R",
+        "address": 6000,
+        "dataType": "bit"
+      },
+      "coolantLevel": {
+        "bit": 6,
+        "type": "R",
+        "address": 6001,
+        "dataType": "bit"
+      },
+      "spindleStopped": null
+    },
+    "scheduler": {
+      "loadable": null,
+      "dataReady": null,
+      "m20Complete": {
+        "bit": 4,
+        "type": "R",
+        "address": 6002,
+        "dataType": "bit"
+      }
+    }
+  },
+  "interlockConfig": {},
+  "interlockModules": {
+    "scheduler": {
+      "enabled": true,
+      "conditions": [
+        {
+          "id": "sc-door",
+          "name": "안전 도어 닫힘",
+          "pmcAddr": "R6001.3",
+          "expected": true,
+          "description": "안전 도어가 닫혀 있어야 스케줄 실행 가능"
+        }
+      ]
+    },
+    "remotePanel": {
+      "enabled": true,
+      "conditions": [
+        {
+          "id": "rp-door",
+          "name": "안전 도어 닫힘",
+          "pmcAddr": "R6001.3",
+          "expected": true,
+          "description": "안전 도어가 닫혀 있어야 원격 조작 가능"
+        },
+        {
+          "id": "rp-estop",
+          "name": "비상정지 해제",
+          "pmcAddr": "R6001.2",
+          "expected": false,
+          "description": "비상정지 해제 상태여야 함"
+        }
+      ]
+    },
+    "fileTransferIn": {
+      "enabled": false,
+      "conditions": []
+    },
+    "fileTransferOut": {
+      "enabled": false,
+      "conditions": []
+    }
+  },
+  "remoteControlInterlock": {
+    "remoteEnabled": null,
+    "emergencyStopOff": {
+      "bit": 2,
+      "type": "R",
+      "address": 6001,
+      "dataType": "bit"
+    },
+    "localOperationOff": null
+  },
+  "virtualPanel": {
+    "modeKeys": {
+      "jog": {
+        "keyId": "jog",
+        "keyType": "selector",
+        "pmcOutput": {
+          "bit": 0,
+          "type": "R",
+          "address": 6105,
+          "dataType": "bit"
+        },
+        "displayName": "JOG",
+        "pmcFeedback": {
+          "bit": 0,
+          "type": "R",
+          "address": 6005,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      },
+      "mdi": {
+        "keyId": "mdi",
+        "keyType": "selector",
+        "pmcOutput": {
+          "bit": 6,
+          "type": "R",
+          "address": 6104,
+          "dataType": "bit"
+        },
+        "displayName": "MDI",
+        "pmcFeedback": {
+          "bit": 6,
+          "type": "R",
+          "address": 6004,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      },
+      "ref": {
+        "keyId": "ref",
+        "keyType": "selector",
+        "pmcOutput": {
+          "bit": 2,
+          "type": "R",
+          "address": 6105,
+          "dataType": "bit"
+        },
+        "displayName": "ZERO RETURN",
+        "pmcFeedback": {
+          "bit": 2,
+          "type": "R",
+          "address": 6005,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      },
+      "edit": {
+        "keyId": "edit",
+        "keyType": "selector",
+        "pmcOutput": {
+          "bit": 4,
+          "type": "R",
+          "address": 6104,
+          "dataType": "bit"
+        },
+        "displayName": "EDIT",
+        "pmcFeedback": {
+          "bit": 4,
+          "type": "R",
+          "address": 6004,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      },
+      "handle": {
+        "keyId": "handle",
+        "keyType": "selector",
+        "pmcOutput": {
+          "bit": 7,
+          "type": "R",
+          "address": 6104,
+          "dataType": "bit"
+        },
+        "displayName": "HANDLE",
+        "pmcFeedback": {
+          "bit": 7,
+          "type": "R",
+          "address": 6004,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      },
+      "memory": {
+        "keyId": "memory",
+        "keyType": "selector",
+        "pmcOutput": {
+          "bit": 5,
+          "type": "R",
+          "address": 6104,
+          "dataType": "bit"
+        },
+        "displayName": "MEMORY",
+        "pmcFeedback": {
+          "bit": 5,
+          "type": "R",
+          "address": 6004,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      }
+    },
+    "overrides": {
+      "feedRate": null,
+      "spindleRate": null
+    },
+    "toggleKeys": {
+      "dryRun": null,
+      "blockSkip": null,
+      "singleBlock": {
+        "keyId": "singleBlock",
+        "keyType": "toggle",
+        "pmcOutput": {
+          "bit": 1,
+          "type": "R",
+          "address": 6106,
+          "dataType": "bit"
+        },
+        "displayName": "SINGLE BLOCK",
+        "pmcFeedback": {
+          "bit": 1,
+          "type": "R",
+          "address": 6006,
+          "dataType": "bit"
+        },
+        "safetyLevel": "caution",
+        "requiresInterlock": true
+      },
+      "optionalStop": {
+        "keyId": "optionalStop",
+        "keyType": "toggle",
+        "pmcOutput": {
+          "bit": 7,
+          "type": "R",
+          "address": 6105,
+          "dataType": "bit"
+        },
+        "displayName": "OPTIONAL STOP",
+        "pmcFeedback": {
+          "bit": 7,
+          "type": "R",
+          "address": 6005,
+          "dataType": "bit"
+        },
+        "safetyLevel": "normal",
+        "requiresInterlock": true
+      }
+    },
+    "controlKeys": {
+      "reset": {
+        "keyId": "reset",
+        "keyType": "momentary",
+        "pmcOutput": {
+          "bit": 0,
+          "type": "R",
+          "address": 6103,
+          "dataType": "bit"
+        },
+        "displayName": "RESET",
+        "pmcFeedback": null,
+        "safetyLevel": "caution",
+        "requiresInterlock": true
+      },
+      "feedHold": {
+        "keyId": "feedHold",
+        "keyType": "momentary",
+        "pmcOutput": {
+          "bit": 3,
+          "type": "R",
+          "address": 6105,
+          "dataType": "bit"
+        },
+        "displayName": "FEED HOLD",
+        "pmcFeedback": {
+          "bit": 3,
+          "type": "R",
+          "address": 6005,
+          "dataType": "bit"
+        },
+        "safetyLevel": "caution",
+        "requiresInterlock": true
+      },
+      "alarmClear": null,
+      "cycleStart": {
+        "keyId": "cycleStart",
+        "keyType": "momentary",
+        "pmcOutput": {
+          "bit": 4,
+          "type": "R",
+          "address": 6105,
+          "dataType": "bit"
+        },
+        "displayName": "CYCLE START",
+        "pmcFeedback": {
+          "bit": 4,
+          "type": "R",
+          "address": 6005,
+          "dataType": "bit"
+        },
+        "safetyLevel": "critical",
+        "requiresInterlock": true
+      }
+    }
+  },
+  "panelLayout": [
+    {
+      "id": "grp-head",
+      "keys": [
+        {
+          "id": "HEAD1",
+          "size": "normal",
+          "color": "gray",
+          "label": "HEAD 1",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6132.0",
+          "lampAddr": "D3.0"
+        },
+        {
+          "id": "HEAD2",
+          "size": "normal",
+          "color": "gray",
+          "label": "HEAD 2",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6133.0",
+          "lampAddr": "D3.1"
+        },
+        {
+          "id": "HEAD_CHANGE",
+          "size": "normal",
+          "color": "gray",
+          "label": "HEAD CHANGE",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": false,
+          "reqAddr": "R6131.0",
+          "lampAddr": ""
+        }
+      ],
+      "name": "HEAD"
+    },
+    {
+      "id": "grp-chuck",
+      "keys": [
+        {
+          "id": "MAIN_CHUCK",
+          "size": "normal",
+          "color": "gray",
+          "label": "MAIN CHUCKING",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6101.0",
+          "lampAddr": "Y54.3"
+        },
+        {
+          "id": "SUB_CHUCK",
+          "size": "normal",
+          "color": "gray",
+          "label": "SUB CHUCKING",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6103.0",
+          "lampAddr": "Y54.6"
+        }
+      ],
+      "name": "CHUCKING",
+      "sameRowAsPrev": true
+    },
+    {
+      "id": "grp-mode",
+      "keys": [
+        {
+          "id": "EDIT",
+          "size": "normal",
+          "color": "gray",
+          "label": "EDIT",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6136.0",
+          "lampAddr": "Y52.1"
+        },
+        {
+          "id": "MEMORY",
+          "size": "normal",
+          "color": "gray",
+          "label": "MEMORY",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6137.0",
+          "lampAddr": "Y52.2"
+        },
+        {
+          "id": "MDI",
+          "size": "normal",
+          "color": "gray",
+          "label": "MDI",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6138.0",
+          "lampAddr": "Y52.3"
+        },
+        {
+          "id": "JOG",
+          "size": "normal",
+          "color": "gray",
+          "label": "HANDLE",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6140.0",
+          "lampAddr": "Y52.5"
+        }
+      ],
+      "name": "MODE"
+    },
+    {
+      "id": "grp-op",
+      "keys": [
+        {
+          "id": "SINGLE_BLOCK",
+          "size": "normal",
+          "color": "gray",
+          "label": "AUTO POWER OFF",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6145.0",
+          "lampAddr": "Y53.1"
+        },
+        {
+          "id": "OPT_STOP",
+          "size": "normal",
+          "color": "gray",
+          "label": "AIR CUT",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6146.0",
+          "lampAddr": "D6.0"
+        },
+        {
+          "id": "AIR_CUT",
+          "size": "normal",
+          "color": "gray",
+          "label": "OPTINAL STOP",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6147.0",
+          "lampAddr": "Y53.4"
+        },
+        {
+          "id": "AUTO_PWR_OFF",
+          "size": "normal",
+          "color": "gray",
+          "label": "ONE CYCLE",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6148.0",
+          "lampAddr": "D1.6"
+        },
+        {
+          "id": "WORK_LIGHT",
+          "size": "normal",
+          "color": "gray",
+          "label": "SINGLE BLOCK",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6149.0",
+          "lampAddr": "Y53.6"
+        },
+        {
+          "id": "k-1774079767388-r2fj",
+          "size": "normal",
+          "color": "gray",
+          "label": "WORK LIGHT",
+          "timing": {
+            "holdMs": 300,
+            "timeoutMs": 2000,
+            "longPressMs": 1000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6150.0",
+          "lampAddr": "Y54.0"
+        }
+      ],
+      "name": "FUNCTION"
+    },
+    {
+      "id": "grp-cycle",
+      "keys": [
+        {
+          "id": "CYCLE_START",
+          "size": "large",
+          "color": "green",
+          "label": "CYCLE START",
+          "timing": {
+            "holdMs": 500,
+            "timeoutMs": 3000,
+            "longPressMs": 2000
+          },
+          "hasLamp": true,
+          "reqAddr": "R6144.0",
+          "lampAddr": "Y51.7"
+        },
+        {
+          "id": "E_STOP",
+          "size": "large",
+          "color": "yellow",
+          "label": "",
+          "timing": {
+            "holdMs": 1000,
+            "timeoutMs": 5000,
+            "longPressMs": 3000
+          },
+          "hasLamp": false,
+          "reqAddr": "R0.0",
+          "lampAddr": "R0.0"
+        },
+        {
+          "id": "RESET",
+          "size": "large",
+          "color": "gray",
+          "label": "RESET",
+          "timing": {
+            "holdMs": 500,
+            "timeoutMs": 3000,
+            "longPressMs": 1500
+          },
+          "hasLamp": false,
+          "reqAddr": "R6124.0",
+          "lampAddr": ""
+        }
+      ],
+      "name": "CYCLE"
+    }
+  ],
+  "topBarInterlock": {
+    "backup": {
+      "fields": [],
+      "interlockEnabled": false
+    },
+    "remote": {
+      "fields": [
+        {
+          "id": "tbi-1774959699426-p0up",
+          "label": "도어 닫힘",
+          "contact": "A",
+          "enabled": true,
+          "pmcAddr": "X9.3"
+        },
+        {
+          "id": "tbi-1774959701281-4fyg",
+          "label": "비상정지 해제",
+          "contact": "A",
+          "enabled": true,
+          "pmcAddr": "G8.4"
+        }
+      ],
+      "interlockEnabled": true
+    },
+    "transfer": {
+      "fields": [],
+      "interlockEnabled": false
+    },
+    "scheduler": {
+      "fields": [
+        {
+          "id": "sc-door",
+          "label": "머시닝 모드",
+          "contact": "A",
+          "enabled": true,
+          "pmcAddr": "X47.5"
+        },
+        {
+          "id": "tbi-1774961826472-1hzx",
+          "label": "비가동중",
+          "contact": "B",
+          "enabled": true,
+          "pmcAddr": "Y1.6"
+        }
+      ],
+      "interlockEnabled": true
+    },
+    "monitoring": {
+      "fields": [],
+      "interlockEnabled": true
+    }
+  },
+  "offsetConfig": {
+    "pageSize": 16,
+    "toolCount": 64
+  },
+  "counterConfig": {
+    "fields": [
+      {
+        "key": "preset",
+        "label": "PRESET",
+        "varNo": 10000,
+        "varType": "pcode",
+        "readonly": false
+      },
+      {
+        "key": "count",
+        "label": "COUNT",
+        "varNo": 900,
+        "varType": "macro",
+        "readonly": false
+      },
+      {
+        "key": "total",
+        "label": "TOTAL",
+        "varNo": 10001,
+        "varType": "pcode",
+        "readonly": false
+      }
+    ]
+  },
+  "toolLifeConfig": {
+    "paths": [
+      {
+        "pathNo": 1,
+        "columns": [
+          {
+            "key": "preset",
+            "label": "PRESET",
+            "varType": "pcode",
+            "readonly": false
+          },
+          {
+            "key": "count",
+            "label": "COUNT",
+            "varType": "pcode",
+            "readonly": true
+          }
+        ],
+        "entries": [
+          {
+            "id": "p1-t1",
+            "toolNo": "T0100",
+            "varNos": {
+              "count": 14280,
+              "preset": 14040
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t2",
+            "toolNo": "T0200",
+            "varNos": {
+              "count": 14284,
+              "preset": 14044
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t3",
+            "toolNo": "T0300",
+            "varNos": {
+              "count": 14288,
+              "preset": 14048
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t4",
+            "toolNo": "T0400",
+            "varNos": {
+              "count": 14292,
+              "preset": 14052
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t5",
+            "toolNo": "T0500",
+            "varNos": {
+              "count": 14296,
+              "preset": 14056
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t6",
+            "toolNo": "T0600",
+            "varNos": {
+              "count": 14300,
+              "preset": 14060
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650954386-rssl",
+            "toolNo": "",
+            "varNos": {},
+            "isSeparator": true
+          },
+          {
+            "id": "p1-t7",
+            "toolNo": "T1100",
+            "varNos": {
+              "count": 14340,
+              "preset": 14100
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t8",
+            "toolNo": "T1200",
+            "varNos": {
+              "count": 14344,
+              "preset": 14104
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "p1-t9",
+            "toolNo": "T1300",
+            "varNos": {
+              "count": 14348,
+              "preset": 14108
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650716219-tsw8",
+            "toolNo": "T1400",
+            "varNos": {
+              "count": 14352,
+              "preset": 14112
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650716992-sctt",
+            "toolNo": "T1500",
+            "varNos": {
+              "count": 14356,
+              "preset": 14116
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650965605-9r77",
+            "toolNo": "",
+            "varNos": {},
+            "isSeparator": true
+          },
+          {
+            "id": "tl-1795650717681-5992",
+            "toolNo": "T3100",
+            "varNos": {
+              "count": 14360,
+              "preset": 14120
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650718581-p92d",
+            "toolNo": "T3200",
+            "varNos": {
+              "count": 14364,
+              "preset": 14124
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650730926-ddwz",
+            "toolNo": "T3300",
+            "varNos": {
+              "count": 14368,
+              "preset": 14128
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650731669-y9n2",
+            "toolNo": "T3400",
+            "varNos": {
+              "count": 14372,
+              "preset": 14132
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "tl-1795650732201-hf36",
+            "toolNo": "T3500",
+            "varNos": {
+              "count": 14376,
+              "preset": 14136
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p1-T4100",
+            "toolNo": "T4100",
+            "varNos": {
+              "count": 14440,
+              "preset": 14200
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p1-T4200",
+            "toolNo": "T4200",
+            "varNos": {
+              "count": 14444,
+              "preset": 14204
+            },
+            "isSeparator": false
+          }
+        ]
+      },
+      {
+        "pathNo": 2,
+        "columns": [
+          {
+            "key": "preset",
+            "label": "PRESET",
+            "varType": "pcode",
+            "readonly": false
+          },
+          {
+            "key": "count",
+            "label": "COUNT",
+            "varType": "pcode",
+            "readonly": true
+          }
+        ],
+        "entries": [
+          {
+            "id": "sr20j2b-p2-T2100",
+            "toolNo": "T2100",
+            "varNos": {
+              "count": 14404,
+              "preset": 14164
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2200",
+            "toolNo": "T2200",
+            "varNos": {
+              "count": 14408,
+              "preset": 14168
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2300",
+            "toolNo": "T2300",
+            "varNos": {
+              "count": 14412,
+              "preset": 14172
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2400",
+            "toolNo": "T2400",
+            "varNos": {
+              "count": 14416,
+              "preset": 14176
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2500",
+            "toolNo": "T2500",
+            "varNos": {
+              "count": 14420,
+              "preset": 14180
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2600",
+            "toolNo": "T2600",
+            "varNos": {
+              "count": 14424,
+              "preset": 14184
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2700",
+            "toolNo": "T2700",
+            "varNos": {
+              "count": 14428,
+              "preset": 14188
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T2800",
+            "toolNo": "T2800",
+            "varNos": {
+              "count": 14432,
+              "preset": 14192
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T1100B",
+            "toolNo": "T1100B",
+            "varNos": {
+              "count": 14460,
+              "preset": 14220
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T1200B",
+            "toolNo": "T1200B",
+            "varNos": {
+              "count": 14464,
+              "preset": 14224
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T1300B",
+            "toolNo": "T1300B",
+            "varNos": {
+              "count": 14468,
+              "preset": 14228
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T1400B",
+            "toolNo": "T1400B",
+            "varNos": {
+              "count": 14472,
+              "preset": 14232
+            },
+            "isSeparator": false
+          },
+          {
+            "id": "sr20j2b-p2-T1500B",
+            "toolNo": "T1500B",
+            "varNos": {
+              "count": 14476,
+              "preset": 14236
+            },
+            "isSeparator": false
+          }
+        ]
+      }
+    ]
+  },
+  "schedulerConfig": {
+    "m20Addr": "R6020.0",
+    "countMode": "M20_EDGE",
+    "resetAddr": "R6124.0",
+    "countSignal": "scheduler.m20Complete",
+    "subHeadAddr": "R6133.0",
+    "countDisplay": {
+      "macroNo": 500,
+      "countMacroNo": 900,
+      "countVarType": "macro",
+      "cycleTimeAddr": "D96",
+      "presetMacroNo": 10000,
+      "presetVarType": "pcode",
+      "cycleTimeMultiplier": 4,
+      "counterEnableMacroNo": 10002,
+      "counterEnableOnValue": 1,
+      "counterEnableVarType": "pcode",
+      "counterEnableOffValue": 0,
+      "cycleTimeHmsStartAddr": "D97"
+    },
+    "mainHeadAddr": "R6132.0",
+    "maxQueueSize": 15,
+    "cycleStartAddr": "R6144.0",
+    "oneCycleStopAddr": "R6148.0",
+    "subHeadStatusAddr": "R6033.0",
+    "mainHeadStatusAddr": "R6032.0",
+    "path2OnlyTimeoutMs": 4000,
+    "path2OnlyConfirmAddr": "A209.7",
+    "oneCycleStopSupported": true,
+    "oneCycleStopPmcAddress": {
+      "bit": 0,
+      "type": "R",
+      "address": 6106,
+      "dataType": "bit"
+    },
+    "oneCycleStopStatusAddr": "R6048.0",
+    "path2OnlyTimeoutAction": "error",
+    "path2OnlyConfirmDelayMs": 500
+  },
+  "pmcMessages": [
+    {
+      "id": "pmc-msg-1",
+      "message": "ARE YOU SURE OF \"AIR CUT\" MODE ?",
+      "pmcAddr": "A209.5"
+    },
+    {
+      "id": "pmc-msg-2",
+      "message": "ARE YOU SURE OF PATH2 MODE ?",
+      "pmcAddr": "A209.6"
+    },
+    {
+      "id": "msg-1774260697202",
+      "message": "AUTOMATIC BARFEEDER NOT READY",
+      "pmcAddr": "A207.6"
+    },
+    {
+      "id": "msg-1775141265617",
+      "message": "OVERRIDE IS NOT 100%",
+      "pmcAddr": "A206.1"
+    },
+    {
+      "id": "msg-1775867255411",
+      "message": "COOLANT 1 KEY IS OFF",
+      "pmcAddr": "A208.3"
+    }
+  ],
+  "capabilities": {
+    "hasCAxis": true,
+    "hasYAxis": true,
+    "scheduler": true,
+    "monitoring": true,
+    "alarmHistory": true,
+    "fileTransfer": true,
+    "hasSubSpindle": true,
+    "remoteControl": true
+  },
+  "extraPmcAddrs": [
+    "R6035.0",
+    "R551.0"
+  ]
+}

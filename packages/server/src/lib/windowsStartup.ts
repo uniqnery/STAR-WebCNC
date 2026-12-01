@@ -4,7 +4,9 @@ import os from 'os';
 import { promisify } from 'util';
 
 const exec = promisify(execFile);
-const script = path.resolve(__dirname, '../../../../tools/windows-startup.ps1');
+const script = process.env.INSTALLATION_ROOT
+  ? path.join(process.env.INSTALLATION_ROOT, 'runtime', 'startup.ps1')
+  : path.resolve(__dirname, '../../../../tools/windows-startup.ps1');
 let changeInProgress = false;
 
 export interface WindowsStartupStatus {

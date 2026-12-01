@@ -95,9 +95,10 @@ class ApiClient {
     }
   }
 
-  async get<T>(path: string): Promise<ApiResponse<T>> {
+  async get<T>(path: string, options?: { signal: AbortSignal }): Promise<ApiResponse<T>> {
     return this.request<T>(`${this.baseUrl}${path}`, {
       method: 'GET',
+      signal: options?.signal,
       headers: this.getHeaders(),
       credentials: 'include',
     });
@@ -709,6 +710,26 @@ export const layoutApi = {
 };
 
 export const cameraServerApi = {
+  stopStream: (id: string, viewer: string) => fetch(`/api/camera/${encodeURIComponent(id)}/stream/${encodeURIComponent(viewer)}`, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}` }, keepalive: true }),
+  keepStreamAlive: (id: string, viewer: string) => fetch(`/api/camera/${encodeURIComponent(id)}/stream/${encodeURIComponent(viewer)}/keepalive`, {
+    method: 'POST', headers: { Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}` } }),
+  discover: (camera: { id: string; ipAddress: string; rtspPort: number; username: string; password: string; streamPath: string; manual: boolean }) =>
+    api.post<{ streamPath: string }>('/api/camera/discover', camera),
+  playback: (cameraId: string, signal: AbortSignal) => api.get<import('./cameraRtc').CameraPlayback>(`/api/camera/${cameraId}/playback`, { signal }),
+  rtcOffer: async (cameraId: string, sdp: string, signal: AbortSignal) => {
+    const response = await fetch(`/api/camera/${encodeURIComponent(cameraId)}/rtc`, { method: 'POST', headers: { 'Content-Type': 'application/sdp', Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}` }, body: sdp, signal });
+    if (!response.ok) throw new Error('Video connection unavailable');
+    const result = await response.json();
+    if (!result.success || !result.data) throw new Error('Video connection unavailable');
+    return result.data as { sdp: string; session: string };
+  },
+  rtcKeepAlive: async (cameraId: string, session: string) => {
+    const result = await api.post(`/api/camera/${encodeURIComponent(cameraId)}/rtc/${encodeURIComponent(session)}/keepalive`, {});
+    if (!result.success) throw new Error('Camera session unavailable');
+    return result;
+  },
+  rtcRemove: (cameraId: string, session: string) => fetch(`/api/camera/${encodeURIComponent(cameraId)}/rtc/${encodeURIComponent(session)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}` }, keepalive: true }),
   /** 서버에 저장된 카메라 설정 목록 조회 */
   getConfigs: () =>
     api.get<unknown[]>('/api/camera/configs'),

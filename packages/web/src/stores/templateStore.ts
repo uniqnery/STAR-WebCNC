@@ -282,6 +282,7 @@ export interface Capabilities {
 export interface CncTemplate {
   id: string;
   templateId: string;
+  readonly counterSourceKey?: string;
   version: string;
   name: string;
   description: string;
@@ -845,6 +846,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
     const localId = `tpl-${Date.now()}`;
     const dup: CncTemplate = {
       ...structuredClone(src),
+        counterSourceKey: undefined,
       id: localId,
       templateId: `${src.templateId}-copy-${Date.now().toString().slice(-6)}`,
       name: src.name + ' (복제)',
@@ -897,10 +899,14 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
       // 서버에 이미 존재하는 템플릿 — 업데이트
       const saved = await templateApi.update(id, { ...tpl, expectedUpdatedAt: updates.updatedAt ?? tpl.updatedAt } as unknown as Record<string, unknown>);
       if (!saved.success) {
-        if (saved.error?.code === 'TEMPLATE_CONFLICT') void get().refreshTemplates().catch(() => undefined);
+        if (['TEMPLATE_CONFLICT', 'TEMPLATE_FILE_PENDING'].includes(saved.error?.code ?? '')) void get().refreshTemplates().catch(() => undefined);
         throw new Error(saved.error?.message ?? '서버 저장 실패');
       }
       const savedTemplate = saved.data as CncTemplate | undefined;
+      if (savedTemplate?.templateId !== tpl.templateId.trim().normalize('NFC')) {
+        void get().refreshTemplates().catch(() => undefined);
+        throw new Error('요청한 Template ID와 저장 결과가 다릅니다. 서버 버전과 최신 템플릿을 확인하세요.');
+      }
       if (!savedTemplate?.updatedAt) throw new Error('저장된 템플릿 버전을 확인하지 못했습니다. 최신 설정을 다시 불러오세요.');
       templateReadGeneration++;
       try {
@@ -938,6 +944,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
     const tpl: CncTemplate = {
       ...base,
       ...parsed as Partial<CncTemplate>,
+        counterSourceKey: undefined,
       id: `tpl-${Date.now()}`,
       createdAt: now,
       updatedAt: now,
@@ -977,7 +984,7 @@ export const useTemplateStore = create<TemplateState>((set, get) => ({
     const tpl = get().templates.find(t => t.id === id);
     if (!tpl) return '';
     // Export without internal id field
-    const { id: _id, ...exportData } = tpl;
+    const { id: _id, counterSourceKey: _counterSourceKey, ...exportData } = tpl;
     return JSON.stringify(exportData, null, 2);
   },
 }));

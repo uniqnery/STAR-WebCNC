@@ -19,6 +19,11 @@ public class TemplateLoader
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 
     public MachineTemplate? CurrentTemplate { get; private set; }
+    public bool StableReference { get; private set; }
+
+    public object? IdentityResult() => CurrentTemplate is not { } template || template.TemplateId == "FALLBACK_TEMPLATE" ? null :
+        new { templateId = template.TemplateId, version = template.Version, id = template.Id,
+            counterSourceKey = template.CounterSourceKey, identityVersion = 1, stableReference = StableReference, updatedAt = template.UpdatedAt };
 
     public TemplateLoader(
         ILogger<TemplateLoader> logger,
@@ -47,8 +52,8 @@ public class TemplateLoader
 
         try
         {
-            var templateId = _settings.TemplateId;
-            var url = $"{_settings.Server.BaseUrl}/api/templates/{templateId}";
+            var templateId = TemplateReferenceStore.Resolve(_settings);
+            var url = $"{_settings.Server.BaseUrl}/api/templates/{Uri.EscapeDataString(templateId)}";
             _logger.LogInformation("Loading template from {Url}", url);
 
             var response = await _httpClient.GetAsync(url, cancellationToken);
@@ -69,6 +74,10 @@ public class TemplateLoader
             }
 
             var template = apiResponse.Data;
+            if (Guid.TryParse(templateId, out var requestedId) &&
+                (!Guid.TryParse(template.Id, out var returnedId) || returnedId != requestedId))
+                throw new InvalidDataException("Template UUID does not match the requested reference.");
+            StableReference = TemplateReferenceStore.Pin(_settings, template.Id);
             _cache.Set(CacheKey, template, CacheDuration);
             CurrentTemplate = template;
 

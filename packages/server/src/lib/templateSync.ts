@@ -16,12 +16,17 @@ import path from 'path';
 import { prisma } from './prisma';
 import { Prisma } from '@prisma/client';
 import { validateTemplateFields } from '../types/template';
+import { randomUUID } from 'node:crypto';
+import { recoverTemplateFileOperations } from './templatePersistence';
+import { serialDataWrite } from './serialDataWrite';
+import { templateFilename } from './templateIdentityRules';
 
-const TEMPLATES_DIR = path.resolve(process.cwd(), '../../templates');
+const TEMPLATES_DIR = process.env.TEMPLATES_DIR || path.resolve(process.cwd(), '../../templates');
+export const templateDirectory = () => TEMPLATES_DIR;
 
 // 파일명으로 사용할 수 없는 문자 제거
 function safeFilename(templateId: string): string {
-  return templateId.replace(/[/\\:*?"<>|]/g, '_') + '.json';
+  return templateFilename(templateId);
 }
 
 // DB에 저장되는 필드만 포함 (id, createdAt, updatedAt 제외)
@@ -56,6 +61,12 @@ type TemplateFileData = {
  * 파일이 DB보다 우선 (파일이 원본)
  */
 export async function syncTemplatesFromFiles(): Promise<void> {
+  return serialDataWrite('template-files', async () => {
+    await recoverTemplateFileOperations();
+    await syncTemplateFiles();
+  });
+}
+async function syncTemplateFiles(): Promise<void> {
   try {
     await fs.mkdir(TEMPLATES_DIR, { recursive: true });
     const files = await fs.readdir(TEMPLATES_DIR);
@@ -184,10 +195,15 @@ export async function exportTemplateToFile(template: Record<string, unknown>): P
     };
 
     const filePath = path.join(TEMPLATES_DIR, safeFilename(templateId));
-    await fs.writeFile(filePath, JSON.stringify(fileData, null, 2), 'utf-8');
+    const temporary = filePath + '.tmp-' + randomUUID();
+    try {
+      await fs.writeFile(temporary, JSON.stringify(fileData, null, 2), { encoding: 'utf-8', flag: 'wx' });
+      await fs.rename(temporary, filePath);
+    } finally { await fs.unlink(temporary).catch(() => undefined); }
     console.log(`[TemplateSync] Exported to file: ${filePath}`);
   } catch (err) {
     console.error('[TemplateSync] Failed to export template to file:', err);
+    throw err;
   }
 }
 

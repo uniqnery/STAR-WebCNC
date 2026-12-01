@@ -372,7 +372,7 @@ interface MachineState {
   setError: (error: string | null) => void;
 
   // REST API
-  fetchMachines: () => Promise<void>;
+  fetchMachines: (options?: { metadataOnly?: boolean }) => Promise<void>;
 
   // WebSocket
   wsConnected: boolean;
@@ -485,6 +485,7 @@ function saveControlLockDuration(minutes: number) {
 
 // WS 핸들러 cleanup 함수 (initWebSocket 재호출 시 기존 핸들러 제거 후 재등록)
 let _wsCleanups: Array<() => void> = [];
+let machineReadGeneration = 0;
 
 // WS 연결/재연결 시 DB에서 활성 알람 복원
 // 에이전트는 최초 발생 시에만 MQTT를 발행하므로, 재연결 후 기존 알람이 누락됨
@@ -827,12 +828,23 @@ export const useMachineStore = create<MachineState>((set, get) => ({
   setError: (error) =>
     set({ error }),
 
-  fetchMachines: async () => {
+  fetchMachines: async (options) => {
+    const generation = ++machineReadGeneration;
     try {
       const res = await machineApi.getAll();
+      if (generation !== machineReadGeneration) return;
       if (res.success && res.data?.items) {
         const serverMachines = res.data.items as Machine[];
-        if (serverMachines.length > 0) {
+        if (options?.metadataOnly && get().machines.length > 0) {
+          // Keep advancing telemetry/control state while refreshing names/settings.
+          set(state => {
+            const machines = serverMachines.map(machine => ({ ...machine,
+              realtime: state.machines.find(current => current.machineId === machine.machineId)?.realtime ?? machine.realtime }));
+            saveMachines(machines);
+            return { machines, error: null };
+          });
+          if (wsClient.isConnected) wsClient.subscribe(serverMachines.map(machine => machine.machineId));
+        } else {
           saveMachines(serverMachines);
 
           // Rebuild controlLockMap from server realtime data
@@ -862,6 +874,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
 
           set({
             machines: serverMachines,
+            error: null,
             controlLockMap,
             ...(Object.keys(initialTelemetry).length > 0 && { telemetryMap: initialTelemetry }),
           });
@@ -871,9 +884,12 @@ export const useMachineStore = create<MachineState>((set, get) => ({
             wsClient.subscribe(serverMachines.map((m) => m.machineId));
           }
         }
+      } else if (!get().machines.length) {
+        set({ error: res.error?.message || '장비 목록을 불러올 수 없습니다.' });
       }
     } catch {
       // Server unavailable — keep mock/localStorage
+      if (generation === machineReadGeneration && !get().machines.length) set({ error: '서버 연결에 실패했습니다.' });
     }
   },
 
@@ -887,6 +903,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
 
     const cleanupConnect = wsClient.onConnect(() => {
         set({ wsConnected: true });
+        void get().fetchMachines({ metadataOnly: true });
         // Subscribe to all currently known machines
         const machineIds = get().machines.map((m) => m.machineId);
         if (machineIds.length > 0) {
@@ -904,6 +921,10 @@ export const useMachineStore = create<MachineState>((set, get) => ({
     const cleanupMessage = wsClient.onMessage((msg) => {
         const store = get();
         switch (msg.type) {
+          case 'machine_changed': {
+            void store.fetchMachines({ metadataOnly: true });
+            break;
+          }
           case 'telemetry': {
             const p = msg.payload as { machineId: string; data: TelemetryData };
             if (p?.machineId && p?.data) {

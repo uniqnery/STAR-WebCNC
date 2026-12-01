@@ -8,11 +8,13 @@ import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/error';
 import { ApiResponse } from '../types';
 import { UserRole, Prisma } from '@prisma/client';
-import { exportTemplateToFile } from '../lib/templateSync';
 import { commandWaiter } from '../lib/commandWaiter';
 import { randomUUID } from 'node:crypto';
 import { serialDataWrite } from '../lib/serialDataWrite';
 import { wsService } from '../lib/websocket';
+import { templateCode, templateReferenceWhere } from '../lib/templateIdentityRules';
+import { assertTemplateCodeAvailable, persistTemplateUpdate, recoverTemplateFileOperations } from '../lib/templatePersistence';
+import { assertAgentsSupportTemplateRename } from '../lib/templateAgentIdentity';
 
 const router = Router();
 
@@ -29,6 +31,7 @@ router.get('/', asyncHandler(async (
     select: {
       id: true,
       templateId: true,
+      counterSourceKey: true,
       version: true,
       name: true,
       description: true,
@@ -73,7 +76,7 @@ router.get('/:id', asyncHandler(async (
   // Support both UUID (id) and templateId string
   const template = await prisma.template.findFirst({
     where: {
-      OR: [{ id }, { templateId: id }],
+      ...templateReferenceWhere(id),
       isActive: true,
     },
   });
@@ -95,7 +98,11 @@ router.get('/:id', asyncHandler(async (
 router.post('/',
   authenticate, authorize(UserRole.HQ_ENGINEER),
   asyncHandler(async (req: Request, res: Response<ApiResponse<unknown>>) => {
+    return serialDataWrite('template-files', async () => {
+    await recoverTemplateFileOperations();
     const body = req.body as Record<string, unknown>;
+    body.templateId = templateCode(body.templateId);
+    await assertTemplateCodeAvailable(body.templateId as string);
 
     // Validate required fields
     if (!body.templateId || !body.name || !body.cncType || !body.seriesName) {
@@ -119,7 +126,8 @@ router.post('/',
       });
     }
 
-    const template = await prisma.template.create({
+    const template = await prisma.$transaction(async tx => {
+    const created = await tx.template.create({
       data: {
         templateId:            body.templateId as string,
         version:               (body.version as string) || '1.0.0',
@@ -136,6 +144,10 @@ router.post('/',
         virtualPanel:          (body.virtualPanel ?? {}) as Prisma.InputJsonValue,
         panelLayout:           (body.panelLayout ?? []) as Prisma.InputJsonValue,
         topBarInterlock:       (body.topBarInterlock ?? {}) as Prisma.InputJsonValue,
+        offsetConfig:          (body.offsetConfig ?? {}) as Prisma.InputJsonValue,
+        counterConfig:         (body.counterConfig ?? {}) as Prisma.InputJsonValue,
+        toolLifeConfig:        (body.toolLifeConfig ?? {}) as Prisma.InputJsonValue,
+        extraPmcAddrs:         (body.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
         schedulerConfig:       (body.schedulerConfig ?? {}) as Prisma.InputJsonValue,
         pmcMessages:           (body.pmcMessages ?? []) as Prisma.InputJsonValue,
         capabilities:          (body.capabilities ?? {}) as Prisma.InputJsonValue,
@@ -143,8 +155,13 @@ router.post('/',
       },
     });
 
-    void exportTemplateToFile(template as unknown as Record<string, unknown>);
+    await tx.templateFileOperation.create({ data: { templateUuid: created.id, nextId: created.templateId,
+      snapshot: JSON.parse(JSON.stringify(created)) as Prisma.InputJsonValue } });
+    return created;
+    });
+    await recoverTemplateFileOperations();
     return res.status(201).json({ success: true, data: template });
+    });
   })
 );
 
@@ -155,11 +172,13 @@ router.post('/',
 router.put('/:id',
   authenticate, authorize(UserRole.HQ_ENGINEER),
   asyncHandler(async (req: Request, res: Response<ApiResponse<unknown>>) => {
+    return serialDataWrite('template-files', async () => {
+    await recoverTemplateFileOperations();
     const { id } = req.params;
     const body = req.body as Record<string, unknown>;
 
     const existing = await prisma.template.findFirst({
-      where: { OR: [{ id }, { templateId: id }], isActive: true },
+      where: { ...templateReferenceWhere(id), isActive: true },
     });
 
     if (!existing) {
@@ -171,6 +190,7 @@ router.put('/:id',
 
     // Build update data (only provided fields)
     type TemplateUpdateInput = {
+      templateId?: string;
       version?: string;
       name?: string;
       description?: string;
@@ -202,7 +222,7 @@ router.put('/:id',
       'offsetConfig', 'counterConfig', 'toolLifeConfig',
       'pmcMessages', 'capabilities', 'extraPmcAddrs',
     ] as const;
-    const strFields = ['version', 'name', 'description', 'cncType', 'seriesName'] as const;
+    const strFields = ['templateId', 'version', 'name', 'description', 'cncType', 'seriesName'] as const;
 
     for (const f of strFields) {
       if (body[f] !== undefined) (updateData as Record<string, unknown>)[f] = body[f];
@@ -214,15 +234,15 @@ router.put('/:id',
     const expected = new Date(String(body.expectedUpdatedAt ?? body.updatedAt ?? ''));
     if (!Number.isFinite(expected.getTime())) return res.status(409).json({ success: false, error: {
       code: 'TEMPLATE_VERSION_REQUIRED', message: '최신 템플릿을 불러온 뒤 저장하세요.' } });
-    return serialDataWrite(`template:${existing.id}`, async () => {
-      const changed = await prisma.template.updateMany({
-        where: { id: existing.id, isActive: true, updatedAt: expected },
-        data: { ...updateData, updatedAt: new Date(Math.max(Date.now(), expected.getTime() + 1)) } as Prisma.TemplateUpdateManyMutationInput,
-      });
-      if (changed.count !== 1) return res.status(409).json({ success: false, error: {
-        code: 'TEMPLATE_CONFLICT', message: '다른 창에서 템플릿이 변경되었습니다. 현재 입력은 유지되며, 최신 설정을 확인한 뒤 다시 편집해야 합니다.' } });
-      const updated = await prisma.template.findUniqueOrThrow({ where: { id: existing.id } });
-      await exportTemplateToFile(updated as unknown as Record<string, unknown>);
+      if (updateData.templateId !== undefined) {
+        updateData.templateId = templateCode(updateData.templateId);
+        if (updateData.templateId !== existing.templateId) {
+          await assertTemplateCodeAvailable(updateData.templateId, existing);
+          await assertAgentsSupportTemplateRename(existing);
+        }
+      }
+      const updated = await persistTemplateUpdate(existing, updateData as Prisma.TemplateUpdateManyMutationInput, expected,
+        { ...req.user!, ipAddress: req.ip || '' });
       return res.json({ success: true, data: updated });
     });
   })
@@ -236,10 +256,12 @@ router.put('/:id',
 router.delete('/:id',
   authenticate, authorize(UserRole.HQ_ENGINEER),
   asyncHandler(async (req: Request, res: Response<ApiResponse<unknown>>) => {
+    return serialDataWrite('template-files', async () => {
+    await recoverTemplateFileOperations();
     const { id } = req.params;
 
     const existing = await prisma.template.findFirst({
-      where: { OR: [{ id }, { templateId: id }], isActive: true },
+      where: { ...templateReferenceWhere(id), isActive: true },
       include: { _count: { select: { machines: true } } },
     });
 
@@ -266,6 +288,7 @@ router.delete('/:id',
     });
 
     return res.json({ success: true, data: { id: existing.id, deleted: true } });
+    });
   })
 );
 
@@ -280,7 +303,7 @@ router.post('/:id/reload',
     const { id } = req.params;
 
     const template = await prisma.template.findFirst({
-      where: { OR: [{ id }, { templateId: id }], isActive: true },
+      where: { ...templateReferenceWhere(id), isActive: true },
       include: {
         machines: {
           where: { isActive: true },
@@ -314,11 +337,19 @@ router.post('/:id/reload',
         const applied = await waiting;
         if (applied.status !== 'success' || (applied.result as { templateId?: string } | undefined)?.templateId !== template.templateId)
           throw new Error('RELOAD_FAILED');
+        const identity = applied.result as { identityVersion?: number; updatedAt?: string; id?: string; counterSourceKey?: string };
+        if (identity.identityVersion === 1 && (identity.id !== template.id || identity.counterSourceKey !== template.counterSourceKey
+          || Date.parse(identity.updatedAt ?? '') !== template.updatedAt.getTime())) throw new Error('STALE_TEMPLATE_APPLY');
         notified.push(machine.machineId);
       } catch {
         failed.push(machine.machineId);
       }
     }));
+    // Another editor may have saved while Agents were replying.
+    const latest = await prisma.template.findUnique({ where: { id: template.id }, select: { updatedAt: true } });
+    if (!latest || latest.updatedAt.getTime() !== template.updatedAt.getTime()) {
+      failed.push(...notified.splice(0));
+    }
     wsService.broadcast({ type: 'template_changed', timestamp: new Date().toISOString(), payload: { templateId: template.templateId } });
     return res.json({
       success: true,

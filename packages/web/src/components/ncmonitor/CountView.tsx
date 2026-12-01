@@ -96,15 +96,15 @@ function MachineCountView({ machineId }: CountViewProps) {
     }
   };
   if (!machineId) return <div className="flex items-center justify-center h-full text-gray-500 text-sm">장비를 선택하면 카운트 데이터가 표시됩니다</div>;
-  return <div className="flex flex-col h-full font-mono text-xs overflow-y-auto">
+  return <div className="nc-count-view flex flex-col h-full font-mono text-xs overflow-y-auto">
     <div className="flex items-center justify-between gap-2 px-2 py-2 bg-gray-800 border-b border-gray-700 shrink-0">
       <span className="text-cyan-300 text-[10px] font-semibold tracking-widest">COUNTER VARS</span>
     </div>
     {error && <p role="alert" className="px-3 py-2 text-red-400">{error}</p>}
     {readError && <p role="alert" className="px-3 py-2 text-red-400">{readError}</p>}
     {notice && <p role="status" className="px-3 py-2 text-cyan-300">{notice}</p>}
-    <div className="p-2 space-y-2">
-      {displayFields.map(field => <div key={field.key} className="flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-800 rounded">
+    <div className="nc-count-fields p-2 space-y-2">
+      {displayFields.map(field => <div key={field.key} className="nc-count-row flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-800 rounded">
         <div className="flex items-center gap-2"><span className="text-gray-300">{field.label}</span></div>
         {edit?.field.key === field.key ? <div className="w-full space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -120,7 +120,7 @@ function MachineCountView({ machineId }: CountViewProps) {
           {quantityKeys.includes(field.key) ? formatCounter(field.value) : field.value ?? '—'}{field.unit && <span className="ml-1 text-xs text-gray-400">{field.unit}</span>}
         </button>}
       </div>)}
-      <div className="border-t border-gray-700 pt-3 space-y-3 text-sm">
+      <div className="nc-count-times border-t border-gray-700 pt-3 space-y-3 text-sm">
         {[['사이클 타임', !lastReadAt ? '—' : fresh && cycle !== null ? formatCountDuration(cycle) : '계산 불가'], ['잔여 시간', !lastReadAt ? '—' : formatCountDuration(remaining)], ['예상 종료 시각', !lastReadAt ? '—' : formatExpectedFinish(now, remaining)]].map(([label,value]) => <div key={label} className="flex flex-wrap justify-between gap-2 px-2"><span className="text-gray-400">{label}</span><span className="text-white">{value}</span></div>)}
       </div>
     </div>

@@ -83,6 +83,17 @@ public class DataCollectorService : BackgroundService
         // MQTT 명령을 FOCAS 스레드 큐로 전달 (스레드 친화성 보장)
         _mqttService.OnCommandReceived += cmd =>
         {
+            // Identity is read-only metadata: it must also answer while CNC is off.
+            // Do not move reloads or CNC reads/writes out of the FOCAS queue.
+            if (string.Equals(cmd.Command, "GET_TEMPLATE_IDENTITY", StringComparison.OrdinalIgnoreCase))
+            {
+                var identity = _templateLoader.IdentityResult();
+                return _mqttService.PublishCommandResultAsync(new CommandResultMessage {
+                    MachineId = _settings.MachineId, CorrelationId = cmd.CorrelationId,
+                    Status = identity == null ? "failure" : "success", Result = identity,
+                    ErrorCode = identity == null ? "TEMPLATE_NOT_READY" : null
+                });
+            }
             bool written = _commandChannel.Writer.TryWrite(cmd);
             _logger.LogInformation("Command queued to FOCAS thread: {Cmd} (written={Written})", cmd.Command, written);
             return Task.CompletedTask;
@@ -400,7 +411,7 @@ public class DataCollectorService : BackgroundService
                 ExecutingProgramNo = info != null ? $"O{info.CurrentProgram:D4}" : null,
                 ProgramComment = context?.ProgramComment ?? (original.HasValue ? _dataReader.ReadProductionProgramComment(original.Value) : null),
                 SchedulerRowId = context?.SchedulerRowId, SchedulerComment = context?.SchedulerComment, ProgramSha256 = context?.ProgramSha256,
-                CounterSource = $"{template.TemplateId}:path1:{cd.CountVarType}:{cd.CountMacroNo}:preset:{cd.PresetVarType}:{cd.PresetMacroNo}",
+                CounterSource = $"{template.EffectiveCounterSourceKey}:path1:{cd.CountVarType}:{cd.CountMacroNo}:preset:{cd.PresetVarType}:{cd.PresetMacroNo}",
                 Count = parts, Preset = preset.HasValue && double.IsFinite(preset.Value) && preset >= 0 && preset <= int.MaxValue ? (int)preset.Value : null,
                 Green = green, Red = red, State = CounterJournal.MachineState(green, red),
                 OperatorMessages = _opMsgSafe ? string.Join("\n", _cachedOpMessages.OrderBy(m => m.MsgType).ThenBy(m => m.Number).Select(m => $"[{m.MsgType}/{m.Number}] {m.Message}")) : null,

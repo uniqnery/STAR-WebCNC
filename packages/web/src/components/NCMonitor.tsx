@@ -43,15 +43,15 @@ export function NCMonitor({ path1, path2, machineMode, mode, machineId, activeTa
   const camerasForMachine = useCamerasForMachine(machineId || '');
 
   return (
-    <div className="bg-gray-900 rounded-lg shadow overflow-hidden flex flex-col">
-      <div className="relative">
+    <div className="nc-monitor bg-gray-900 rounded-lg shadow overflow-hidden flex flex-col">
+      <div className="nc-monitor-anchor relative">
         {/* MonitorView — 항상 렌더하여 컨테이너 높이 기준 결정 */}
-        <div className={activeTab === 'monitor' ? '' : 'invisible pointer-events-none'}>
+        <div className={`nc-monitor-measure ${activeTab === 'monitor' ? '' : 'invisible pointer-events-none'}`}>
           <MonitorView path1={path1} path2={path2} machineMode={machineMode} mode={mode} machineId={machineId} />
         </div>
         {/* 비모니터 탭 — MonitorView 위에 절대 위치 오버레이 */}
         {activeTab !== 'monitor' && (
-          <div className="absolute inset-0 overflow-hidden">
+          <div className="nc-monitor-overlay absolute inset-0 overflow-hidden">
             {activeTab === 'camera' && (
               cameraEnabled && camerasForMachine.length > 0 ? (
                 <CameraMultiView cameras={camerasForMachine} className="h-full" />
@@ -166,10 +166,10 @@ function MonitorView({
     <div className="flex flex-col">
 
       {/* NC 데이터 영역 */}
-      <div className="text-green-400 font-mono text-xs p-2 max-lg:landscape:p-1 space-y-0">
+      <div className="nc-monitor-body text-green-400 font-mono text-xs p-2 max-lg:landscape:p-1 space-y-0">
 
         {/* 헤더 2분할: 좌=모드+PATH1 O/N | 우=PATH2 O/N */}
-        <div className="grid grid-cols-2 gap-0 mb-1 max-lg:landscape:mb-0.5">
+        <div className="nc-program-heading grid grid-cols-2 gap-0 mb-1 max-lg:landscape:mb-0.5">
           <div className="flex items-center justify-between pr-1">
             <span className="text-cyan-300 text-[10px] max-lg:text-xs truncate min-w-0">
               {machineMode || 'PROGRAM( CHECK )'}
@@ -190,14 +190,14 @@ function MonitorView({
         </div>
 
         {/* PATH1 / PATH2 프로그램 표시 */}
-        <div className="grid grid-cols-2 gap-0 border border-gray-700">
+        <div className="nc-program-grid grid grid-cols-2 gap-0 border border-gray-700">
           <div className="border-r border-gray-700">
             <div className={`bg-gray-800 px-2 py-0.5 flex max-lg:text-xs transition-opacity ${p1Dim ? 'opacity-40' : ''}`}>
               <span className={activePath === 1 ? 'text-cyan-300 font-bold' : 'text-gray-400'}>
                 PATH1{activePath === 1 ? ' ▶' : ''}
               </span>
             </div>
-            <div className="px-2 max-lg:landscape:px-1 py-1 max-lg:landscape:py-0.5 h-40 max-lg:landscape:h-20 overflow-hidden max-lg:text-xs max-lg:landscape:text-[10px]">
+            <div className="nc-program-code px-2 max-lg:landscape:px-1 py-1 max-lg:landscape:py-0.5 h-40 max-lg:landscape:h-20 overflow-hidden max-lg:text-xs max-lg:landscape:text-[10px]">
               {path1?.programContent?.map((line, i) => (
                 <div key={i} className={programLineClass(line, activePath === 1)}>
                   {line || ' '}
@@ -211,7 +211,7 @@ function MonitorView({
                 PATH2{activePath === 2 ? ' ▶' : ''}
               </span>
             </div>
-            <div className="px-2 max-lg:landscape:px-1 py-1 max-lg:landscape:py-0.5 h-40 max-lg:landscape:h-20 overflow-hidden max-lg:text-xs max-lg:landscape:text-[10px]">
+            <div className="nc-program-code px-2 max-lg:landscape:px-1 py-1 max-lg:landscape:py-0.5 h-40 max-lg:landscape:h-20 overflow-hidden max-lg:text-xs max-lg:landscape:text-[10px]">
               {path2?.programContent?.map((line, i) => (
                 <div key={i} className={programLineClass(line, activePath === 2)}>
                   {line || ' '}
@@ -222,7 +222,7 @@ function MonitorView({
         </div>
 
         {/* 좌표: ABSOLUTE / DIST TO GO (Path1 | Path2) */}
-        <div className="grid grid-cols-2 gap-0 border border-gray-700 border-t-0">
+        <div className="nc-coordinate-grid grid grid-cols-2 gap-0 border border-gray-700 border-t-0">
           <div className="border-r border-gray-700">
             <div className={`grid grid-cols-2 transition-opacity ${p1Dim ? 'opacity-40' : ''}`}>
               <div className="border-r border-gray-700">

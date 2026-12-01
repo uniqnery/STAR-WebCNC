@@ -4,8 +4,10 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireRole } from '../middleware/auth';
 import { getWindowsStartup, setWindowsStartup, WindowsStartupError } from '../lib/windowsStartup';
+import installationRoutes from './installation';
 
 const router = Router();
+router.use('/installation', installationRoutes);
 
 router.get('/windows-startup', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (_req, res) => {
   try {

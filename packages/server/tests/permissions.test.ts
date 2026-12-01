@@ -7,26 +7,29 @@ import { UserRole } from '@prisma/client';
 // These tests use the real routes and JWT middleware, with no CNC, Docker or DB writes.
 const dependencies = vi.hoisted(() => ({
   machineFind: vi.fn(), machineList: vi.fn(), machineCount: vi.fn(),
+  machineUpdate: vi.fn(), broadcast: vi.fn(),
   templateFind: vi.fn(), templateList: vi.fn(), templateUpdateMany: vi.fn(), templateAfter: vi.fn(),
   lock: vi.fn(), sendCommand: vi.fn(), publish: vi.fn(), setStartup: vi.fn(),
   commandCreate: vi.fn(), auditCreate: vi.fn(), wait: vi.fn(),
   machineTemplate: vi.fn(), templateLookup: vi.fn(), pmcGet: vi.fn(),
   productionPolicy: vi.fn(),
   account: vi.fn(),
+  fileOperations: vi.fn(), fileOperationCreate: vi.fn(), fileOperationUpdate: vi.fn(),
 }));
-vi.mock('../src/lib/prisma', () => ({ prisma: {
+vi.mock('../src/lib/prisma', () => { const prisma = {
   user: { findUnique: dependencies.account },
-  machine: { findFirst: dependencies.machineFind, findMany: dependencies.machineList, count: dependencies.machineCount, findUnique: dependencies.machineTemplate },
+  machine: { findFirst: dependencies.machineFind, findMany: dependencies.machineList, count: dependencies.machineCount, findUnique: dependencies.machineTemplate, update: dependencies.machineUpdate },
   template: { findFirst: dependencies.templateFind, findMany: dependencies.templateList, findUnique: dependencies.templateLookup, updateMany: dependencies.templateUpdateMany, findUniqueOrThrow: dependencies.templateAfter },
   commandLog: { create: dependencies.commandCreate }, auditLog: { create: dependencies.auditCreate },
   productionPolicy: { findFirst: dependencies.productionPolicy },
-  $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
-} }));
+  templateFileOperation: { findMany: dependencies.fileOperations, create: dependencies.fileOperationCreate, update: dependencies.fileOperationUpdate },
+  $transaction: async (operations: any) => typeof operations === 'function' ? operations(prisma) : Promise.all(operations),
+}; return { prisma }; });
 vi.mock('../src/lib/redis', () => ({ redisService: { getControlLock: dependencies.lock, get: dependencies.pmcGet }, REDIS_KEYS: {} }));
 vi.mock('../src/lib/mqtt', () => ({ mqttService: { sendCommand: dependencies.sendCommand, publish: dependencies.publish }, TOPICS: { COMMAND_TO: (id: string) => `test/${id}` } }));
-vi.mock('../src/lib/websocket', () => ({ wsService: { broadcast: vi.fn() } }));
+vi.mock('../src/lib/websocket', () => ({ wsService: { broadcast: dependencies.broadcast } }));
 vi.mock('../src/lib/commandWaiter', () => ({ commandWaiter: { wait: dependencies.wait } }));
-vi.mock('../src/lib/templateSync', () => ({ exportTemplateToFile: vi.fn() }));
+vi.mock('../src/lib/templateSync', () => ({ exportTemplateToFile: vi.fn(), templateDirectory: () => 'C:/Star-WebCNC/output/permissions-template-test' }));
 vi.mock('../src/lib/windowsStartup', () => ({
   getWindowsStartup: vi.fn(async () => ({ supported: true, enabled: false, serverName: 'test' })),
   setWindowsStartup: dependencies.setStartup,
@@ -39,6 +42,7 @@ import settings from '../src/routes/settings';
 import commands from '../src/routes/commands';
 import production from '../src/routes/production';
 import { generateAccessToken } from '../src/auth/jwt';
+import { errorHandler } from '../src/middleware/error';
 
 let server: Server;
 let base: string;
@@ -76,6 +80,7 @@ beforeAll(async () => {
   app.use('/api/settings', settings);
   app.use('/api/commands', commands);
   app.use('/api/production', production);
+  app.use(errorHandler);
   server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -92,12 +97,15 @@ beforeEach(() => {
   dependencies.machineList.mockResolvedValue([]);
   dependencies.machineCount.mockResolvedValue(0);
   dependencies.templateList.mockResolvedValue([]);
+  dependencies.fileOperations.mockResolvedValue([]);
+  dependencies.fileOperationCreate.mockImplementation(async ({ data }) => ({ id: 'operation-test', ...data }));
+  dependencies.fileOperationUpdate.mockResolvedValue({});
   dependencies.lock.mockResolvedValue({ ownerId: 'test-user' });
   dependencies.commandCreate.mockResolvedValue({});
   dependencies.auditCreate.mockResolvedValue({});
   dependencies.wait.mockResolvedValue({ status: 'success', result: { beforeValue: .1, value: .12 } });
   dependencies.machineTemplate.mockResolvedValue({ template: { topBarInterlock: { remote: { interlockEnabled: true, fields: [{ enabled: true, pmcAddr: 'X0.1', contact: 'A' }] } } } });
-  dependencies.templateLookup.mockResolvedValue({ panelLayout: [] });
+  dependencies.templateLookup.mockResolvedValue({ panelLayout: [], updatedAt: new Date('2026-11-27T00:00:00Z') });
   dependencies.pmcGet.mockResolvedValue({ receivedAt: Date.now(), pmcBits: { 'X0.1': 0 }, signature: '1|X0.1:A' });
   dependencies.productionPolicy.mockResolvedValue(null);
   dependencies.setStartup.mockImplementation(async (enabled: boolean) => ({ supported: true, enabled, serverName: 'test' }));
@@ -195,7 +203,7 @@ it('rejects unauthenticated startup changes', async () => {
 });
 
 it('reports applied and pending machines separately after a partial template reload', async () => {
-  dependencies.templateFind.mockResolvedValue({ templateId: 'tool-template', machines: [{ machineId: 'MC-2' }, { machineId: 'MC-3' }] });
+  dependencies.templateFind.mockResolvedValue({ id: 'template-id', templateId: 'tool-template', updatedAt: new Date('2026-11-27T00:00:00Z'), machines: [{ machineId: 'MC-2' }, { machineId: 'MC-3' }] });
   dependencies.wait.mockResolvedValueOnce({ status: 'success', result: { templateId: 'tool-template' } }).mockRejectedValueOnce(new Error('timeout'));
   const response = await request('POST', '/api/templates/tool-template/reload', 'HQ_ENGINEER');
   expect(response.status).toBe(200);
@@ -203,7 +211,7 @@ it('reports applied and pending machines separately after a partial template rel
 });
 
 it('does not confirm a reload with a mismatched template acknowledgement', async () => {
-  dependencies.templateFind.mockResolvedValue({ templateId: 'tool-template', machines: [{ machineId: 'MC-2' }] });
+  dependencies.templateFind.mockResolvedValue({ id: 'template-id', templateId: 'tool-template', updatedAt: new Date('2026-11-27T00:00:00Z'), machines: [{ machineId: 'MC-2' }] });
   dependencies.wait.mockResolvedValue({ status: 'success', result: { templateId: 'old-template' } });
   const response = await request('POST', '/api/templates/tool-template/reload', 'HQ_ENGINEER');
   expect(await response.json()).toMatchObject({ success: true, data: { notifiedMachines: [], pendingMachines: ['MC-2'] } });
@@ -232,7 +240,7 @@ it('requires an editing version before writing a template', async () => {
 });
 
 it('atomically rejects a stale editor and keeps the newest tool-life configuration', async () => {
-  const latest = {id:'template-id',updatedAt:new Date('2026-11-27T00:00:01Z'),toolLifeConfig:{value:'new'}};
+  const latest = {id:'template-id',templateId:'TEST_TEMPLATE',updatedAt:new Date('2026-11-27T00:00:01Z'),toolLifeConfig:{value:'new'}};
   dependencies.templateFind.mockResolvedValue(latest);
   dependencies.templateUpdateMany.mockResolvedValue({count:0});
   const response = await request('PUT','/api/templates/template-id','HQ_ENGINEER',{updatedAt:'2026-11-27T00:00:00Z',toolLifeConfig:{value:'old'}});
@@ -242,7 +250,7 @@ it('atomically rejects a stale editor and keeps the newest tool-life configurati
 });
 
 it('allows only one of two concurrent editors with the same base version to save', async () => {
-  let current = {id:'template-id',name:'before',updatedAt:new Date('2026-11-27T00:00:00Z')};
+  let current = {id:'template-id',templateId:'TEST_TEMPLATE',name:'before',updatedAt:new Date('2026-11-27T00:00:00Z')};
   dependencies.templateFind.mockImplementation(async()=>current);
   dependencies.templateUpdateMany.mockImplementation(async ({where,data})=>{
     if(where.updatedAt.getTime()!==current.updatedAt.getTime()) return {count:0};
@@ -253,4 +261,50 @@ it('allows only one of two concurrent editors with the same base version to save
   expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
   expect(dependencies.templateAfter).toHaveBeenCalledTimes(1);
   expect(['first','second']).toContain(current.name);
+});
+
+it('renames a template through its UUID, preserving identity and auditing the edited code', async () => {
+  const row = { id: '12345678-1234-4321-8123-123456789012', templateId: 'BEFORE', counterSourceKey: 'BEFORE', updatedAt: new Date('2026-11-27T00:00:00Z') };
+  dependencies.templateFind.mockResolvedValue(row);
+  dependencies.templateUpdateMany.mockResolvedValue({ count: 1 });
+  dependencies.templateAfter.mockResolvedValue({ ...row, templateId: 'AFTER' });
+  const response = await request('PUT', '/api/templates/' + row.id, 'HQ_ENGINEER', { templateId: 'AFTER', counterSourceKey: 'injected', expectedUpdatedAt: row.updatedAt });
+  expect(response.status).toBe(200);
+  expect((await response.json()).data).toMatchObject({ id: row.id, templateId: 'AFTER', counterSourceKey: 'BEFORE' });
+  expect(dependencies.templateUpdateMany.mock.calls[0][0].data).not.toHaveProperty('counterSourceKey');
+  expect(dependencies.auditCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: 'template.rename', params: { previousId: 'BEFORE', nextId: 'AFTER' } }) }));
+});
+
+it('leaves the original template unchanged if a linked old Agent cannot confirm stable identity', async () => {
+  dependencies.templateFind.mockResolvedValue({ id: 'test', templateId: 'BEFORE', counterSourceKey: 'BEFORE', updatedAt: new Date('2026-11-27T00:00:00Z') });
+  dependencies.machineList.mockResolvedValue([{ machineId: 'MC-002' }]);
+  dependencies.wait.mockResolvedValue({ status: 'success', result: { templateId: 'BEFORE' } });
+  const response = await request('PUT', '/api/templates/test', 'HQ_ENGINEER', { templateId: 'AFTER', expectedUpdatedAt: '2026-11-27T00:00:00Z' });
+  expect(response.status).toBe(409);
+  expect((await response.json()).error.code).toBe('AGENT_TEMPLATE_IDENTITY_REQUIRED');
+  expect(dependencies.templateUpdateMany).not.toHaveBeenCalled();
+});
+
+it('does not report an obsolete revision as applied after another editor saved during reload', async () => {
+  dependencies.templateFind.mockResolvedValue({ id: 'test', templateId: 'CODE', updatedAt: new Date('2026-11-27T00:00:00Z'), machines: [{ machineId: 'MC-002' }] });
+  dependencies.templateLookup.mockResolvedValue({ updatedAt: new Date('2026-11-27T00:00:01Z') });
+  dependencies.wait.mockResolvedValue({ status: 'success', result: { templateId: 'CODE' } });
+  const response = await request('POST', '/api/templates/test/reload', 'HQ_ENGINEER');
+  expect((await response.json()).data).toMatchObject({ notifiedMachines: [], pendingMachines: ['MC-002'] });
+});
+
+it('notifies connected screens after a machine rename without sending CNC commands', async () => {
+  dependencies.machineFind.mockResolvedValue({ id: 'db-test', machineId: 'MC-001', name: 'old' });
+  dependencies.machineUpdate.mockResolvedValue({ id: 'db-test', machineId: 'MC-001', name: 'SR-20R4A' });
+  const response = await request('PUT', '/api/machines/MC-001', 'HQ_ENGINEER', { name: 'SR-20R4A' });
+  expect(response.status).toBe(200);
+  expect(dependencies.broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'machine_changed', payload: { machineId: 'MC-001' } }));
+  expect(dependencies.sendCommand).not.toHaveBeenCalled();
+});
+
+it('does not announce a machine rename when the database save failed', async () => {
+  dependencies.machineFind.mockResolvedValue({ id: 'db-test', machineId: 'MC-001' });
+  dependencies.machineUpdate.mockRejectedValueOnce(new Error('test save failure'));
+  expect((await request('PUT', '/api/machines/MC-001', 'HQ_ENGINEER', { name: 'new' })).status).toBe(500);
+  expect(dependencies.broadcast).not.toHaveBeenCalled();
 });

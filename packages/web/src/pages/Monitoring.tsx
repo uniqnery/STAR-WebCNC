@@ -12,6 +12,7 @@ import { NCMonitor, TABS, type MonitorTab } from '../components/NCMonitor';
 import { CameraMultiView } from '../components/CameraMultiView';
 import { FocasEventLog } from '../components/FocasEventLog';
 import { MachineTopBar } from '../components/MachineTopBar';
+import './Monitoring.mobile.css';
 
 const MOBILE_PORTRAIT_QUERY = '(width < 1024px) and (orientation: portrait)';
 
@@ -94,14 +95,14 @@ export function Monitoring() {
 
   return (
     <div
-      className="p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:h-[calc(100dvh-64px)] max-lg:portrait:min-h-0 max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:gap-2 max-lg:portrait:space-y-0 max-lg:portrait:overflow-hidden max-lg:portrait:p-3"
+      className="monitoring-mobile p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:h-[calc(100dvh-64px)] max-lg:portrait:min-h-0 max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:gap-2 max-lg:portrait:space-y-0 max-lg:portrait:overflow-hidden max-lg:portrait:p-3"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
       <MachineTopBar pageId="monitoring" pageTitle="Monitoring" />
 
       {/* 모바일 portrait 탭 바 — PC/landscape 숨김 */}
-      <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-gray-700">
+      <div className="monitoring-mobile-switch hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-gray-700">
         {MOBILE_TABS.map((t) => (
           <button key={t} onClick={() => setMobileTab(t)}
             className={`flex-1 py-2 text-xs font-medium transition-colors ${mobileTab === t ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
@@ -111,11 +112,11 @@ export function Monitoring() {
       </div>
 
       {/* ── 상단 2분할: NC모니터(좌) + 카메라(우) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:flex-1 max-lg:portrait:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-hidden">
+      <div className="monitoring-columns grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:flex-1 max-lg:portrait:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-hidden">
 
         {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
-        <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-full max-lg:portrait:min-h-0 max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
-          <div className="flex-1 min-h-0 max-lg:portrait:flex-none lg:flex-none lg:shrink-0">
+        <div className={`monitoring-console flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-full max-lg:portrait:min-h-0 max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+          <div className="monitoring-data flex-1 min-h-0 max-lg:portrait:flex-none lg:flex-none lg:shrink-0">
             <NCMonitor
               path1={telemetry?.path1}
               path2={telemetry?.path2}
@@ -127,11 +128,11 @@ export function Monitoring() {
               hideTabs
             />
           </div>
-          <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0">
+          <div className="monitoring-alarms shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0">
             <AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} />
           </div>
           {/* NC 탭 바 — 카메라 탭 제외 (우측 패널에 이미 표시) */}
-          <div className="shrink-0 flex rounded-lg overflow-hidden border border-gray-700">
+          <div className="monitoring-data-tabs shrink-0 flex rounded-lg overflow-hidden border border-gray-700">
             {TABS.filter((tab) => tab.id !== 'camera').map((tab) => (
               <button key={tab.id} onClick={() => setMonitorTab(tab.id)}
                 className={`flex-1 py-2 text-xs font-medium transition-colors ${
@@ -142,13 +143,13 @@ export function Monitoring() {
             ))}
           </div>
           {/* 모바일 portrait 전용 이벤트 로그 */}
-          <div className="lg:hidden landscape:hidden max-lg:portrait:flex-1 max-lg:portrait:min-h-[12rem] max-lg:portrait:mt-0 max-lg:portrait:overflow-hidden">
+          <div className="monitoring-events lg:hidden landscape:hidden max-lg:portrait:flex-1 max-lg:portrait:min-h-[12rem] max-lg:portrait:mt-0 max-lg:portrait:overflow-hidden">
             <FocasEventLog events={focasEvents} />
           </div>
         </div>
 
         {/* 우측: 카메라 */}
-        <div className={`flex flex-col max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-full max-lg:portrait:min-h-0 max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'camera' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+        <div className={`monitoring-camera flex flex-col max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-full max-lg:portrait:min-h-0 max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'camera' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
           {cameraEnabled && camerasForMachine.length > 0 ? (
             showCamera && <CameraMultiView cameras={camerasForMachine} className="flex-1 min-h-0 rounded-lg overflow-hidden" />
           ) : (

@@ -35,7 +35,7 @@ public class ProductionOutbox : BackgroundService
     {
         _mqtt = mqtt; _settings = settings.Value; _logger = logger;
         if (!System.Text.RegularExpressions.Regex.IsMatch(_settings.MachineId, @"^MC-\d+$")) throw new ArgumentException("Invalid machine id");
-        _directory = Path.Combine(AppContext.BaseDirectory, "production-outbox", _settings.MachineId);
+        _directory = Path.Combine(Environment.GetEnvironmentVariable("SMART_THINKING_AGENT_DATA") ?? AppContext.BaseDirectory, "production-outbox", _settings.MachineId);
         Directory.CreateDirectory(_directory);
         mqtt.OnProductionAckReceived += Acknowledge;
     }

@@ -134,6 +134,7 @@ model Machine {
 model Template {
   id          String @id @default(uuid())
   templateId  String @unique @map("template_id") // 예: FANUC_0i-TF Plus_SB-20R2_V1
+  counterSourceKey String @unique @default(uuid()) @map("counter_source_key")
   version     String // SemVer
   name        String // 표시명 (예: Star SB-20R2 (FANUC 0i-TF Plus))
   description String @default("")
@@ -195,6 +196,19 @@ model Template {
   machines Machine[]
 
   @@map("templates")
+}
+
+// Durable DB→file work. A failed file write is retried before file imports/writes.
+model TemplateFileOperation {
+  id String @id @default(uuid())
+  templateUuid String @map("template_uuid")
+  previousId String? @map("previous_id")
+  nextId String @map("next_id")
+  snapshot Json
+  createdAt DateTime @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+  @@index([completedAt])
+  @@map("template_file_operations")
 }
 
 // ============================================

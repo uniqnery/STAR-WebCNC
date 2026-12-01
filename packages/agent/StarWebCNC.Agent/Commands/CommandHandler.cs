@@ -267,7 +267,7 @@ public class CommandHandler
             MachineId = _settings.MachineId,
             CorrelationId = command.CorrelationId,
             Status = "success",
-            Result = new { templateId = template.TemplateId, version = template.Version }
+            Result = _templateLoader.IdentityResult()
         };
     }
 

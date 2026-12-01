@@ -1,7 +1,7 @@
 // Dashboard Component
 
 import { useEffect, useState } from 'react';
-import { useMachineStore, Machine } from '../stores/machineStore';
+import { useMachineStore } from '../stores/machineStore';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { machineApi } from '../lib/api';
 import { CardView } from './CardView';
@@ -28,10 +28,9 @@ export function Dashboard() {
     selectedMachineId,
     isLoading,
     error,
-    setMachines,
+    fetchMachines,
     selectMachine,
     setLoading,
-    setError,
   } = useMachineStore();
 
   const { isConnected, subscribe } = useWebSocket();
@@ -53,26 +52,15 @@ export function Dashboard() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, []);
 
-  // Load machines on mount (skip if mock data already exists)
+  // Refresh names/settings even when localStorage already has a machine list.
   useEffect(() => {
-    if (machines.length > 0) {
-      return;
-    }
-
     const loadMachines = async () => {
-      setLoading(true);
+      const cached = useMachineStore.getState().machines.length > 0;
+      if (!cached) setLoading(true);
       try {
-        const response = await machineApi.getAll();
-        if (response.success && response.data) {
-          const data = response.data as { items: Machine[] };
-          setMachines(data.items);
-        } else {
-          setError(response.error?.message || '장비 목록을 불러올 수 없습니다.');
-        }
-      } catch {
-        setError('서버 연결에 실패했습니다.');
+        await fetchMachines({ metadataOnly: cached });
       } finally {
-        setLoading(false);
+        if (!cached) setLoading(false);
       }
     };
 

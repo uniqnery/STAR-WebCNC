@@ -1,5 +1,4 @@
-// CameraStream — RTSP→MJPEG 실시간 스트림 뷰어 (브로드캐스트 방식)
-// 서버 /api/camera/:id/stream (FFmpeg 브로드캐스트 프록시) → <img> 태그
+// CameraStream — shared HLS preview → WebRTC playback, with MJPEG fallback.
 //
 // [자동 복구 정책]
 // - 오류 시 지수 백오프 무제한 재시도 (3s → 5s → 10s → 20s → 최대 30s)
@@ -10,6 +9,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, type Synthet
 import type Hls from 'hls.js';
 import { CameraConfig } from '../stores/cameraStore';
 import { cameraServerApi } from '../lib/api';
+import { connectCameraRtc } from '../lib/cameraRtc';
 
 interface CameraStreamProps {
   camera?: CameraConfig;
@@ -31,7 +31,7 @@ type ConnectionState =
 
 const BACKOFF_DELAYS = [3000, 5000, 10000, 20000, 30000];
 const CONNECT_TIMEOUT_MS = 25000;
-const PILOT_CAMERA_ID = 'cam-1775703291746';
+const sharedCamera = (_id: string) => import.meta.env?.VITE_CAMERA_SHARED !== '0';
 const HLS_TIMEOUT_MS = 6500;
 const HLS_LIVE_TARGET_SECONDS = 1.25;
 const HLS_LIVE_MAX_SECONDS = 3;
@@ -46,6 +46,7 @@ export function CameraStream({ camera, className = '', showControls = true, thum
   const [retryCount, setRetryCount] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [rtcLive, setRtcLive] = useState(false);
   const [zoom, setZoom] = useState<number>(camera?.defaultZoom ?? 1.0);
 
   useEffect(() => {
@@ -55,6 +56,10 @@ export function CameraStream({ camera, className = '', showControls = true, thum
   const containerRef      = useRef<HTMLDivElement>(null);
   const imageRef          = useRef<HTMLImageElement>(null);
   const videoRef          = useRef<HTMLVideoElement>(null);
+  const rtcVideoRef       = useRef<HTMLVideoElement>(null);
+  const rtcRef            = useRef<ReturnType<typeof connectCameraRtc> | null>(null);
+  const rtcActiveRef      = useRef(false);
+  const skipRtcRef        = useRef(false);
   const hlsRef            = useRef<Hls | null>(null);
   const activeUrlRef      = useRef<string | null>(null);
   const attemptRef        = useRef(0);
@@ -62,6 +67,8 @@ export function CameraStream({ camera, className = '', showControls = true, thum
   const retryTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryCountRef     = useRef(0);
   const cameraIdRef       = useRef<string | undefined>(undefined);
+  const mjpegViewerRef = useRef<{ cameraId: string; viewer: string } | null>(null);
+  const mjpegLeaseRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clearTimers = useCallback(() => {
     if (connectTimeoutRef.current) { clearTimeout(connectTimeoutRef.current); connectTimeoutRef.current = null; }
@@ -70,7 +77,12 @@ export function CameraStream({ camera, className = '', showControls = true, thum
 
   const stopStream = useCallback(() => {
     clearTimers();
+    if (mjpegLeaseRef.current) { clearInterval(mjpegLeaseRef.current); mjpegLeaseRef.current = null; }
+    const viewer = mjpegViewerRef.current; mjpegViewerRef.current = null;
+    if (viewer) void cameraServerApi.stopStream(viewer.cameraId, viewer.viewer).catch(() => undefined);
     activeUrlRef.current = null;
+    rtcRef.current?.dispose(); rtcRef.current = null;
+    rtcActiveRef.current = false; setRtcLive(false);
     imageRef.current?.removeAttribute('src');
     hlsRef.current?.destroy();
     hlsRef.current = null;
@@ -81,13 +93,20 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     }
   }, [clearTimers]);
 
-  const startStream = useCallback((cameraId: string, usePilot = cameraId === PILOT_CAMERA_ID) => {
+  const startStream = useCallback((cameraId: string, usePilot = sharedCamera(cameraId)) => {
     if (cameraIdRef.current !== cameraId || document.hidden) return;
     stopStream();
     const attempt = `t=${Date.now()}-${++attemptRef.current}`;
+    const viewer = !usePilot ? crypto.randomUUID() : undefined;
+    if (viewer) {
+      mjpegViewerRef.current = { cameraId, viewer };
+      mjpegLeaseRef.current = setInterval(() => {
+        void cameraServerApi.keepStreamAlive(cameraId, viewer).catch(() => undefined);
+      }, 15000);
+    }
     const url = usePilot
       ? `/api/camera/${cameraId}/hls/index.m3u8?${attempt}`
-      : `${cameraServerApi.getStreamUrl(cameraId)}&${attempt}${thumb ? '&thumb=1' : ''}`;
+      : `${cameraServerApi.getStreamUrl(cameraId)}&${attempt}&viewer=${viewer}${thumb ? '&thumb=1' : ''}`;
     activeUrlRef.current = url;
     setConnState('connecting');
     setErrorMsg('');
@@ -113,6 +132,7 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     if (!isHls || !streamUrl || !video || !cameraId) return;
     const request = new AbortController();
     const fallback = () => {
+      if (rtcActiveRef.current) return;
       const id = cameraIdRef.current;
       if (id && activeUrlRef.current === streamUrl) startStream(id, false);
     };
@@ -146,6 +166,33 @@ export function CameraStream({ camera, className = '', showControls = true, thum
       if (!request.signal.aborted) fallback();
     });
     return () => request.abort();
+  }, [cameraId, isHls, streamUrl, startStream]);
+
+  // HLS starts immediately. Upgrade only once a WebRTC frame is actually playable.
+  useEffect(() => {
+    if (!isHls || !streamUrl || !cameraId || !rtcVideoRef.current) return;
+    const request = new AbortController();
+    const skipped = skipRtcRef.current; skipRtcRef.current = false;
+    let rtc: ReturnType<typeof connectCameraRtc> | null = null;
+    let renewal: ReturnType<typeof setTimeout> | undefined;
+    void cameraServerApi.playback(cameraId, request.signal).then(response => {
+      if (request.signal.aborted || activeUrlRef.current !== streamUrl || !response.success || !response.data) return;
+      if (response.data.mode === 'legacy') { startStream(cameraId, false); return; }
+      if (response.data.mode !== 'webrtc' || skipped || typeof RTCPeerConnection === 'undefined' || !rtcVideoRef.current) return;
+      const failed = () => {
+        if (request.signal.aborted || activeUrlRef.current !== streamUrl) return;
+        const wasLive = rtcActiveRef.current;
+        rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null;
+        if (wasLive) { skipRtcRef.current = true; startStream(cameraId, true); }
+      };
+      rtc = connectCameraRtc(cameraId, response.data, rtcVideoRef.current, { offer: cameraServerApi.rtcOffer, remove: cameraServerApi.rtcRemove, keepAlive: cameraServerApi.rtcKeepAlive }, failed);
+      rtcRef.current = rtc;
+      // Renew before the one-hour TURN credential expires, including all-day monitoring.
+      renewal = setTimeout(() => {
+        if (!request.signal.aborted && activeUrlRef.current === streamUrl) startStream(cameraId, true);
+      }, 45 * 60 * 1000);
+    }).catch(() => { /* Existing HLS remains available if negotiation is unavailable. */ });
+    return () => { request.abort(); clearTimeout(renewal); rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null; };
   }, [cameraId, isHls, streamUrl, startStream]);
 
   useLayoutEffect(() => {
@@ -262,9 +309,10 @@ export function CameraStream({ camera, className = '', showControls = true, thum
   return (
     <div
       ref={containerRef}
+      data-camera-protocol={rtcLive ? 'webrtc' : isHls ? 'hls' : 'mjpeg'}
       className={`relative bg-black overflow-hidden ${className} ${isFullscreen ? 'w-screen h-screen' : ''}`}
     >
-      {streamUrl && (isHls ? (
+      {streamUrl && (isHls ? (<>
         <video
           key={streamUrl}
           ref={videoRef}
@@ -286,13 +334,22 @@ export function CameraStream({ camera, className = '', showControls = true, thum
             }
           }}
           onError={() => {
-            if (activeUrlRef.current === streamUrl && cameraIdRef.current) startStream(cameraIdRef.current, false);
+            if (!rtcActiveRef.current && activeUrlRef.current === streamUrl && cameraIdRef.current) startStream(cameraIdRef.current, false);
           }}
-          className="absolute inset-0 w-full h-full object-contain transition-transform duration-150"
+          className={`absolute inset-0 w-full h-full object-contain transition-transform duration-150 ${rtcLive ? 'invisible' : ''}`}
           style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
           aria-label={camera.name}
         />
-      ) : (
+        <video ref={rtcVideoRef} autoPlay muted playsInline
+          onPlaying={() => {
+            if (!rtcRef.current || activeUrlRef.current !== streamUrl) return;
+            rtcActiveRef.current = true; setRtcLive(true); markLive();
+            hlsRef.current?.destroy(); hlsRef.current = null;
+            videoRef.current?.pause(); videoRef.current?.removeAttribute('src');
+          }}
+          className={`absolute inset-0 w-full h-full object-contain transition-transform duration-150 ${rtcLive ? '' : 'invisible'}`}
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }} aria-label={`${camera.name} 실시간`} />
+      </>) : (
         <img
           key={streamUrl}
           ref={imageRef}

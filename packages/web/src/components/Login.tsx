@@ -26,7 +26,7 @@ export function Login() {
 
       if (response.success && response.data) {
         setAuth(response.data.user, response.data.accessToken, rememberMe);
-        navigate('/');
+        navigate(import.meta.env?.VITE_INSTALLATION === '1' && response.data.user.role === 'HQ_ENGINEER' ? '/settings' : '/');
       } else {
         setError(response.error?.message || '로그인에 실패했습니다.');
       }

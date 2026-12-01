@@ -6,6 +6,7 @@ using StarWebCNC.Agent.Mqtt;
 using StarWebCNC.Agent.Template;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddHostedService<StarWebCNC.Agent.LocalShutdownService>();
 
 // Configuration
 builder.Services.Configure<AgentSettings>(

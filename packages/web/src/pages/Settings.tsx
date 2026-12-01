@@ -1,22 +1,23 @@
 // Settings Page - 시스템 설정
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { useMachineStore, useControlLockDuration } from '../stores/machineStore';
-import { useCameraStore, CameraConfig } from '../stores/cameraStore';
-import { diagnosticsApi, DiagnosticsData, AgentDiagStatus, settingsApi, notificationApi } from '../lib/api';
+import { useCameraStore, CameraConfig, cameraForServer } from '../stores/cameraStore';
+import { diagnosticsApi, DiagnosticsData, AgentDiagStatus, settingsApi, notificationApi, cameraServerApi } from '../lib/api';
 import type { WindowsStartupStatus } from '../lib/api';
 import { useFeatureStore } from '../stores/featureStore';
 import { ProfileSettings } from '../components/ProfileSettings';
 import { UserManagement } from '../components/UserManagement';
 import { PasswordChange } from '../components/PasswordChange';
+import { InstallationSetup } from '../components/InstallationSetup';
 
 export function Settings() {
   const user = useAuthStore((state) => state.user);
   const machines = useMachineStore((state) => state.machines);
   const {
     cameraEnabled, cameras,
-    setCameraEnabled, addCamera, updateCamera, removeCamera, syncToServer,
+    setCameraEnabled, addCamera, updateCamera, removeCamera,
   } = useCameraStore();
   const controlLockDuration = useControlLockDuration();
   const setControlLockDuration = useMachineStore((s) => s.setControlLockDuration);
@@ -67,8 +68,11 @@ export function Settings() {
 
   const [editingCamera, setEditingCamera] = useState<CameraConfig | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [cameraSaving, setCameraSaving] = useState(false);
+  const [cameraSaveError, setCameraSaveError] = useState('');
 
   const openCreateModal = () => {
+    setCameraSaveError('');
     setEditingCamera({
       id: `cam-${Date.now()}`,
       name: '',
@@ -76,31 +80,33 @@ export function Settings() {
       rtspPort: 554,
       username: 'admin',
       password: '',
-      streamPath: '/Streaming/Channels/101',
+      streamPath: '',
       enabled: true,
     });
     setIsCreating(true);
   };
 
   const openEditModal = (camera: CameraConfig) => {
+    setCameraSaveError('');
     setEditingCamera({ ...camera, password: '' }); // 비밀번호는 재입력
     setIsCreating(false);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!editingCamera) return;
-    if (isCreating) {
+    setCameraSaving(true); setCameraSaveError('');
+    try {
       const cam = { ...editingCamera };
       if (cam.password) cam.password = btoa(cam.password);
-      addCamera(cam);
-    } else {
-      const updates: Partial<CameraConfig> = { ...editingCamera };
-      if (!updates.password) delete updates.password; // 빈 비밀번호는 기존 유지
-      else updates.password = btoa(updates.password);
-      updateCamera(editingCamera.id, updates);
-    }
-    setEditingCamera(null);
-    void syncToServer(); // DB 영속화
+      else if (!isCreating) cam.password = cameras.find(current => current.id === cam.id)?.password ?? '';
+      const next = isCreating ? [...cameras, cam] : cameras.map(current => current.id === cam.id ? cam : current);
+      const result = await cameraServerApi.saveConfigs(next.map(cameraForServer));
+      if (!result.success) { setCameraSaveError(result.error?.message || '카메라 설정 저장에 실패했습니다.'); return; }
+      if (isCreating) addCamera(cam); else updateCamera(cam.id, cam);
+      await useCameraStore.getState().loadFromServer();
+      setEditingCamera(null);
+    } catch { setCameraSaveError('카메라 설정을 저장하지 못했습니다. 연결 상태를 확인하세요.'); }
+    finally { setCameraSaving(false); }
   };
 
   const handleDelete = (id: string) => {
@@ -116,6 +122,7 @@ export function Settings() {
       </div>
 
       <ProfileSettings />
+      {user?.role === 'HQ_ENGINEER' && <InstallationSetup />}
       <PasswordChange />
       {isAdmin && (
         <section className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-6">
@@ -323,6 +330,8 @@ export function Settings() {
           camera={editingCamera}
           machines={machines}
           isCreating={isCreating}
+          saving={cameraSaving}
+          saveError={cameraSaveError}
           onChange={setEditingCamera}
           onSave={handleSave}
           onCancel={() => setEditingCamera(null)}
@@ -665,10 +674,12 @@ function RefreshIcon({ className }: { className?: string }) {
 }
 
 // ── 카메라 등록/편집 모달 ────────────────────────────────────────
-function CameraModal({
+export function CameraModal({
   camera,
   machines,
   isCreating,
+  saving = false,
+  saveError = '',
   onChange,
   onSave,
   onCancel,
@@ -676,24 +687,46 @@ function CameraModal({
   camera: CameraConfig;
   machines: { machineId: string; name: string }[];
   isCreating: boolean;
+  saving?: boolean;
+  saveError?: string;
   onChange: (cam: CameraConfig) => void;
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const fingerprint = (value: CameraConfig) => JSON.stringify([value.ipAddress.trim(), value.rtspPort, value.username, value.password, value.streamPath]);
+  const initialConnection = useRef(fingerprint(camera));
+  const [checking, setChecking] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [verified, setVerified] = useState<string | null>(null);
+  const [checkMessage, setCheckMessage] = useState('');
   const update = (field: keyof CameraConfig, value: string | number | boolean) => {
+    if (['ipAddress', 'rtspPort', 'username', 'password', 'streamPath'].includes(field)) { setVerified(null); setCheckMessage(''); }
     onChange({ ...camera, [field]: value });
   };
 
-  const isValid = camera.name.trim() && camera.ipAddress.trim();
+  const connectionKey = fingerprint(camera);
+  const isValid = camera.name.trim() && camera.ipAddress.trim() && (verified === connectionKey || (!isCreating && initialConnection.current === connectionKey));
+  const checkConnection = async () => {
+    setChecking(true); setVerified(null); setCheckMessage('');
+    try {
+      const result = await cameraServerApi.discover({ id: camera.id, ipAddress: camera.ipAddress.trim(), rtspPort: camera.rtspPort,
+        username: camera.username, password: camera.password, streamPath: camera.streamPath, manual });
+      if (result.success && result.data) {
+        const updated = { ...camera, streamPath: result.data.streamPath };
+        onChange(updated); setVerified(fingerprint(updated)); setCheckMessage('영상 연결을 확인했습니다.');
+      } else setCheckMessage(result.error?.message || '카메라 연결을 확인하지 못했습니다.');
+    } catch { setCheckMessage('서버에 연결하지 못했습니다. 잠시 후 다시 확인하세요.'); }
+    finally { setChecking(false); }
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-[480px] p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           {isCreating ? '카메라 등록' : '카메라 편집'}
         </h3>
 
-        <div className="space-y-4">
+        <fieldset disabled={checking || saving} className="space-y-4 min-w-0">
           {/* 이름 */}
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">카메라 이름</label>
@@ -706,9 +739,9 @@ function CameraModal({
             />
           </div>
 
-          {/* IP + 포트 */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          {/* IP */}
+          <div>
+            <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">IP 주소</label>
               <input
                 type="text"
@@ -716,15 +749,6 @@ function CameraModal({
                 onChange={(e) => update('ipAddress', e.target.value)}
                 placeholder="192.168.2.201"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">RTSP 포트</label>
-              <input
-                type="number"
-                value={camera.rtspPort}
-                onChange={(e) => update('rtspPort', parseInt(e.target.value) || 554)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
               />
             </div>
           </div>
@@ -754,17 +778,38 @@ function CameraModal({
             </div>
           </div>
 
-          {/* 스트림 경로 */}
+          <div className="space-y-2">
+            <button type="button" onClick={() => void checkConnection()} disabled={!camera.ipAddress.trim()}
+              className="w-full px-3 py-2 rounded-lg bg-blue-600 text-white text-sm disabled:opacity-50">
+              {checking ? '연결 확인 중…' : '연결 확인'}
+            </button>
+            {checkMessage && <p role="status" className={`text-sm ${verified === connectionKey ? 'text-green-600 dark:text-green-400' : 'text-red-500'}`}>{checkMessage}</p>}
+          </div>
+          <details>
+            <summary className="text-sm text-gray-500 cursor-pointer">고급 설정</summary>
+            <div className="space-y-3 pt-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">RTSP 포트</label>
+                <input type="number" min={1} max={65535} value={camera.rtspPort}
+                  onChange={event => update('rtspPort', Number(event.target.value))}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" />
+              </div>
+              <label className="flex items-center gap-2 text-sm text-gray-500">
+                <input type="checkbox" checked={manual} onChange={event => setManual(event.target.checked)} />영상 경로 직접 지정
+              </label>
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">스트림 경로</label>
             <input
               type="text"
               value={camera.streamPath}
+              disabled={!manual}
               onChange={(e) => update('streamPath', e.target.value)}
               placeholder="/Streaming/Channels/101"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm font-mono"
             />
           </div>
+            </div>
+          </details>
 
           {/* 연결 장비 */}
           <div>
@@ -845,22 +890,24 @@ function CameraModal({
               />
             </button>
           </div>
-        </div>
+        </fieldset>
 
         {/* 버튼 */}
+        {saveError && <p role="alert" className="text-sm text-red-500 mt-3">{saveError}</p>}
         <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
           <button
             onClick={onCancel}
+            disabled={checking || saving}
             className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
           >
             취소
           </button>
           <button
             onClick={onSave}
-            disabled={!isValid}
+            disabled={!isValid || checking || saving}
             className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isCreating ? '등록' : '저장'}
+            {saving ? '저장 중…' : isCreating ? '등록' : '저장'}
           </button>
         </div>
       </div>

@@ -213,13 +213,14 @@ async function emitSuccessfulCommandActivity(
 }
 
 // Middleware
+if (process.env.INSTALLATION_ROOT) app.set('trust proxy', 'loopback');
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true); // same-origin or curl
     if (config.nodeEnv === 'production') {
       const allowed = Array.isArray(config.corsOrigin)
         ? config.corsOrigin
-        : [config.corsOrigin];
+        : config.corsOrigin.split(',').map(value => value.trim());
       return callback(null, allowed.includes(origin) ? origin : false);
     }
     // development: allow any http/https origin (LAN, Tailscale, localhost)
@@ -235,7 +236,8 @@ app.get('/health', async (req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    version: '0.1.0',
+    version: process.env.PRODUCT_VERSION || '0.1.0',
+    ...(process.env.INSTALLATION_ID ? { installationId: process.env.INSTALLATION_ID } : {}),
     services: {
       mqtt: mqttService.isConnected,
       redis: redisService.isConnected,
@@ -299,6 +301,16 @@ app.use('/api/camera', cameraRoutes);
 app.use('/api/notifications', notificationRoutes);
 
 // Error Handler (must be last middleware)
+// Packaged installs serve the built web app on the API origin. Development stays unchanged.
+if (process.env.WEB_DIST_DIR) {
+  const webRoot = path.resolve(process.env.WEB_DIST_DIR);
+  app.use(express.static(webRoot, { index: false }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path === '/ws') return next();
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(webRoot, 'index.html'));
+  });
+}
 app.use(errorHandler);
 
 // HTTP Server
@@ -594,7 +606,7 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 // Start Server
-httpServer.listen(config.port, async () => {
+httpServer.listen(config.port, process.env.HOST || '0.0.0.0', async () => {
   console.log(`
 ╔═══════════════════════════════════════════════════════╗
 ║           Star-WebCNC Server Started                  ║

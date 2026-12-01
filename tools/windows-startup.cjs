@@ -135,7 +135,8 @@ async function ensureCamera() {
   if (!fs.existsSync(compose)) return;
   const row = await prisma.globalSetting.findUnique({ where: { key: 'camera.configs' } });
   const cameras = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value;
-  const camera = cameras?.find(c => c.id === 'cam-1775703291746' && c.enabled);
+  const { cameraSources } = require(path.join(serverDir, 'dist/lib/cameraSources.js'));
+  const camera = Array.isArray(cameras) ? cameraSources(cameras).find(source => source.path === 'camera60')?.camera : undefined;
   if (!camera) return;
   const name = 'star-webcnc-camera-pilot-media-1';
   let exists = true;
@@ -149,6 +150,11 @@ async function ensureCamera() {
       timeout: 120000, env: { ...process.env, CAMERA_PILOT_RTSP_URL: source },
     });
   } else if (running !== 'true') await command('docker.exe', ['start', name]);
+  const transport = path.join(root, 'agent-runtime', 'camera', 'transport.json');
+  if (fs.existsSync(transport) && JSON.parse(fs.readFileSync(transport, 'utf8')).mode === 'webrtc') {
+    try { await command(process.execPath, [path.join(root, 'tools', 'camera-transport.cjs'), 'ensure']); }
+    catch { log('Camera relay unavailable; HLS fallback remains enabled'); }
+  }
 }
 
 async function cycle() {

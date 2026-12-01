@@ -1,0 +1,81 @@
+/* Monitoring only. Shared NC components keep their original PC/remote-panel styles. */
+@media (width < 1024px) {
+  .monitoring-mobile.monitoring-mobile {
+    height: auto;
+    min-height: 100%;
+    display: block;
+    overflow: visible;
+    padding: 16px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .monitoring-mobile > * + * { margin-top: 12px; }
+  .monitoring-mobile :is(.text-xs, [class~="text-[10px]"], [class~="text-[11px]"]) {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .monitoring-mobile .text-sm { font-size: 13px; line-height: 1.5; }
+  .monitoring-mobile .text-base { font-size: 16px; line-height: 1.5; }
+  .monitoring-mobile h1 { font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -.025em; }
+  .monitoring-mobile :is(.font-mono, input, button, select) { font-family: inherit; }
+  .monitoring-mobile :is(button, select, input) { min-height: 34px; }
+  .monitoring-mobile input { font-size: 16px; }
+  .monitoring-mobile .monitoring-columns { gap: 16px; overflow: visible; }
+  .monitoring-mobile .monitoring-console { height: auto; overflow: visible; gap: 12px; }
+  .monitoring-mobile .monitoring-data { flex: none; }
+  .monitoring-mobile .monitoring-data-tabs { order: -1; border-radius: 10px; }
+  .monitoring-mobile .monitoring-data-tabs button { font-size: 11px; font-weight: 500; min-width: 0; padding: 10px 3px; }
+  .monitoring-mobile .monitoring-mobile-switch button { padding: 10px; font-size: 13px; font-weight: 500; }
+  .monitoring-mobile .nc-monitor { border: 1px solid #374151; border-radius: 12px; box-shadow: none; }
+  .monitoring-mobile .nc-monitor-measure.invisible { display: none; }
+  .monitoring-mobile .nc-monitor-overlay { position: static; overflow: visible; }
+  .monitoring-mobile .nc-monitor-body { padding: 12px; font-family: inherit; font-size: 12px; line-height: 1.6; }
+  .monitoring-mobile .nc-program-heading { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; }
+  .monitoring-mobile .nc-program-heading > div { flex: 1 1 160px; justify-content: space-between; min-width: 0; }
+  .monitoring-mobile .nc-program-heading span { font-size: 12px; font-weight: 500; }
+  .monitoring-mobile .nc-program-grid { border-radius: 8px; overflow: hidden; }
+  .monitoring-mobile .nc-program-grid > div > div:first-child { padding: 8px 10px; font-size: 12px; font-weight: 600; }
+  .monitoring-mobile .nc-program-code {
+    height: 132px;
+    padding: 10px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.65;
+    white-space: pre;
+  }
+  .monitoring-mobile .nc-program-code > div { min-height: 19.8px; }
+  .monitoring-mobile .nc-coordinate-grid { margin: 12px 0; border: 1px solid #374151; border-radius: 8px; overflow: hidden; }
+  .monitoring-mobile .nc-coordinate-grid [class~="h-6"] { height: auto; min-height: 30px; padding: 5px 8px; font-size: 12px; line-height: 1.5; }
+  .monitoring-mobile .nc-coordinate-grid [class~="justify-between"] > span:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .monitoring-mobile .monitoring-alarms { height: auto; min-height: 44px; max-height: 160px; overflow: auto; }
+  .monitoring-mobile .monitoring-alarms > div { padding: 10px 12px; }
+  .monitoring-mobile .monitoring-alarms .truncate { white-space: normal; overflow: visible; }
+  .monitoring-mobile .monitoring-events { flex: none; height: 180px; min-height: 0; }
+  .monitoring-mobile .monitoring-camera { height: auto; min-height: 260px; }
+  .monitoring-mobile .monitoring-camera > :first-child { min-height: 240px; }
+  .monitoring-mobile :is(.nc-count-view, .nc-tool-view) { height: auto; font-family: inherit; font-size: 12px; line-height: 1.5; }
+  .monitoring-mobile .nc-tool-view { --nc-tool-number-width: 48px; }
+  .monitoring-mobile :is(.nc-count-view, .nc-tool-view) > div:first-child { padding: 12px; gap: 10px; flex-wrap: wrap; }
+  .monitoring-mobile .nc-count-fields { padding: 12px; }
+  .monitoring-mobile .nc-count-fields > * + * { margin-top: 12px; }
+  .monitoring-mobile .nc-count-row { padding: 16px; border-radius: 10px; gap: 12px; }
+  .monitoring-mobile .nc-count-row > div:first-child { font-size: 13px; font-weight: 500; }
+  .monitoring-mobile .nc-count-row > button { font-size: 24px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+  .monitoring-mobile .nc-count-row input { width: 100%; min-height: 42px; }
+  .monitoring-mobile .nc-count-row button { min-height: 38px; }
+  .monitoring-mobile .nc-count-times { padding-top: 16px; font-size: 13px; }
+  .monitoring-mobile .nc-count-times > div { padding: 7px 4px; gap: 8px; }
+  .monitoring-mobile .nc-count-times > div > span:last-child { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .monitoring-mobile .nc-tool-columns { padding: 10px 8px; font-size: 11px; }
+  .monitoring-mobile .nc-tool-columns > div { overflow-wrap: anywhere; }
+  .monitoring-mobile .nc-tool-row { min-height: 44px; padding: 8px; }
+  .monitoring-mobile .nc-tool-row :is(button, input) { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .monitoring-mobile .nc-tool-row > div:first-child { font-size: 11px; overflow-wrap: anywhere; }
+  .monitoring-mobile .nc-tool-row > div:last-child { margin-left: 8px; }
+}
+@media (width < 1024px) and (orientation: portrait) {
+  .monitoring-mobile .monitoring-columns { display: block; }
+  .monitoring-mobile :is(.nc-program-grid, .nc-coordinate-grid) { grid-template-columns: minmax(0, 1fr); }
+  .monitoring-mobile :is(.nc-program-grid, .nc-coordinate-grid) > div:first-child { border-right: 0; border-bottom: 1px solid #374151; }
+}

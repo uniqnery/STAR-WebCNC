@@ -163,10 +163,10 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
   const countKey  = columns.find((c) => c.key.toLowerCase().includes('count'))?.key;
   const showUsage = !!presetKey && !!countKey;
 
-  const gridTemplate = `10% repeat(${columns.length + (showUsage ? 1 : 0)}, minmax(0, 1fr))`;
+  const gridTemplate = `var(--nc-tool-number-width, 10%) repeat(${columns.length + (showUsage ? 1 : 0)}, minmax(0, 1fr))`;
 
   return (
-    <div className="flex flex-col h-full text-green-400 font-mono text-xs">
+    <div className="nc-tool-view flex flex-col h-full text-green-400 font-mono text-xs">
       {/* 헤더 */}
       <div className="flex items-center justify-between px-2 py-1.5 bg-gray-800 border-b border-gray-700 flex-shrink-0">
         <div className="flex items-center gap-2">
@@ -183,7 +183,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
 
       {/* 컬럼 헤더 */}
       <div
-        className="bg-gray-800 px-2 py-1 text-cyan-300 text-[10px] font-semibold border-b border-gray-700 flex-shrink-0"
+        className="nc-tool-columns bg-gray-800 px-2 py-1 text-cyan-300 text-[10px] font-semibold border-b border-gray-700 flex-shrink-0"
         style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
       >
         <div>TOOL</div>
@@ -222,7 +222,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
           return (
             <div
               key={td.entry.id}
-              className="border-b border-gray-800 hover:bg-gray-800/50 items-center px-2 py-0.5"
+              className="nc-tool-row border-b border-gray-800 hover:bg-gray-800/50 items-center px-2 py-0.5"
               style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
             >
               <div className="text-cyan-400 font-semibold text-[11px]">{td.entry.toolNo}</div>

@@ -235,7 +235,7 @@ router.post('/login', async (
     // Set refresh token in HTTP-only cookie
     res.cookie(config.cookie.refreshTokenName, refreshToken, {
       httpOnly: config.cookie.httpOnly,
-      secure: config.cookie.secure,
+      secure: config.cookie.secure || req.secure,
       sameSite: config.cookie.sameSite,
       ...(rememberMe ? { maxAge: config.cookie.maxAge } : {}),
     });
@@ -390,7 +390,7 @@ router.post('/refresh', async (
     // Set new refresh token in cookie
     res.cookie(config.cookie.refreshTokenName, newRefreshToken, {
       httpOnly: config.cookie.httpOnly,
-      secure: config.cookie.secure,
+      secure: config.cookie.secure || req.secure,
       sameSite: config.cookie.sameSite,
       ...(rememberMe ? { maxAge: config.cookie.maxAge } : {}),
     });

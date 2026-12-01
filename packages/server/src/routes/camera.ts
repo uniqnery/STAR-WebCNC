@@ -1,4 +1,4 @@
-// Camera Routes — RTSP → MJPEG 브로드캐스트
+// Camera Routes — shared MediaMTX playback and MJPEG fallback
 //
 // [설계 정책]
 // - 카메라 ID와 화질 조합당 FFmpeg 프로세스 1개
@@ -9,8 +9,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { prisma } from '../lib/prisma';
-import { verifyAccessToken, extractBearerToken } from '../auth/jwt';
 import { authenticate, requireRole } from '../middleware/auth';
+import cameraMedia, { mediaRtsp } from './cameraMedia';
+import { cameraSource, cameraSourceKey, cameraSources } from '../lib/cameraSources';
+import { ensureCameraRelay, reconcileCameraRelays } from '../lib/cameraRelay';
+import { isIP } from 'node:net';
+import { cameraPathCandidates, discoverCamera } from '../lib/cameraDiscovery';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ffmpegPath: string | null = require('ffmpeg-static');
@@ -50,6 +54,15 @@ interface ActiveStream {
   watchdogTimer?: ReturnType<typeof setTimeout>;
 }
 const activeStreams = new Map<string, ActiveStream>();
+const viewers = new Map<string, { owner: string; cameraId: string; response: Response; key: string; stream: ActiveStream; seenAt: number }>();
+const viewerKeys = new WeakMap<Response, string>();
+const viewerId = /^[a-f0-9-]{36}$/i;
+const viewerCleanup = setInterval(() => {
+  for (const [id, viewer] of viewers) if (Date.now() - viewer.seenAt > 45000) {
+    viewers.delete(id); removeSubscriber(viewer.key, viewer.stream, viewer.response); viewer.response.destroy();
+  }
+}, 15000);
+viewerCleanup.unref();
 
 // 마지막 구독자 퇴장 후 FFmpeg 유지 시간 (재진입 시 재사용)
 const GRACE_PERIOD_MS = 3_000;
@@ -84,6 +97,8 @@ function closeStream(key: string, stream: ActiveStream, error?: {
 }
 
 function removeSubscriber(key: string, stream: ActiveStream, res: Response) {
+  const viewer = viewerKeys.get(res);
+  if (viewer && viewers.get(viewer)?.response === res) viewers.delete(viewer);
   if (!stream.subscribers.delete(res) || activeStreams.get(key) !== stream) return;
   console.log(`[Camera] Subscriber left: ${key} — remaining: ${stream.subscribers.size}`);
   if (stream.subscribers.size === 0) {
@@ -91,10 +106,18 @@ function removeSubscriber(key: string, stream: ActiveStream, res: Response) {
   }
 }
 
-function addSubscriber(key: string, stream: ActiveStream, res: Response, clientIp: string) {
+function addSubscriber(key: string, stream: ActiveStream, res: Response, clientIp: string, req: Request) {
   clearTimeout(stream.graceTimer);
   stream.graceTimer = undefined;
   stream.subscribers.add(res);
+  const token = typeof req.query.viewer === 'string' && viewerId.test(req.query.viewer) ? req.query.viewer : undefined;
+  if (token) {
+    const id = `${req.user!.id}:${token}`;
+    const previous = viewers.get(id);
+    if (previous) { removeSubscriber(previous.key, previous.stream, previous.response); previous.response.destroy(); }
+    viewerKeys.set(res, id);
+    viewers.set(id, { owner: req.user!.id, cameraId: req.params.id, response: res, key, stream, seenAt: Date.now() });
+  }
   res.once('close', () => removeSubscriber(key, stream, res));
   console.log(`[Camera] Subscriber joined: ${key} (${clientIp}) — total: ${stream.subscribers.size}`);
 }
@@ -113,62 +136,43 @@ async function getCameraConfigs(): Promise<CameraConfig[]> {
 }
 
 function authenticateStream(req: Request, res: Response, next: NextFunction): void {
-  const token = (typeof req.query.token === 'string' && req.query.token) ||
-    extractBearerToken(req.headers.authorization);
-  if (!token) { res.status(401).end(); return; }
-  const payload = verifyAccessToken(token);
-  if (!payload) { res.status(401).end(); return; }
-  req.user = { id: payload.sub, username: payload.username, displayName: payload.displayName || payload.username, role: payload.role };
-  next();
+  if (!req.headers.authorization && typeof req.query.token === 'string') req.headers.authorization = `Bearer ${req.query.token}`;
+  void authenticate(req, res, next);
 }
+router.use(cameraMedia);
+const discoveryUsers = new Set<string>();
 
-const pilotCameraId = 'cam-1775703291746';
-const pilotAsset = /^[\da-z_-]+\.(?:m3u8|mp4|m4s)$/i;
-const pilotCookie = 'camera_pilot_access';
-
-router.post('/:id/hls/session', (req, res) => {
-  if (req.params.id !== pilotCameraId || process.env.CAMERA_HLS_PILOT === '0') return res.sendStatus(404);
-  const token = extractBearerToken(req.headers.authorization);
-  if (!token || !verifyAccessToken(token)) return res.sendStatus(401);
-  return res.cookie(pilotCookie, token, {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: req.secure || req.get('x-forwarded-proto') === 'https',
-    path: `/api/camera/${pilotCameraId}/hls`,
-  }).set('Cache-Control', 'no-store').json({ success: true });
-});
-
-router.get('/:id/hls/:asset', async (req, res) => {
-  const { id, asset } = req.params;
-  if (id !== pilotCameraId || !pilotAsset.test(asset) || process.env.CAMERA_HLS_PILOT === '0') {
-    return res.sendStatus(404);
-  }
-  const token = req.cookies?.[pilotCookie];
-  if (typeof token !== 'string' || !verifyAccessToken(token)) return res.sendStatus(401);
+router.post('/discover', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response) => {
+  const body = req.body as Partial<CameraConfig> & { manual?: boolean };
+  if (!body || typeof body.ipAddress !== 'string' || !isIP(body.ipAddress.trim()) || !Number.isInteger(body.rtspPort)
+    || Number(body.rtspPort) < 1 || Number(body.rtspPort) > 65535 || typeof body.username !== 'string' || body.username.length > 256 || /[\x00-\x1f\x7f]/.test(body.username)
+    || (body.password !== undefined && (typeof body.password !== 'string' || body.password.length > 1024))
+    || (body.streamPath !== undefined && typeof body.streamPath !== 'string') || (body.manual !== undefined && typeof body.manual !== 'boolean'))
+    return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: 'IP 주소·포트·접속 정보를 확인하세요.' } });
+  const owner = req.user!.id;
+  if (discoveryUsers.has(owner) || discoveryUsers.size >= 4)
+    return res.status(429).json({ success: false, error: { code: 'BUSY', message: '연결 확인 중입니다. 잠시 후 다시 시도하세요.' } });
+  discoveryUsers.add(owner);
+  const cancel = new AbortController();
+  const abort = () => cancel.abort(); res.once('close', abort);
   try {
-    const url = new URL(`http://127.0.0.1:8888/camera60/${asset}`);
-    for (const key of ['session', '_HLS_msn', '_HLS_part', '_HLS_skip']) {
-      const value = req.query[key];
-      if (typeof value === 'string') url.searchParams.set(key, value);
-    }
-    const abort = new AbortController();
-    res.once('close', () => abort.abort());
-    const upstream = await fetch(url, {
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
-    });
-    if (!upstream.ok) {
-      await upstream.body?.cancel();
-      return res.sendStatus(502);
-    }
-    res.set('Cache-Control', 'private, no-store');
-    const contentType = upstream.headers.get('content-type');
-    if (contentType) res.type(contentType);
-    return res.send(Buffer.from(await upstream.arrayBuffer()));
+    const cameras = await getCameraConfigs();
+    const previous = cameras.find(camera => camera.id === body.id);
+    const password = !body.password || /^●+$/.test(body.password) ? previous?.password ?? '' : body.password;
+    const ipAddress = body.ipAddress.trim();
+    const known = cameras.filter(camera => camera.ipAddress === ipAddress && camera.rtspPort === body.rtspPort).map(camera => camera.streamPath);
+    const paths = cameraPathCandidates(body.streamPath ?? '', known, body.manual === true);
+    if (!paths.length) return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: '영상 경로를 확인하세요.' } });
+    const result = await discoverCamera({ ipAddress, rtspPort: Number(body.rtspPort), username: body.username, password }, paths,
+      AbortSignal.any([cancel.signal, AbortSignal.timeout(12000)]));
+    if ('streamPath' in result) return res.json({ success: true, data: { streamPath: result.streamPath } });
+    const messages = { AUTH_ERROR: '아이디 또는 비밀번호를 확인하세요.', NETWORK_ERROR: '카메라에 연결할 수 없습니다. IP 주소·전원·네트워크를 확인하세요.',
+      TIMEOUT: '카메라 응답 시간이 초과됐습니다. 연결 상태를 확인하세요.', PATH_NOT_FOUND: '영상 경로를 자동으로 찾지 못했습니다. 고급 설정에서 카메라 설명서의 경로를 입력해 확인하세요.' };
+    return res.status(400).json({ success: false, error: { code: result.code, message: messages[result.code] } });
   } catch {
-    if (!res.destroyed) return res.sendStatus(502);
-  }
+    return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '카메라 연결 정보를 확인하지 못했습니다.' } });
+  } finally { res.off('close', abort); discoveryUsers.delete(owner); }
 });
-
 // ──────────────────────────────────────────────
 // GET /api/camera/configs
 // ──────────────────────────────────────────────
@@ -192,12 +196,27 @@ router.put('/configs', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), asyn
     if (!Array.isArray(cameras)) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: '배열 형식이어야 합니다' } });
     }
+    const previous = await getCameraConfigs();
+    // A password edit belongs to the physical source, even with several display aliases.
+    const credentials = new Map<string, Set<string>>();
+    for (const camera of cameras) {
+      if (camera.password && !/^●+$/.test(camera.password) && camera.password !== previous.find(existing => existing.id === camera.id)?.password) {
+        const key = cameraSourceKey(camera); credentials.set(key, new Set([...(credentials.get(key) ?? []), camera.password]));
+      }
+    }
+    if ([...credentials.values()].some(values => values.size > 1)) return res.status(400).json({ success: false, error: { code: 'CAMERA_CREDENTIAL_CONFLICT', message: '같은 카메라의 접속 비밀번호가 서로 다릅니다. 같은 값으로 입력하세요.' } });
+    for (const camera of cameras) if (!camera.password || (typeof camera.password === 'string' && /^●+$/.test(camera.password))) camera.password = previous.find(existing => existing.id === camera.id)?.password ?? '';
+    for (const camera of cameras) {
+      const changed = credentials.get(cameraSourceKey(camera)); if (changed) camera.password = [...changed][0];
+    }
+    cameraSources(cameras); // Validate groups before saving; no partial configuration.
     const updatedBy = req.user?.username ?? 'unknown';
     await prisma.globalSetting.upsert({
       where:  { key: 'camera.configs' },
       update: { value: JSON.stringify(cameras), updatedBy },
       create: { key: 'camera.configs', value: JSON.stringify(cameras), updatedBy },
     });
+    void reconcileCameraRelays(cameras).catch(() => console.warn('[Camera] Shared relay reconciliation pending; next playback will retry.'));
     return res.json({ success: true });
   } catch (err) {
     console.error('[Camera] PUT configs error:', err);
@@ -208,9 +227,13 @@ router.put('/configs', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), asyn
 // ──────────────────────────────────────────────
 // GET /api/camera/:id/status
 // ──────────────────────────────────────────────
-router.get('/:id/status', authenticateStream, (req: Request, res: Response) => {
+router.get('/:id/status', authenticateStream, async (req: Request, res: Response) => {
   const { id } = req.params;
-  const stream = activeStreams.get(id);
+  const cameras = await getCameraConfigs().catch(() => []);
+  const camera = cameras.find(item => item.id === id && item.enabled);
+  const source = camera && cameraSource(cameras, id);
+  const thumb = req.query.thumb === '1';
+  const stream = source && activeStreams.get(`${source.path}:${thumb ? 320 : camera!.width ?? 1280}:${thumb ? 1 : camera!.fps ?? 20}`);
   return res.json({
     success: true,
     data: {
@@ -222,6 +245,20 @@ router.get('/:id/status', authenticateStream, (req: Request, res: Response) => {
   });
 });
 
+router.post('/:id/stream/:viewer/keepalive', authenticate, (req, res) => {
+  const viewer = viewers.get(`${req.user!.id}:${req.params.viewer}`);
+  if (!viewer || viewer.cameraId !== req.params.id) return res.sendStatus(404);
+  viewer.seenAt = Date.now(); return res.sendStatus(204);
+});
+router.delete('/:id/stream/:viewer', authenticate, (req, res) => {
+  const key = `${req.user!.id}:${req.params.viewer}`;
+  const viewer = viewers.get(key);
+  if (viewer && viewer.cameraId === req.params.id) {
+    viewers.delete(key); removeSubscriber(viewer.key, viewer.stream, viewer.response); viewer.response.destroy();
+  }
+  return res.sendStatus(204);
+});
+
 // ──────────────────────────────────────────────
 // GET /api/camera/:id/stream?token=xxx
 // 다중 구독자 지원 — 이미 실행 중인 FFmpeg에 구독자로 추가
@@ -230,7 +267,6 @@ router.get('/:id/stream', authenticateStream, async (req: Request, res: Response
   const { id } = req.params;
   const clientIp = req.ip ?? 'unknown';
   const isThumb = req.query.thumb === '1';
-  const streamKey = isThumb ? `${id}:thumb` : id;
 
   if (!ffmpegPath) {
     return res.status(500).json({ success: false, error: { code: 'FFMPEG_ERROR' as CameraErrorCode, message: 'ffmpeg를 찾을 수 없습니다' } });
@@ -244,6 +280,14 @@ router.get('/:id/stream', authenticateStream, async (req: Request, res: Response
       return res.status(404).json({ success: false, error: { code: 'NOT_FOUND' as CameraErrorCode, message: '카메라를 찾을 수 없거나 비활성 상태입니다' } });
     }
 
+    const source = cameraSource(cameras, id);
+    if (!source) return res.sendStatus(404);
+    await ensureCameraRelay(source);
+    if (req.aborted || res.destroyed || res.writableEnded) return;
+    const width = isThumb ? 320 : (camera.width ?? 1280);
+    const fps = isThumb ? 1 : (camera.fps ?? 20);
+    const streamKey = `${source.path}:${width}:${fps}`;
+
     // 응답 헤더 설정 (write 전까지 실제 전송되지 않음)
     res.setHeader('Content-Type', 'multipart/x-mixed-replace; boundary=ffmpeg');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -253,24 +297,16 @@ router.get('/:id/stream', authenticateStream, async (req: Request, res: Response
 
     const existing = activeStreams.get(streamKey);
     if (existing) {
-      addSubscriber(streamKey, existing, res, clientIp);
+      addSubscriber(streamKey, existing, res, clientIp, req);
       return;
     }
 
     // 새 FFmpeg 프로세스 시작
-    const auth = camera.username
-      ? `${encodeURIComponent(camera.username)}:${encodeURIComponent(camera.password)}@`
-      : '';
-    const rtspUrl     = `rtsp://${auth}${camera.ipAddress}:${camera.rtspPort}${camera.streamPath}`;
-    const rtspUrlSafe = `rtsp://${camera.username ? `${camera.username}:●●●@` : ''}${camera.ipAddress}:${camera.rtspPort}${camera.streamPath}`;
-
-    const width = isThumb ? 320 : (camera.width ?? 1280);
-    const fps   = isThumb ? 1   : (camera.fps   ?? 20);
-
+    const inputUrl = mediaRtsp(source);
     const ffmpegArgs = [
       '-loglevel', 'warning',
       '-rtsp_transport', 'tcp',
-      '-i', rtspUrl,
+      '-i', inputUrl,
       '-vf', `scale=${width}:-2,fps=${fps}`,
       '-q:v', '3',
       '-threads', '4',
@@ -278,16 +314,16 @@ router.get('/:id/stream', authenticateStream, async (req: Request, res: Response
       'pipe:1',
     ];
 
-    console.log(`[Camera] Starting stream: ${streamKey} → ${rtspUrlSafe} (${width}px / ${fps}fps)`);
+    console.log(`[Camera] Starting shared stream: ${streamKey} (${width}px / ${fps}fps)`);
 
-    const ff = spawn(ffmpegPath, ffmpegArgs);
+    const ff = spawn(ffmpegPath, ffmpegArgs, { windowsHide: true });
     const stream: ActiveStream = {
       process: ff,
       subscribers: new Set(),
       startedAt: Date.now(),
     };
     activeStreams.set(streamKey, stream);
-    addSubscriber(streamKey, stream, res, clientIp);
+    addSubscriber(streamKey, stream, res, clientIp, req);
 
     // ── Watchdog: 10초간 데이터 없으면 FFmpeg 강제 종료
     const resetWatchdog = () => {

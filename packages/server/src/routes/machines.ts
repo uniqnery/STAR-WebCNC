@@ -203,6 +203,7 @@ router.put('/:id',
       },
     });
 
+    wsService.broadcast({ type: 'machine_changed', timestamp: new Date().toISOString(), payload: { machineId: updated.machineId } });
     return res.json({ success: true, data: updated });
   })
 );

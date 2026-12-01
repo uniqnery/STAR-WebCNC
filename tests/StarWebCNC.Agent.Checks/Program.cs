@@ -120,4 +120,25 @@ Check(ToolLifeVariables.Read("invalid", () => throw new Exception(), () => throw
 Check(!ToolLifeVariables.Write("invalid", () => throw new Exception(), () => throw new Exception(), () => throw new Exception()));
 int toolWrites = 0;
 Check(!VerifiedDataWrite.Execute(() => ToolLifeVariables.Read("pcode", () => 99, () => null, () => 88), _ => { toolWrites++; return true; }, 1).Written && toolWrites == 0);
+var originalTemplate = new StarWebCNC.Agent.Template.MachineTemplate { TemplateId = "OLD", CounterSourceKey = "OLD" };
+Check(originalTemplate.EffectiveCounterSourceKey == "OLD");
+originalTemplate.TemplateId = "NEW";
+Check(originalTemplate.EffectiveCounterSourceKey == "OLD");
+Check(new StarWebCNC.Agent.Template.MachineTemplate { TemplateId = "LEGACY" }.EffectiveCounterSourceKey == "LEGACY");
+var identityFolder = Path.Combine(Path.GetTempPath(), "stp-identity-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(identityFolder);
+var oldDataFolder = Environment.GetEnvironmentVariable("SMART_THINKING_AGENT_DATA");
+try {
+    Environment.SetEnvironmentVariable("SMART_THINKING_AGENT_DATA", identityFolder);
+    var referenceSettings = new AgentSettings { MachineId = "MC-TEST", TemplateId = "OLD" };
+    var stableId = Guid.NewGuid().ToString();
+    Check(StarWebCNC.Agent.Template.TemplateReferenceStore.Resolve(referenceSettings) == "OLD");
+    Check(StarWebCNC.Agent.Template.TemplateReferenceStore.Pin(referenceSettings, stableId));
+    Check(StarWebCNC.Agent.Template.TemplateReferenceStore.Resolve(referenceSettings) == stableId);
+    referenceSettings.TemplateId = "OTHER";
+    Check(StarWebCNC.Agent.Template.TemplateReferenceStore.Resolve(referenceSettings) == "OTHER");
+    referenceSettings.TemplateId = stableId;
+    Check(StarWebCNC.Agent.Template.TemplateReferenceStore.Pin(referenceSettings, stableId));
+    Check(!StarWebCNC.Agent.Template.TemplateReferenceStore.Pin(referenceSettings, Guid.NewGuid().ToString()));
+} finally { Environment.SetEnvironmentVariable("SMART_THINKING_AGENT_DATA", oldDataFolder); Directory.Delete(identityFolder, true); }
 Console.WriteLine($"Agent checks passed: {checks}; no CNC loaded or commanded.");

@@ -34,7 +34,7 @@ export const config = {
 
   // Cookie
   cookie: {
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.COOKIE_SECURE === 'false' ? false : process.env.NODE_ENV === 'production',
     httpOnly: true,
     sameSite: 'lax' as const,
     refreshTokenName: 'refresh_token',

@@ -64,7 +64,7 @@ public class CounterJournal : BackgroundService
     {
         _mqtt = mqtt; _logger = logger; _machineId = settings.Value.MachineId;
         if (!System.Text.RegularExpressions.Regex.IsMatch(_machineId, @"^MC-\d+$")) throw new ArgumentException("Invalid machine id");
-        _file = Path.Combine(AppContext.BaseDirectory, "counter-journal", _machineId, "state.json");
+        _file = Path.Combine(Environment.GetEnvironmentVariable("SMART_THINKING_AGENT_DATA") ?? AppContext.BaseDirectory, "counter-journal", _machineId, "state.json");
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
         // Corruption is never silently converted into a fresh baseline.
         _state = File.Exists(_file) ? JsonConvert.DeserializeObject<CounterJournalState>(File.ReadAllText(_file)) ?? throw new IOException("Invalid counter journal") : new();

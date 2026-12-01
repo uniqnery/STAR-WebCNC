@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ update: vi.fn(), reload: vi.fn(), getAll: vi.fn() }));
 vi.mock('../../web/src/lib/api', () => ({ templateApi: api }));
 import { useTemplateStore } from '../../web/src/stores/templateStore';
-const initial = { ...useTemplateStore.getState().templates[0], id: 'server-template', name: 'before', updatedAt: '2026-11-27T00:00:00.000Z' };
+const initial = { ...useTemplateStore.getState().templates[0], id: 'server-template', templateId: 'TEST_TEMPLATE', name: 'before', updatedAt: '2026-11-27T00:00:00.000Z' };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
@@ -63,4 +63,17 @@ it('keeps local drafts when the server list refreshes',async()=>{
   await useTemplateStore.getState().refreshTemplates();
   expect(useTemplateStore.getState().templates[0].name).toBe('unsaved draft');
   expect(useTemplateStore.getState().selectedTemplateId).toBe('tpl-draft');
+});
+
+it('rejects a server that silently ignored the edited template ID', async () => {
+  api.update.mockResolvedValue({ success: true, data: initial });
+  await expect(useTemplateStore.getState().updateTemplate(initial.id, { templateId: 'RENAMED' })).rejects.toThrow();
+  expect(api.reload).not.toHaveBeenCalled();
+});
+
+it('does not export the internal production source key', () => {
+  useTemplateStore.setState({ templates: [{ ...initial, counterSourceKey: 'private-stable-key' }] });
+  const exported = JSON.parse(useTemplateStore.getState().exportToJsonc(initial.id));
+  expect(exported).not.toHaveProperty('id');
+  expect(exported).not.toHaveProperty('counterSourceKey');
 });

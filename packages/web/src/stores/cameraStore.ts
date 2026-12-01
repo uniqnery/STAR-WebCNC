@@ -24,6 +24,12 @@ export interface CameraConfig {
 
 export type StreamStatus = 'connecting' | 'live' | 'error' | 'offline';
 
+export function cameraForServer(camera: CameraConfig): CameraConfig {
+  const password = /^●+$/.test(camera.password) ? camera.password : camera.password
+    ? (() => { try { return atob(camera.password); } catch { return camera.password; } })() : '';
+  return { ...camera, password };
+}
+
 interface CameraState {
   cameraEnabled: boolean;
   cameras: CameraConfig[];
@@ -99,15 +105,12 @@ export const useCameraStore = create<CameraState>((set, get) => ({
     try {
       const res = await cameraServerApi.getConfigs();
       if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-        // 서버는 비밀번호를 마스킹해서 내려줌
-        // 기존 로컬 패스워드 유지 (마스킹된 값으로 덮어쓰기 방지)
-        const localCameras = get().cameras;
+        // Keep the server mask so later saves cannot clear stored credentials.
         const serverCameras = (res.data as CameraConfig[]).map((serverCam) => {
-          const local = localCameras.find((l) => l.id === serverCam.id);
           return {
             ...serverCam,
-            // 서버에서 마스킹 반환 시 로컬 패스워드 유지
-            password: serverCam.password.includes('●') ? (local?.password ?? '') : serverCam.password,
+            // Keep the mask; the server retains the actual password on save/check.
+            password: serverCam.password,
           };
         });
         set({ cameras: serverCameras, cameraEnabled: serverCameras.some((c) => c.enabled) });
@@ -124,12 +127,7 @@ export const useCameraStore = create<CameraState>((set, get) => ({
     try {
       const { cameras } = get();
       // base64 패스워드 → 평문으로 변환 후 서버 전송
-      const toSync = cameras.map((c) => ({
-        ...c,
-        password: c.password
-          ? (() => { try { return atob(c.password); } catch { return c.password; } })()
-          : '',
-      }));
+      const toSync = cameras.map(cameraForServer);
       await cameraServerApi.saveConfigs(toSync);
     } catch {
       console.warn('[CameraStore] syncToServer failed');

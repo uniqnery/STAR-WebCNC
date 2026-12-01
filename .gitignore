@@ -56,3 +56,7 @@ temp/
 __pycache__/
 /output/
 /nul
+
+# HQ-only installation credentials; never commit or distribute.
+/docs/private/
+/installer/install-key.sha256

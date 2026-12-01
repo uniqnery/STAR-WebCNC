@@ -1,7 +1,7 @@
 logLevel: info
 api: true
 rtsp: true
-rtspAddress: 127.0.0.1:8554
+rtspAddress: :8554
 rtspTransports: [tcp]
 rtmp: false
 hls: true
@@ -11,7 +11,7 @@ hlsPartDuration: 200ms
 srt: false
 moq: false
 webrtc: true
-webrtcIPsFromInterfaces: false
+webrtcIPsFromInterfaces: true
 webrtcAdditionalHosts: [127.0.0.1]
 
 authInternalUsers:
@@ -19,6 +19,8 @@ authInternalUsers:
     permissions:
       - action: read
         path: camera60
+      - action: read
+        path: '~^cam-[a-f0-9]{16}$'
       - action: api
   - user: any
     ips: [127.0.0.1]
@@ -27,6 +29,10 @@ authInternalUsers:
         path: camera60raw
       - action: publish
         path: camera60
+      - action: read
+        path: '~^cam-[a-f0-9]{16}raw$'
+      - action: publish
+        path: '~^cam-[a-f0-9]{16}$'
 
 paths:
   camera60raw:
