@@ -18,9 +18,11 @@ async function main(){
  const oldDep=createRequire(path.join(app,'releases',baselineProduct.version,'server/package.json'));
  const url=`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`;
  const oldDb=new(oldDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
- const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production;
+ const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production,legacyToken;
  try{
   user=await oldDb.user.create({data:{username,displayName:'유지할 본사 계정',passwordHash:await oldDep('bcrypt').hash(password,10),role:'HQ_ENGINEER',isApproved:true}});
+  const previousSecret=process.env.JWT_REFRESH_SECRET;process.env.JWT_REFRESH_SECRET=settings.refreshSecret;
+  try{const issued=oldDep('./dist/auth/jwt.js').generateRefreshToken(user.id,true,user.authVersion);await oldDb.refreshToken.create({data:{userId:user.id,jti:issued.jti,expiresAt:issued.expiresAt}});legacyToken=issued.token;}finally{if(previousSecret===undefined)delete process.env.JWT_REFRESH_SECRET;else process.env.JWT_REFRESH_SECRET=previousSecret;}
   template=await oldDb.template.create({data:{templateId:'LEGACY-UPDATE-KEEP',version:'1.0',name:'유지할 템플릿',cncType:'FANUC',seriesName:'verification',counterConfig:{preset:{number:10000}},toolLifeConfig:{preserved:true}}});
   machine=await oldDb.machine.create({data:{machineId:'MC-UPDATE-TEST',name:'유지할 설비',templateId:template.id,ipAddress:'127.0.0.1',port:1,isActive:false}});
   production=await oldDb.productionLog.create({data:{machineId:machine.id,programNo:'O1234',startTime:new Date(),endTime:new Date(),cycleTime:6,partsCount:7,status:'completed',productionName:'유지할 생산품'}});
@@ -29,7 +31,7 @@ async function main(){
  const containersBefore=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();
  // Execute the exact preflight script and metadata embedded into the new EXE.
  execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:240000});checks.push(baselineProduct.version+' preflight and complete pre-update backup');
- fs.cpSync(payload,app,{recursive:true});cli(['initialize',data]);start();await ready();checks.push('new server ready after the verified schema migration');
+ fs.cpSync(payload,app,{recursive:true});cli(['initialize',data]);start();await ready();checks.push(baselineHash===product.schemaHash?'new server ready with unchanged database schema':'new server ready after the verified schema migration');
  const newDep=createRequire(path.join(app,'releases',product.version,'server/package.json')),db=new(newDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
  try{
   assert.deepEqual(await db.user.findUnique({where:{id:user.id}}),user);
@@ -38,11 +40,12 @@ async function main(){
   assert.equal(await db.templateFileOperation.count(),0);checks.push('all account/password/template/machine/production fields preserved; legacy counter prefix retained');
  }finally{await db.$disconnect();}
  const base=`http://127.0.0.1:${settings.ports.web}`;
+ const legacyRefresh=await fetch(base+'/api/auth/refresh',{method:'POST',headers:{Cookie:'refresh_token='+encodeURIComponent(legacyToken)}});assert.equal(legacyRefresh.status,200);assert.equal((await legacyRefresh.json()).data.rememberMe,true);checks.push('pre-update persistent refresh token remains valid after update');
  for(const page of ['/','/settings','/health'])assert.equal((await fetch(base+page)).status,200);
  const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});assert.equal(login.status,200);assert.equal((await login.json()).data.user.id,user.id);checks.push('existing HQ account logs in; web/settings/health available');
  assert.equal(fs.readFileSync(path.join(data,'files','retain.txt'),'utf8'),'existing-customer-file');assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data,'templates','keep.json'))),{preserve:true});
  const settingsNow=JSON.parse(fs.readFileSync(path.join(data,'installation.json')));assert.equal(settingsNow.id,settings.id);assert.deepEqual(settingsNow.ports,settings.ports);assert(!Object.hasOwn(settingsNow,'hqRegistrationCode'));
- const beforeMarker=JSON.parse(fs.readFileSync(path.join(data,'schema.json')));assert.equal(beforeMarker.hash,product.schemaHash);checks.push('files/settings/ports/installation ID preserved; legacy plaintext HQ code removed');
+ const beforeMarker=JSON.parse(fs.readFileSync(path.join(data,'schema.json')));assert.equal(beforeMarker.hash,product.schemaHash);checks.push('files/settings/ports/installation ID preserved; legacy plaintext HQ code absent');
  cli(['stop']);active=false;start();await ready();assert.equal(JSON.parse(fs.readFileSync(path.join(data,'schema.json'))).hash,product.schemaHash);cli(['stop']);active=false;checks.push('updated service stops/restarts without applying migration twice');
  const backups=fs.readdirSync(path.join(data,'backups')).map(name=>path.join(data,'backups',name)).filter(f=>fs.existsSync(path.join(f,'complete.json'))&&fs.existsSync(path.join(f,'database.dump')));
  assert(backups.length>=(baselineHash===product.schemaHash?1:2));const oldBackup=backups.find(f=>JSON.parse(fs.readFileSync(path.join(f,'schema.json'))).hash===baselineHash);assert(oldBackup);
