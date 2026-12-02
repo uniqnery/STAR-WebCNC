@@ -15,6 +15,18 @@ async function main(){
  const username='exe_'+crypto.randomBytes(4).toString('hex'),password=crypto.randomBytes(20).toString('hex'),post=(route,body)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const register=await post('/api/auth/register',{username,displayName:'실제 EXE 검증',password,registrationCode:require('./hq-registration.cjs').readPrivateCode(root,product.hqRegistrationCodeHash)});assert.equal(register.status,201);assert.equal((await register.json()).data.role,'HQ_ENGINEER');
  const login=await post('/api/auth/login',{username,password});assert.equal(login.status,200);assert((await login.json()).data.accessToken);checks.push('12-character HQ registration and login succeed; web/login/settings served');
+
+ const sessionCookie=login.headers.get('set-cookie')?.split(';')[0];assert(sessionCookie);
+ const refreshed=await Promise.all(Array.from({length:4},()=>fetch(base+'/api/auth/refresh',{method:'POST',headers:{Cookie:sessionCookie}})));
+ assert(refreshed.every(r=>r.status===200));const cookies=refreshed.map(r=>r.headers.get('set-cookie')?.split(';')[0]);assert.equal(new Set(cookies).size,1);checks.push('packaged server returns the same refresh cookie to 4 concurrent requests');
+ const secondLogin=await post('/api/auth/login',{username,password});const bearer=(await secondLogin.json()).data.accessToken;
+ const setup=await(await fetch(base+'/api/settings/installation',{headers:{Authorization:'Bearer '+bearer}})).json();assert.equal(setup.data.cloudflareInstalled,true);assert.equal(setup.data.cloudflareEnabled,false);assert.equal(setup.data.cloudflareTokenSet,false);
+ const policy=JSON.parse(fs.readFileSync(path.join(app,'cloudflare-runtime.json')));assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(app,'runtime/cloudflared.exe'))).digest('hex'),policy.sha256);
+ assert(fs.readFileSync(path.join(app,'runtime/CLOUDFLARE-LICENSE.txt'),'utf8').length>100);checks.push('Cloudflare connector and license included; disabled by default with no bundled tunnel credential');
+ const fake='A'.repeat(64);const saved=await fetch(base+'/api/settings/installation',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+bearer},body:JSON.stringify({cloudflareEnabled:false,cloudflareHostname:'verification.example.com',cloudflareToken:fake})});assert.equal(saved.status,200);assert(!(await saved.text()).includes(fake));
+ assert.equal(fs.readFileSync(path.join(data,'network/cloudflare-token'),'utf8'),fake);assert(!fs.readFileSync(path.join(data,'installation.json'),'utf8').includes(fake));
+ const auditDb=new(dep('@prisma/client').PrismaClient)({datasources:{db:{url:`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`}},log:[]});try{const audit=await auditDb.auditLog.findFirst({where:{action:'installation.configure'},orderBy:{createdAt:'desc'}});assert(audit);assert(!JSON.stringify(audit.params).includes(fake));assert.equal(audit.params.cloudflareTokenUpdated,true);}finally{await auditDb.$disconnect();}
+ checks.push('HQ token save works in actual packaged API; credential absent from response/settings/audit and no tunnel published');
  assert(!Object.hasOwn(settings,'hqRegistrationCode'));assert(!fs.readFileSync(path.join(data,'initial-registration.txt'),'utf8').includes('installation-specific code:'));
  const report={success:true,version:product.version,sourceCommit:product.sourceCommit,checks,fromActualExe:true,windowsWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }

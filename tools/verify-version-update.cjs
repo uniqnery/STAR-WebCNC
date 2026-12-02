@@ -3,7 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {execFileSync,spawn}=require('node:child_process'),{createRequire}=require('node:module');
 const root=path.resolve(__dirname,'..'), payload=path.resolve(process.env.STP_NEW_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const baseline=path.resolve(process.env.STP_TEST3_PAYLOAD||path.join(root,'output/installer-build/payload'));
-const product=JSON.parse(fs.readFileSync(path.join(payload,'product.json')));
+const product=JSON.parse(fs.readFileSync(path.join(payload,'product.json'))),baselineProduct=JSON.parse(fs.readFileSync(path.join(baseline,'product.json')));
+const baselineHash=crypto.createHash('sha256').update(fs.readFileSync(path.join(baseline,'releases',baselineProduct.version,'schema.sql'))).digest('hex');
 const folder=path.join(root,'output/update-smoke',crypto.randomUUID()),app=path.join(folder,'Program With Spaces'),data=path.join(folder,'Data With Spaces');
 const checks=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));let settings,daemon,active=false;
 const docker=args=>execFileSync('docker.exe',args,{windowsHide:true,encoding:'utf8',timeout:120000}).trim();
@@ -14,7 +15,7 @@ async function ready(){for(let n=0;n<120;n++){let state;try{state=JSON.parse(fs.
 async function main(){
  fs.mkdirSync(folder,{recursive:true});fs.cpSync(baseline,app,{recursive:true});cli(['initialize',data]);settings=JSON.parse(fs.readFileSync(path.join(data,'installation.json')));if(process.env.STP_TEST_PORT_BASE){settings.ports=await require(path.join(app,'runtime/deployment.cjs')).selectPorts(Number(process.env.STP_TEST_PORT_BASE),10);fs.writeFileSync(path.join(data,'installation.json'),JSON.stringify(settings));cli(['initialize',data]);}start();
  for(let n=0;!fs.existsSync(path.join(data,'schema.json'));n++){if(n>100)throw Error('OLD_SCHEMA_TIMEOUT');await sleep(1000);}cli(['stop']);active=false;
- const oldDep=createRequire(path.join(app,'releases/2.0.0.3/server/package.json'));
+ const oldDep=createRequire(path.join(app,'releases',baselineProduct.version,'server/package.json'));
  const url=`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`;
  const oldDb=new(oldDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
  const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production;
@@ -27,12 +28,12 @@ async function main(){
  fs.writeFileSync(path.join(data,'files','retain.txt'),'existing-customer-file');fs.writeFileSync(path.join(data,'templates','keep.json'),JSON.stringify({preserve:true}));
  const containersBefore=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();
  // Execute the exact preflight script and metadata embedded into the new EXE.
- execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:240000});checks.push('Test 3 preflight and complete pre-update backup');
+ execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:240000});checks.push(baselineProduct.version+' preflight and complete pre-update backup');
  fs.cpSync(payload,app,{recursive:true});cli(['initialize',data]);start();await ready();checks.push('new server ready after the verified schema migration');
  const newDep=createRequire(path.join(app,'releases',product.version,'server/package.json')),db=new(newDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
  try{
   assert.deepEqual(await db.user.findUnique({where:{id:user.id}}),user);
-  const updated=await db.template.findUnique({where:{id:template.id}});assert.equal(updated.counterSourceKey,template.templateId);delete updated.counterSourceKey;assert.deepEqual(updated,template);
+  const updated=await db.template.findUnique({where:{id:template.id}});assert.equal(updated.counterSourceKey,template.counterSourceKey??template.templateId);if(!Object.hasOwn(template,'counterSourceKey'))delete updated.counterSourceKey;assert.deepEqual(updated,template);
   assert.deepEqual(await db.machine.findUnique({where:{id:machine.id}}),machine);assert.deepEqual(await db.productionLog.findUnique({where:{id:production.id}}),production);
   assert.equal(await db.templateFileOperation.count(),0);checks.push('all account/password/template/machine/production fields preserved; legacy counter prefix retained');
  }finally{await db.$disconnect();}
@@ -44,15 +45,15 @@ async function main(){
  const beforeMarker=JSON.parse(fs.readFileSync(path.join(data,'schema.json')));assert.equal(beforeMarker.hash,product.schemaHash);checks.push('files/settings/ports/installation ID preserved; legacy plaintext HQ code removed');
  cli(['stop']);active=false;start();await ready();assert.equal(JSON.parse(fs.readFileSync(path.join(data,'schema.json'))).hash,product.schemaHash);cli(['stop']);active=false;checks.push('updated service stops/restarts without applying migration twice');
  const backups=fs.readdirSync(path.join(data,'backups')).map(name=>path.join(data,'backups',name)).filter(f=>fs.existsSync(path.join(f,'complete.json'))&&fs.existsSync(path.join(f,'database.dump')));
- assert(backups.length>=2);const oldBackup=backups.find(f=>JSON.parse(fs.readFileSync(path.join(f,'schema.json'))).hash===product.schemaUpdates[0].fromSchemaHash);assert(oldBackup);
+ assert(backups.length>=(baselineHash===product.schemaHash?1:2));const oldBackup=backups.find(f=>JSON.parse(fs.readFileSync(path.join(f,'schema.json'))).hash===baselineHash);assert(oldBackup);
  const container=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--filter','label=com.docker.compose.service=database','--format','{{.ID}}']);assert(/^[a-f0-9]{12,64}$/.test(container));
  docker(['exec',container,'createdb','-U','smartthinkingpro','stp_restore_verification']);
  execFileSync('docker.exe',['exec','-i',container,'pg_restore','-U','smartthinkingpro','--exit-on-error','--no-owner','-d','stp_restore_verification'],{input:fs.readFileSync(path.join(oldBackup,'database.dump')),windowsHide:true,stdio:['pipe','pipe','pipe'],timeout:120000});
  const restoredUrl=new URL(url);restoredUrl.pathname='/stp_restore_verification';const restored=new(oldDep('@prisma/client').PrismaClient)({datasources:{db:{url:restoredUrl.toString()}},log:[]});
- try{assert.deepEqual(await restored.user.findUnique({where:{id:user.id}}),user);assert.deepEqual(await restored.template.findUnique({where:{id:template.id}}),template);assert.deepEqual(await restored.machine.findUnique({where:{id:machine.id}}),machine);assert.deepEqual(await restored.productionLog.findUnique({where:{id:production.id}}),production);assert.equal((await restored.$queryRawUnsafe("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='templates' AND column_name='counter_source_key'"))[0].n,0);}finally{await restored.$disconnect();}
+ try{assert.deepEqual(await restored.user.findUnique({where:{id:user.id}}),user);assert.deepEqual(await restored.template.findUnique({where:{id:template.id}}),template);assert.deepEqual(await restored.machine.findUnique({where:{id:machine.id}}),machine);assert.deepEqual(await restored.productionLog.findUnique({where:{id:production.id}}),production);assert.equal((await restored.$queryRawUnsafe("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='templates' AND column_name='counter_source_key'"))[0].n,Object.hasOwn(template,'counterSourceKey')?1:0);}finally{await restored.$disconnect();}
  checks.push('actual pg_restore into an independent database restores complete pre-update schema and original data');
  const containersAfter=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();assert.deepEqual(containersAfter,containersBefore);
  const current=docker(['ps','--format','{{.ID}}']).split(/\s+/);assert(original.every(id=>current.includes(id)));checks.push('existing development containers and fixture container IDs unchanged');
- const report={success:true,version:product.version,sourceCommit:product.sourceCommit,checks,actualExeWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+ const report={success:true,version:product.version,previousVersion:baselineProduct.version,sourceCommit:product.sourceCommit,checks,actualExeWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }
 main().catch(e=>{fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,'failure.json'),JSON.stringify({checks,error:String(e.message).slice(0,1500)},null,2));console.error('Update verification failed; see '+path.join(folder,'failure.json'));process.exitCode=1;}).finally(()=>{if(active){try{cli(['stop']);}catch{daemon?.kill();}}if(settings){const ids=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).filter(Boolean);if(ids.length)docker(['stop','--time','20',...ids]);}});

@@ -54,6 +54,8 @@ function buildPackage() {
   copy('installer/runtime', path.join(payload, 'runtime'));
   copy('installer/migrations', path.join(release, 'migrations'));
   fs.copyFileSync(process.execPath, path.join(payload, 'runtime', 'node.exe'));
+  copy('installer/cloudflare-runtime.json', path.join(payload, 'cloudflare-runtime.json'));
+  run(process.execPath, [path.join(root, 'tools/prepare-cloudflare.cjs'), path.join(payload, 'runtime')]);
   // Preserve installed dependency licenses; Node's own full license is fetched by the builder below.
   const server = require('../packages/server/package.json');
   const sourceLock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));

@@ -214,6 +214,8 @@ async function emitSuccessfulCommandActivity(
 
 // Middleware
 if (process.env.INSTALLATION_ROOT) app.set('trust proxy', 'loopback');
+// Authentication, commands and live data must not be replayed from a proxy cache.
+app.use((req, res, next) => { if (req.path === '/health' || req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store'); next(); });
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true); // same-origin or curl

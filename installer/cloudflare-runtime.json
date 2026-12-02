@@ -1,0 +1,7 @@
+{
+  "version": "2026.11.2",
+  "source": "https://github.com/cloudflare/cloudflared/releases/tag/2026.11.2",
+  "license": "https://raw.githubusercontent.com/cloudflare/cloudflared/2026.11.2/LICENSE",
+  "sha256": "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113",
+  "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe"
+}

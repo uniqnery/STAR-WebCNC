@@ -7,7 +7,7 @@ function runtime() {
   if (!process.env.INSTALLATION_ROOT) throw new Error('PACKAGED_INSTALLATION_REQUIRED');
   return require(path.join(process.env.INSTALLATION_ROOT, 'runtime', 'control.cjs')) as {
     status(): Promise<Record<string, unknown>>;
-    configure(changes: { cncEnabled?: boolean; externalEnabled?: boolean; externalPort?: number }): Promise<Record<string, unknown>>;
+    configure(changes: { cncEnabled?: boolean; externalEnabled?: boolean; externalPort?: number; cloudflareEnabled?: boolean; cloudflareHostname?: string; cloudflareToken?: string }): Promise<Record<string, unknown>>;
     finishConfiguration(id: unknown): Promise<unknown>;
   };
 }
@@ -21,12 +21,14 @@ router.get('/', async (_req, res) => {
 });
 router.put('/', async (req, res) => {
   const body = req.body ?? {};
-  if (Object.keys(body).length === 0 || Object.keys(body).some(key => !['cncEnabled', 'externalEnabled', 'externalPort'].includes(key)) || ['cncEnabled', 'externalEnabled'].some(key => body[key] !== undefined && typeof body[key] !== 'boolean') || (body.externalPort !== undefined && ![443, 8443].includes(body.externalPort))) return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: '설정 값을 확인하세요.' } });
+  if (Object.keys(body).length === 0 || Object.keys(body).some(key => !['cncEnabled', 'externalEnabled', 'externalPort', 'cloudflareEnabled', 'cloudflareHostname', 'cloudflareToken'].includes(key)) || ['cncEnabled', 'externalEnabled', 'cloudflareEnabled'].some(key => body[key] !== undefined && typeof body[key] !== 'boolean') || (body.externalPort !== undefined && ![443, 8443].includes(body.externalPort))) return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: '설정 값을 확인하세요.' } });
+  if (['cloudflareHostname','cloudflareToken'].some(key => body[key] !== undefined && (typeof body[key] !== 'string' || body[key].length > (key === 'cloudflareToken' ? 16384 : 261)))) return res.status(400).json({ success: false, error: { code: 'INVALID_INPUT', message: '외부 접속 설정 값을 확인하세요.' } });
   try {
     const data = await runtime().configure(body);
     res.once('finish', () => { void runtime().finishConfiguration(data.configurationId).catch(() => undefined); });
-    await prisma.auditLog.create({ data: { userId: req.user!.id, userRole: req.user!.role, actorDisplayName: req.user!.displayName || req.user!.username, action: 'installation.configure', targetType: 'installation', targetId: 'local', params: body, result: 'success', ipAddress: req.ip || 'unknown' } });
+    const { cloudflareToken, ...safeChanges } = body;
+    await prisma.auditLog.create({ data: { userId: req.user!.id, userRole: req.user!.role, actorDisplayName: req.user!.displayName || req.user!.username, action: 'installation.configure', targetType: 'installation', targetId: 'local', params: { ...safeChanges, ...(cloudflareToken !== undefined ? { cloudflareTokenUpdated: !!cloudflareToken.trim() } : {}) }, result: 'success', ipAddress: req.ip || 'unknown' } });
     return res.json({ success: true, data });
-  } catch (error) { const code = error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'INSTALLATION_CONFIGURATION_FAILED'; return res.status(409).json({ success: false, error: { code, message: '설정을 적용하지 못했습니다. Tailscale 로그인, 외부 포트 사용 여부와 서버 기동 상태를 확인하세요.' } }); }
+  } catch (error) { const code = error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'INSTALLATION_CONFIGURATION_FAILED'; return res.status(409).json({ success: false, error: { code, message: '설정을 적용하지 못했습니다. 외부 접속 주소·연결 인증정보 및 서버 상태를 확인하세요.' } }); }
 });
 export default router;

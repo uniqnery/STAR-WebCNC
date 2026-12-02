@@ -5,13 +5,13 @@
   #error BuildOutput is required
 #endif
 #ifndef ProductVersion
-  #define ProductVersion "2.0.0.4"
+  #define ProductVersion "2.0.0.5"
 #endif
 #ifndef ProductDisplayName
-  #define ProductDisplayName "Smart Thinking Pro 2.0.0.4"
+  #define ProductDisplayName "Smart Thinking Pro 2.0.0.5"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0.4"
+  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0.5"
 #endif
 #ifndef InstallKeyHash
   #error InstallKeyHash is required; plaintext keys must never be passed to the compiler

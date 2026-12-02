@@ -9,6 +9,7 @@ const installFile = path.join(app, 'install.json');
 const { Agents } = require('./agents.cjs');
 const { Media } = require('./media.cjs');
 const network = require('./network.cjs');
+const cloudflare = require('./cloudflare.cjs');
 const ipc = require('./ipc.cjs');
 const { StartupState, redact, serverError } = require('./startup-state.cjs');
 let child, closing = false;
@@ -45,7 +46,7 @@ function environment(i) {
     DATABASE_URL: `postgresql://smartthinkingpro:${s.databasePassword}@127.0.0.1:${s.ports.database}/smartthinkingpro`,
     REDIS_URL: `redis://127.0.0.1:${s.ports.redis}`, MQTT_BROKER_URL: `mqtt://127.0.0.1:${s.ports.mqtt}`,
     JWT_ACCESS_SECRET: s.accessSecret, JWT_REFRESH_SECRET: s.refreshSecret, HQ_REGISTRATION_CODE: '', HQ_REGISTRATION_CODE_HASH: product.hqRegistrationCodeHash || '',
-    COOKIE_SECURE: 'false', CORS_ORIGIN: [`http://127.0.0.1:${s.ports.web}`, s.external?.enabled ? s.external.url : ''].filter(Boolean).join(','),
+    COOKIE_SECURE: 'false', CORS_ORIGIN: cloudflare.origins(i).join(','),
     SMART_THINKING_API_PIPE: `SmartThinkingPro-API-${s.id}`, SMART_THINKING_SERVICE_SECRET: s.serviceSecret,
     SMART_THINKING_SERVER_MAIN: path.join(i.release, 'server', 'dist', 'index.js'),
     CAMERA_SHARED: '1', CAMERA_SETTINGS_FILE: path.join(i.data, 'camera-transport.json'), CAMERA_WHEP_PORT: String(s.ports.whep), CAMERA_HLS_PORT: String(s.ports.hls), CAMERA_RTSP_PORT: String(s.ports.rtsp), CAMERA_MEDIA_API_PORT: String(s.ports.mediaApi),
@@ -141,6 +142,7 @@ async function database(i) {
 async function sendStop(i) {
   const found = await ipc.request(`smartthinkingpro-${i.settings.id}`, JSON.stringify({ action: 'stop', secret: i.settings.serviceSecret }), true);
   if (!found) { await new Agents(i).stopOrphans(); await stopApi(i); }
+  await new cloudflare.Cloudflare(i).stop();
 }
 async function stopApi(i) {
   const found = await ipc.request(`SmartThinkingPro-API-${i.settings.id}`, i.settings.serviceSecret, true);
@@ -170,6 +172,7 @@ async function backup(i) {
   for (const file of ['installation.json', 'schema.json', 'install-auth.ini']) if (fs.existsSync(path.join(i.data, file))) fs.copyFileSync(path.join(i.data, file), path.join(folder, file));
   fs.cpSync(path.join(i.data, 'templates'), path.join(folder, 'templates'), { recursive: true });
   fs.cpSync(path.join(i.data, 'files'), path.join(folder, 'files'), { recursive: true });
+  if (fs.existsSync(path.join(i.data, 'network'))) fs.cpSync(path.join(i.data, 'network'), path.join(folder, 'network'), { recursive: true });
   if (fs.existsSync(path.join(i.data, 'agents'))) fs.cpSync(path.join(i.data, 'agents'), path.join(folder, 'agents'), { recursive: true });
   if (fs.existsSync(path.join(i.data, 'schema.json'))) {
     await compose(i, ['up', '-d', 'database']);
@@ -190,7 +193,7 @@ async function backup(i) {
   console.log('Backup completed.');
 }
 async function run(i) {
-  const agents = new Agents(i), media = new Media(i, docker);
+  const agents = new Agents(i), media = new Media(i, docker), connector = new cloudflare.Cloudflare(i);
   const startup = new StartupState();
   let serverLogFrom = 0, crashCounted = false, healthy = false;
   let reloadRequested = false, cycleBusy = false;
@@ -208,7 +211,7 @@ async function run(i) {
         closing = true;
         for (let n = 0; cycleBusy && n < 1000; n++) await delay(100);
         if (cycleBusy) throw new Error('STARTUP_OPERATION_STILL_RUNNING');
-        await stopApi(i); await agents.stopAll(); await agents.stopOrphans();
+        await connector.stop(); await stopApi(i); await agents.stopAll(); await agents.stopOrphans();
         lock.close(); setTimeout(() => process.exit(0), 100).unref(); return 'ok';
       } catch { closing = false; return 'failed'; }
   });
@@ -260,7 +263,8 @@ async function run(i) {
       let agentCount = 0, cameraCount = 0, agentError, cameraError;
       try { agentCount = await agents.reconcile(await db.machine.findMany({ where: { isActive: true }, select: { machineId: true, ipAddress: true, port: true, templateId: true } }), i.settings.cncEnabled !== false); } catch (error) { agentCount = [...agents.children.values()].filter(entry => entry.process.exitCode === null).length; agentError = /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'AGENT_STARTUP_PENDING'; }
       try { const row = await db.globalSetting.findUnique({ where: { key: 'camera.configs' } }); const cameras = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value; cameraCount = await media.reconcile(Array.isArray(cameras) ? cameras.filter(camera => camera.enabled) : []); } catch { cameraError = 'CAMERA_STARTUP_PENDING'; }
-      writeJson(path.join(i.data, 'status.json'), { stage: !health.services.mqtt || !health.services.redis ? 'waiting' : agentError || cameraError ? 'degraded' : 'ready', checkedAt: new Date().toISOString(), agentCount, cameraCount, agentError, cameraError, message: '등록된 설비와 카메라 기동 확인' });
+      const cloudflareError = await connector.ensure();
+      writeJson(path.join(i.data, 'status.json'), { cloudflareError, stage: !health.services.mqtt || !health.services.redis ? 'waiting' : agentError || cameraError || cloudflareError ? 'degraded' : 'ready', checkedAt: new Date().toISOString(), agentCount, cameraCount, agentError, cameraError, message: '등록된 설비와 카메라 기동 확인' });
     } catch (error) {
       healthy = false;
       const crashed = child && (child.exitCode !== null || child.signalCode !== null) && !crashCounted;

@@ -9,6 +9,24 @@
 
 ### 미배포 변경
 
+#### 2026-12-02 2.0.0.5 설치·업데이트 제작 진행
+- 사용자 승인으로 Cloudflare 연결 준비 기능·실행 파일과 자동 로그인 개선을 새 설치·업데이트본에 포함한다. installer/product.json 및 Inno 기본 표기를 2.0.0.5로 변경하고 기존 산출물은 보존한다. 도메인/실제 터널 토큰을 포함하거나 자동 생성하지 않는다. 정확한 생성 EXE의 최초 실행·2.0.0.4 업데이트·가입/동시 갱신·Cloudflare 설정/인증정보 마스킹·백업 복원을 분리 환경에서 확인한다. 실제 공개 연결 및 Windows 마법사/재부팅 등 남은 검증은 별도로 기록한다.
+
+
+#### 2026-12-02 Cloudflare 외부 접속 1차 준비 — 소스 구현 / 실주소·EXE 미적용
+- 작업 전 복구 기준: 자동 로그인 개선까지 6cf82a02d77efab309b1afc6215ef0ac6aa384cf로 커밋·origin/master 푸시했으며 원격 HEAD 일치 확인. 2.0.0.4 생성/검증 이력 e7efb3c·646ae9d도 함께 푸시됐다. 비공개 코드/설치키·연구/시안·임시파일은 제외했다. Cloudflare 신규 변경은 그 이후 미커밋 작업이며 이번 푸시에 포함됐다고 표시하지 않는다.
+- 이전: 설치본 외부 접속 설정이 Tailscale/Funnel 하나뿐이고, 같은 external 설정이 웹 주소·CORS와 카메라 TURN을 함께 제어했다. 이후: installation.json의 새 cloudflare 설정으로 웹 주소를 별도 관리한다. 기존 external은 그대로 두어 Funnel 복구 주소와 현재 TURN 경로를 보존한다. Cloudflare 주소를 우선 표시하되 기존 주소도 함께 보존한다. 등록 계정·설비·템플릿·생산 기록의 DB 구조/데이터 변환은 없다.
+- 파일: 새 installer/runtime/cloudflare.cjs, installer/cloudflare-runtime.json, tools/prepare-cloudflare.cjs. installer/runtime/control.cjs·manage.cjs, packages/server/src/routes/installation.ts·index.ts, packages/web/src/components/InstallationSetup.tsx, tools/build-installer.cjs 수정. 기존 media.cjs/network.cjs는 변경하지 않았다. 설정 UI는 PC·Android·iPhone 공통이며 기존 폼 스타일을 사용한다. 서버 변경은 설치본의 HQ 전용 설정 경로에 적용하고 /api 및 /health의 Cache-Control no-store를 추가했다.
+- 설정/인증정보: cloudflareEnabled·cloudflareHostname·cloudflareToken을 HQ만 저장한다. URL은 https 호스트만 허용하고 인증정보가 든 URL/포트/경로/루프백을 거절한다. 토큰은 데이터 폴더 network/cloudflare-token에 별도 보관하며 기존 ProgramData 접근 권한을 상속한다. 설치 설정/상태/응답에는 원문을 넣지 않고 작업 이력에는 변경 여부만 저장한다. 원문은 터널 실행 인수 대신 --token-file로 전달한다. 본사 계정 전체 API 키는 요구하지 않는다. 설정 변경 전 설치 설정·기존 토큰을 해당 데이터 폴더 backups/cloudflare-*에 보관하고 파일 저장 실패 시 되돌린다. 이 백업은 보호된 로컬 복구 자료이며 배포에 넣지 않는다.
+- 기동/복구: 기존 관리자가 cloudflared를 숨김으로 기동·감시하고 실패 시 5~60초 간격으로 재시도한다. Windows 로그인 자동 시작으로 관리자가 켜질 때 함께 실행하는 방식이며 독립 Windows 서비스 등록은 이번에 추가하지 않았다. 전역 cloudflared 서비스나 다른 설치의 프로세스는 수정/중지하지 않는다. 중지/고아 프로세스 회수 전 설치 ID·실행 파일·토큰 경로·metrics 주소를 확인하고 PID 재사용/다른 프로그램이면 차단한다. 현재 설치 전용 로컬 metrics /ready 및 외부 /health의 status·설치 ID·Redis/MQTT가 일치할 때만 외부 주소 정상으로 판단한다. 30초 이상 지난 상태는 정상으로 표시하지 않는다. 터널 오류는 degraded 상태로 구분해 로컬 웹·CNC/Agent가 계속 동작하도록 한다. Cloudflare가 꺼져 있으면 새 연결을 만들지 않는다.
+- 설치/배포 준비: 공식 cloudflared 2026.11.2 Windows amd64를 고정했다. SHA256 555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113, 공식 GitHub release/tag와 LICENSE를 사용한다. 다음 전체 빌드는 이 실행 파일·검증 정책·라이선스를 포함하며 실제 터널 토큰은 포함하지 않는다. 현재 2.0.0.4 확정 EXE와 버전 폴더는 변경하지 않았다. 새 EXE 생성·신규 설치/2.0.0.4 업데이트·재부팅 검증은 아직 하지 않았다.
+- 검증: cloudflare.test.ts 9개 + cloudflareApi.test.ts 3개 추가. 호스트 검증·원문 비노출/작업 이력 마스킹·HQ 권한·기존 Funnel 설정 보존·양쪽 Origin 허용·숨김/token-file 실행·설치 ID가 다른 서버 정상 오판 차단·바이너리 불일치 차단·종료 재시도·오래된 상태 거절·PID 소유권 오판 방지·비활성 시 무변경을 검사했다. 전체 42개 파일/412개 통과, 서버 TypeScript·Web 빌드 통과. 기존 큰 청크/Browserslist 경고는 유지한다. 공식 바이너리 실제 --version·옵션을 확인했고 분리된 가짜 토큰 실행이 거절되는 것을 확인했다. 실제 계정으로 인증하거나 터널/공개 주소를 만들지 않았다. output/cloudflare-regression.log·cloudflare-web-build.log·cloudflare-native-check.json에 기록했다.
+- 남은 입력/실접속 차단 항목: 본사 관리 도메인·Cloudflare DNS 등록 상태·터널 준비 정보·새 데스크톱 적용 환경이 필요하다. 사용자에게 도메인 유무/등록 상태를 질문했고 아직 답변을 받지 못했다. 실제 DNS/HTTPS 경로, Origin/실제 IP/쿠키, 모바일 자동 로그인, WebSocket 재연결, 파일 전송 크기, 제어권/인터록, 네트워크 단절/재부팅 복구는 실주소에서 검증해야 한다. 설치 토큰은 채팅/공개 문서에 저장하지 않고 배포 후 설정에서 입력한다.
+- 카메라 검증 범위: 1차 구현은 기존 Funnel TURN 경로를 유지한다. Cloudflare의 일반 HTTP 터널로 TURN의 TCP 중계를 대체하지 않는다. WebRTC 영상은 기존 TURN을 사용하되 Cloudflare 주소에서 실제 연결·지연·다중 시청은 미검증이다. 자동 HLS 대체 재생은 웹의 HTTP 주소를 통할 수 있으므로 Cloudflare의 영상/CDN 이용 조건과 별도 전달 경로 검토가 남아 있다. 카메라 전체를 Cloudflare로 전환 완료한 것으로 표시하지 않으며 실제 외부 영상 공유 전에 이 항목을 확인한다.
+- 실제 설정 순서(후속): 본사 계정에서 도메인을 Cloudflare에 연결 → 업체별 named tunnel/공개 호스트 준비 → 서비스 대상을 해당 설치의 localUrl(http://127.0.0.1:실제포트)로 지정 → 새 프로그램의 HQ 설정에서 호스트/해당 터널 토큰 입력 → 터널/외부 설치 ID 확인 → LTE/5G 로그인·실시간/조작/영상 검증. 임시 trycloudflare 주소를 고객용 고정 주소로 취급하지 않는다.
+- 복구: 사전 소스 백업 agent-runtime/startup/rollback-cloudflare-1796213839732 또는 원격 확정 기준 6cf82a0. 이번 변경만 역적용한다. 실제 도입 후에는 Cloudflare를 해제하고 유지된 Funnel/로컬 주소로 접속할 수 있도록 한다. 기존 external·카메라 설정은 덮어쓰지 않는다. DB 초기화/볼륨 삭제 불필요. 현재는 소스 준비만 했으므로 운영 API·Docker·Agent·Tailscale·Cloudflare 계정 설정을 변경하지 않았고 기존 개발 관리 상태 Agent 3대를 확인했다.
+
+
 #### 2026-12-02 모바일 자동 로그인 해제 개선 — 개발 웹/API 적용 / EXE 미배포
 - 이전: API 401 후 갱신의 네트워크/서버 오류까지 모두 로그아웃 처리했고, 시작 복원·토큰 없는 상태 복원·일반 API 갱신이 서로 다른 경로였다. 서버는 폐기 토큰 재요청을 이유와 무관하게 SECURITY_TOKEN_REUSE로 판단해 계정 전체의 미폐기 refresh 토큰을 취소했다. 점검 시 최근 7일 해당 사유로 폐기된 토큰 행 14개, 마지막 2026-12-02 10:15:12 KST 확인(14번의 사건/기기 수를 의미하지 않음). 기기별 원인 확정은 기록 부족으로 불가했다.
 - 이후 Web(PC/Android/iPhone 공통 인증 로직, 화면 배치 변경 없음): 새 packages/web/src/lib/refreshSession.ts로 일반 갱신과 시작 복원을 합쳤다. 한 화면에서 중복 요청은 같은 진행 요청을 공유하고 10초 통신 제한을 적용한다. 통신 단절·서버 5xx·과다 요청 등 일시 오류는 로그인/자동 로그인 설정을 유지한다. App.tsx는 시작 복원을 연결 복귀·화면 복귀 및 일시 실패 후 재시도로 회복한다. restoreSession.ts는 계정 확인에도 통신 제한을 두고 일시 오류를 구분한다. api.ts는 늦게 도착한 옛 401에 대해 이미 받은 새 토큰을 사용하고, 공개 로그인 실패는 갱신/로그아웃을 유발하지 않게 한다.
@@ -515,4 +533,17 @@ curl http://localhost:3000/api/diagnostics \
 - 포함 파일: installer/product.json·SmartThinkingPro.iss·runtime/update-policy.cjs·schema-update.cjs, installer/migrations/2.0.0.3, 기동/의존성/가입 변경 및 누적 Web 변경, 관련 시험/빌드 도구. 웹·서버·Agent를 새로 빌드하고 본사 별도 템플릿은 포함하지 않는다.
 - 검증 상태: 빌드 전 개발 회귀 결과는 미배포 변경에 기록했다. 실제 2.0.0.4 EXE 생성 및 분리 환경의 신규 설치/2.0.0.3 업데이트/백업 복원은 현재 진행 중이다. 최종 결과는 별도 검증 결과 파일과 STARTUP.md 후속 기록을 확인한다. 실설비 CNC·모바일 실기기·Windows 재부팅은 자동으로 검증 완료 처리하지 않는다.
 - 복구: 기존 EXE/데이터를 보존하고 업데이트 전 backups의 complete.json·database.dump·설정/파일 사본으로 DB와 프로그램 버전을 함께 복구한다. 스키마가 변하므로 구형 EXE만 덮어씌우지 않는다. 변환 중 오류 시 SQL 트랜잭션 롤백 또는 완전 백업 복원이 필요하다. 운영 DB 초기화/볼륨 삭제 금지.
+<!-- /release-notes -->
+
+<!-- release-notes:2.0.0.5 -->
+## Smart Thinking Pro 2.0.0.5
+- 직전 기준: 2.0.0.4. 같은 통합 EXE를 설치/업데이트 폴더에 제공한다. 제품/파일명에 Test 표기를 넣지 않는다. 기존 2.0.0.3/2.0.0.4 산출물은 보존한다.
+- 포함: Cloudflare 외부 주소·터널 토큰 등록 화면(HQ 전용, PC/모바일 공통), 공식 cloudflared 2026.11.2 실행 파일·검증 정책·라이선스, 숨김 기동·연결 확인·실패 재시도, 자동 로그인 일시 오류 유지·동시 갱신 개선을 포함한다. 이전 2.0.0.4의 기동 오류/의존성·기존 기능 개선도 같은 소스로 유지한다.
+- Cloudflare 이전→이후: Tailscale 전용 외부 설정에 Cloudflare 웹 접속 설정을 별도로 추가한다. 초기에는 비활성·터널 인증정보 없음 상태이며 본사에서 실제 도메인/터널을 준비하고 설치 후 등록해야 한다. 정상 판정은 외부 Health의 설치 ID·Redis/MQTT까지 확인한다. 기존 Funnel 접속 주소·카메라 TURN은 보존한다. 영상 전체를 Cloudflare로 전환 완료한 버전은 아니다.
+- 인증정보: 터널 토큰은 고객 데이터 폴더 network/cloudflare-token에 보관하고 실행 명령줄/설치 설정 JSON/화면 응답/작업 이력에 원문을 넣지 않는다. 변경 전 보호된 설정 백업을 만든다. 본사 가입 코드·설치 인증키·터널 토큰 원문과 업체 템플릿은 EXE에서 제외한다.
+- 자동 로그인 이전→이후: 일시 통신/서버 오류를 로그아웃과 구분하고 앱 시작/일반 API 갱신을 통합한다. 서버는 같은 정상 중복 요청에 60초 동안 같은 후속 세션을 반환한다. 오래된 토큰 재요청 때문에 다른 기기의 정상 로그인을 일괄 폐기하지 않는다. 명시적 로그아웃·계정 차단·비밀번호/인증 버전 변경은 유지한다. 이미 폐기된 로그인은 자동 로그인 체크 후 다시 로그인한다.
+- 보존/변환: 2.0.0.4→2.0.0.5는 DB 구조 변경 없이 계정·설비·템플릿·생산/작업 이력·포트·설정을 보존한다. 기존 2.0.0.3의 정확한 스키마는 이전에 검증한 식별키 변환 경로를 유지한다. 알 수 없는 구조/다른 설치 소유권은 차단한다. Agent/CNC/PMC/스케줄러 동작·카메라 영상 엔진 변경은 해당 없음.
+- 빌드 조건: 확정 커밋의 깨끗한 소스 사본에서 웹·서버·자체 포함 win-x64 Agent를 전체 빌드하고 실행 의존성/소스 선언/실제 모듈 경계를 검사한다. cloudflared는 공식 고정 릴리스와 SHA256을 검증한다. 일부 파일만 섞는 갱신이나 기존 버전 폴더 덮어쓰기를 하지 않는다.
+- 검증 상태: 개발 회귀 412개·서버/Web 빌드·공식 실행 파일 확인이 선행 완료됐다. 생성 EXE의 파일 대조 및 분리 환경 신규 설치·2.0.0.4 업데이트·데이터/DB 백업 복원 검증은 제작 후 별도 검증결과.json에 기록한다. 실제 Cloudflare DNS/인증·공개 HTTPS/WebSocket·모바일/영상·Windows 설치 마법사/재부팅·실설비 CNC는 미검증이며 완료로 표시하지 않는다.
+- 복구: 업데이트 전 backups의 complete.json·database.dump·설정/파일 백업과 이전 프로그램 전체를 보관한다. Cloudflare만 문제면 해당 연결을 해제하고 기존 로컬/Funnel 주소로 접속한다. 프로그램을 되돌릴 때는 동일 DB 구조인지 확인하고 일치하는 설정/데이터 시점과 프로그램을 함께 복구한다. 구형 EXE만 무조건 덮어쓰지 않는다. 운영 데이터 초기화/볼륨 삭제 금지.
 <!-- /release-notes -->
