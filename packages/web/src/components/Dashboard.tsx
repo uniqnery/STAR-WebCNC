@@ -1,9 +1,12 @@
 // Dashboard Component
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMachineStore } from '../stores/machineStore';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { machineApi } from '../lib/api';
+import { machineApi, productionApi } from '../lib/api';
+import { parsePopData, type PopData } from '../lib/popData';
+import { dashboardDay, dashboardProductionByMachine } from '../lib/dashboardProduction';
+import { DashboardProductionSummary } from './DashboardProductionSummary';
 import { CardView } from './CardView';
 import { FactoryView } from './FactoryView';
 import { calculateMachineStats } from '../lib/machineUtils';
@@ -34,6 +37,36 @@ export function Dashboard() {
   } = useMachineStore();
 
   const { isConnected, subscribe } = useWebSocket();
+  const [production, setProduction] = useState<{ data: PopData; at: number } | null>(null);
+  const [productionError, setProductionError] = useState(false);
+  const [productionDay, setProductionDay] = useState(() => dashboardDay(Date.now()));
+  const todayProduction = production && dashboardDay(production.at) === productionDay ? production.data : null;
+  const productionByMachine = useMemo(() => dashboardProductionByMachine(todayProduction), [todayProduction]);
+
+  useEffect(() => {
+    let cancelled = false, busy = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      if (cancelled || busy) return;
+      setProductionDay(dashboardDay(Date.now()));
+      if (document.hidden) { timer = setTimeout(refresh, 10000); return; }
+      busy = true;
+      try {
+        const requestDay = dashboardDay(Date.now());
+        const response = await productionApi.getStats('today');
+        if (!response.success) throw new Error('Production unavailable');
+        const data = parsePopData(response.data);
+        if (!cancelled && requestDay === dashboardDay(Date.now())) {
+          setProduction({ data, at: Date.now() }); setProductionError(false);
+        }
+      } catch { if (!cancelled) setProductionError(true); }
+      finally { busy = false; if (!cancelled) timer = setTimeout(refresh, 10000); }
+    };
+    const visible = () => { if (!document.hidden) { clearTimeout(timer); void refresh(); } };
+    void refresh();
+    document.addEventListener('visibilitychange', visible);
+    return () => { cancelled = true; clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,7 +143,7 @@ export function Dashboard() {
           대시보드
         </h1>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap justify-end items-center gap-2 sm:gap-4">
           {/* View Toggle */}
           <div className="flex items-center bg-gray-100 dark:bg-gray-700 rounded-lg p-1">
             <button
@@ -150,6 +183,8 @@ export function Dashboard() {
       </div>
 
       {/* Summary Cards */}
+      <DashboardProductionSummary data={todayProduction} running={stats.running} total={stats.total}
+        updatedAt={todayProduction ? production?.at ?? null : null} error={productionError} />
       <div className={`grid grid-cols-5 md:grid-cols-5 gap-1.5 md:gap-4 ${viewMode === 'factory' ? 'lg:shrink-0 mb-3' : 'mb-6'}`}>
         <SummaryCard label="전체" value={stats.total} color="bg-slate-500" />
         <SummaryCard label="가동중" value={stats.running} color={STATUS_COLORS.running} />
@@ -160,13 +195,14 @@ export function Dashboard() {
 
       {/* Main Content - View Based */}
       {viewMode === 'card' ? (
-        <CardView machines={machines} onSelectMachine={selectMachine} />
+        <CardView machines={machines} onSelectMachine={selectMachine} productionByMachine={productionByMachine} />
       ) : (
         <div className="lg:flex-1 lg:min-h-0">
           <FactoryView
             machines={machines}
             onSelectMachine={selectMachine}
             selectedMachineId={selectedMachineId}
+            productionByMachine={productionByMachine}
           />
         </div>
       )}

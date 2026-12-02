@@ -3,21 +3,21 @@
 // Machine Status Colors (Tailwind classes)
 export const STATUS_COLORS = {
   running: 'bg-emerald-500',
-  idle: 'bg-slate-400',
+  idle: 'bg-[#D6C777]',
   alarm: 'bg-rose-500',
   offline: 'bg-gray-600',
 } as const;
 
 export const STATUS_COLORS_HEX = {
   running: '#10b981',  // emerald-500
-  idle: '#94a3b8',     // slate-400
+  idle: '#D6C777',     // muted pale yellow
   alarm: '#f43f5e',    // rose-500
   offline: '#4b5563',  // gray-600
 } as const;
 
 export const STATUS_TEXT_COLORS = {
   running: 'text-emerald-500',
-  idle: 'text-slate-400',
+  idle: 'text-yellow-700 dark:text-yellow-300',
   alarm: 'text-rose-500',
   offline: 'text-gray-600',
 } as const;

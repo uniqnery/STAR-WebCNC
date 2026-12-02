@@ -190,12 +190,12 @@ export function Register() {
                 value={formData.registrationCode}
                 onChange={handleChange}
                 className={inputCls}
-                placeholder="업체 가입 코드 입력"
+                placeholder="가입 코드 입력"
                 required
                 autoComplete="off"
               />
               <p className="mt-[4px] text-[12px] leading-[20px] text-gray-400">
-                업체 관리자에게 받은 가입 코드가 필요합니다.
+                발급받은 가입 코드를 입력하세요.
               </p>
             </div>
 

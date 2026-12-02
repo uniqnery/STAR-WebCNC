@@ -7,14 +7,16 @@ import { useLayoutStore, LayoutItem, LayoutItemType, ITEM_DEFAULTS, FactoryLayou
 import { getStatusFromTelemetry, getStatusColorHex } from '../lib/machineUtils';
 import { ZOOM } from '../lib/constants';
 import { MachineStatusCard } from './CardView';
+import { dashboardInteger, type DashboardProduction } from '../lib/dashboardProduction';
 
 interface FactoryViewProps {
   machines: Machine[];
   onSelectMachine: (machineId: string) => void;
   selectedMachineId: string | null;
+  productionByMachine?: Record<string, DashboardProduction>;
 }
 
-export function FactoryView({ machines, onSelectMachine, selectedMachineId }: FactoryViewProps) {
+export function FactoryView({ machines, onSelectMachine, selectedMachineId, productionByMachine }: FactoryViewProps) {
   const telemetryMap = useMachineStore((s) => s.telemetryMap);
 
   const {
@@ -370,6 +372,7 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
                 ));
               })()}
 
+
               {/* 좌측 하단 도어 패널 */}
               <rect x="6" y={H * 0.30} width={L - 9} height={H * 0.63}
                 fill="rgba(0,0,0,0.08)" stroke="rgba(0,0,0,0.32)" strokeWidth={sw} rx="2" />
@@ -424,6 +427,19 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
                     {itemLabel(item)}
                   </text>
                 );
+              })()}
+              {!isEditMode && productionByMachine && (() => {
+                const production = item.machineId ? productionByMachine[item.machineId] : undefined;
+                const textSize = Math.max(7, Math.min(11, W / 15, H * 0.09));
+                const name = production?.recentName || '최근 생산 항목 미확인';
+                const maxChars = Math.max(3, Math.floor((W - 16) / textSize));
+                return <g pointerEvents="none">
+                  <rect x="5" y={H * 0.64} width={Math.max(1, W - 10)} height={H * 0.30} rx="3" fill="rgba(15,23,42,0.85)" />
+                  <text x={W / 2} y={H * 0.76} textAnchor="middle" fill="#cbd5e1" fontSize={textSize}>
+                    <title>{`최근 생산 항목: ${name}`}</title>{name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name}
+                  </text>
+                  <text x={W / 2} y={H * 0.89} textAnchor="middle" fill="white" fontSize={textSize} fontWeight="600">오늘 {dashboardInteger(production?.totalParts)}개</text>
+                </g>;
               })()}
             </>
           );
@@ -529,7 +545,7 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
             <span className="text-gray-600 dark:text-gray-400">가동중</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 rounded bg-slate-400" />
+            <div className="w-4 h-4 rounded bg-[#D6C777]" />
             <span className="text-gray-600 dark:text-gray-400">대기</span>
           </div>
           <div className="flex items-center gap-2">
@@ -561,7 +577,7 @@ export function FactoryView({ machines, onSelectMachine, selectedMachineId }: Fa
         <div className="basis-1/4 shrink-0 flex flex-col gap-3 overflow-y-auto min-w-0 max-lg:portrait:order-2 max-lg:portrait:basis-auto max-lg:portrait:w-full max-lg:portrait:overflow-visible">
           {selectedMachine ? (
             <>
-              <MachineStatusCard machine={selectedMachine} />
+              <MachineStatusCard machine={selectedMachine} production={productionByMachine?.[selectedMachine.machineId]} />
               <FactoryQuickActions machine={selectedMachine} />
               <div className="flex-1" />
             </>

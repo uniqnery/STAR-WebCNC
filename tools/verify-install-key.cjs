@@ -9,7 +9,7 @@ const fingerprint = fs.readFileSync(path.join(root, 'installer/install-key.sha25
 if (!formatted || !verifyInstallKey(formatted, fingerprint) || verifyInstallKey('WRONG', fingerprint)) throw new Error('KEY_VERIFIER_MISMATCH');
 execFileSync('git.exe', ['check-ignore', '--quiet', 'docs/private/installation-key.txt'], { cwd: root, windowsHide: true });
 const payload = path.join(root, 'output/installer-build/payload');
-const canonical = formatted.replaceAll('-', ''), patterns = [Buffer.from(formatted), Buffer.from(canonical)];
+const canonical = formatted.replaceAll('-', ''), hq = require('./hq-registration.cjs').readPrivateCode(root), patterns = [Buffer.from(formatted), Buffer.from(canonical), Buffer.from(hq), Buffer.from(hq.match(/.{4}/g).join('-'))];
 let scanned = 0;
 function inspect(folder) {
   for (const item of fs.readdirSync(folder, { withFileTypes: true })) {

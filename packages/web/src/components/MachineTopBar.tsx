@@ -53,6 +53,11 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
   const controlLock = useControlLock(selectedMachineId || '');
   const remoteInterlock = useRemoteInterlock(selectedMachineId || '');
   const interlockBlocked = lockDisabled || (pageId === 'remote' && !!remoteInterlock);
+  const interlockNotice = pageId === 'remote' && remoteInterlock
+    ? remoteInterlock.endsWith('인터록 조건 불만족')
+      ? '인터록 조건을 확인해 주세요'
+      : remoteInterlock.includes(': 신호 확인 불가') ? '인터록 신호 확인 불가' : remoteInterlock
+    : lockDisabled ? '인터록 조건을 확인해 주세요' : null;
   const machine = machines.find((m) => m.machineId === selectedMachineId);
   const canManage = user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER';
 
@@ -106,17 +111,19 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
   const expiresAt = controlLock?.expiresAt ?? null;
 
   // Timer countdown
-  const [remaining, setRemaining] = useState<number | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(() =>
+    (hasControlLock || lockOwner) && expiresAt
+      ? Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)) : null);
 
   useEffect(() => {
-    if (!hasControlLock || !expiresAt) {
+    if ((!hasControlLock && !lockOwner) || !expiresAt) {
       setRemaining(null);
       return;
     }
     const tick = () => {
       const left = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
       setRemaining(left);
-      if (left <= 0 && selectedMachineId) {
+      if (left <= 0 && hasControlLock && selectedMachineId) {
         void machineApi.releaseControl(selectedMachineId).catch(() => null);
         releaseControlLock(selectedMachineId);
       }
@@ -124,7 +131,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [hasControlLock, expiresAt, selectedMachineId, releaseControlLock]);
+  }, [hasControlLock, lockOwner, expiresAt, selectedMachineId, releaseControlLock]);
 
   // Close settings dropdown on outside click
   useEffect(() => {
@@ -345,11 +352,14 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-red-500" />
             <span>{lockOwner}님이 제어권을 보유 중입니다</span>
+            {remaining !== null && (
+              <span className="font-mono font-medium">· 남은 시간 {formatTimer(remaining)}</span>
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-yellow-500" />
-            <span>제어권을 획득해야 조작할 수 있습니다</span>
+            <span>{interlockNotice || '제어권을 획득해야 조작할 수 있습니다'}</span>
           </div>
         )}
       </div>

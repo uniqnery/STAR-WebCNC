@@ -79,3 +79,28 @@
   .monitoring-mobile :is(.nc-program-grid, .nc-coordinate-grid) { grid-template-columns: minmax(0, 1fr); }
   .monitoring-mobile :is(.nc-program-grid, .nc-coordinate-grid) > div:first-child { border-right: 0; border-bottom: 1px solid #374151; }
 }
+
+/* Keep portrait's rem scale only while this page is open. Other routes retain theirs. */
+@media (width < 1024px) and (orientation: landscape) {
+  html.monitoring-page-active { font-size: 10px; }
+  .monitoring-mobile.monitoring-mobile { padding-left: 32px; }
+  .monitoring-mobile > :first-child select { min-width: 0; max-width: 180px; }
+  .monitoring-mobile > :first-child select + span { max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .monitoring-mobile .monitoring-columns {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+  .monitoring-mobile :is(.monitoring-console, .monitoring-data, .monitoring-camera) { min-width: 0; }
+  .monitoring-mobile .monitoring-camera {
+    height: clamp(200px, 60dvh, 300px);
+    min-height: 200px;
+  }
+  .monitoring-mobile .monitoring-camera > :first-child { min-height: 0; }
+  .monitoring-mobile .monitoring-wide-events { flex: none; height: 180px; min-height: 0; overflow: auto; }
+}
+/* Narrow landscape phones need space for axis names and full coordinate values. */
+@media (width < 740px) and (orientation: landscape) {
+  .monitoring-mobile > :first-child > .grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .monitoring-mobile :is(.nc-program-grid, .nc-coordinate-grid) { grid-template-columns: minmax(0, 1fr); }
+  .monitoring-mobile :is(.nc-program-grid, .nc-coordinate-grid) > div:first-child { border-right: 0; border-bottom: 1px solid #374151; }
+}

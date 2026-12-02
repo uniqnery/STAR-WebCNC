@@ -17,6 +17,7 @@ import { wsService } from '../lib/websocket';
 import { redisService } from '../lib/redis';
 import { accountAttempt, AccountPolicyError, validPassword } from '../auth/accountPolicy';
 import { z } from 'zod';
+import { verifyHqRegistrationCode } from '../auth/registrationCode';
 import {
   ApiResponse,
   LoginRequest,
@@ -99,8 +100,7 @@ router.post('/register', async (req: Request, res: Response) => {
     let role: 'USER' | 'ADMIN' | 'HQ_ENGINEER' = 'USER';
     let isApproved = false;
 
-    const hqCode = process.env.HQ_REGISTRATION_CODE ?? '';
-    if (hqCode && registrationCode === hqCode) {
+    if (verifyHqRegistrationCode(registrationCode, process.env.HQ_REGISTRATION_CODE_HASH)) {
       role = 'HQ_ENGINEER';
       isApproved = true;
     } else {

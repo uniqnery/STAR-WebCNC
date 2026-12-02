@@ -1,7 +1,7 @@
 // Monitoring Page — NC모니터(좌) + 카메라(우) + 이벤트로그(하단) 3분할
 // 리모트패널과 동일한 레이아웃 비율 적용
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   useMachineStore, useMachineTelemetry, useMachineAlarms,
   useFocasEvents, type Alarm,
@@ -53,6 +53,10 @@ function AlarmStrip({ alarms, pmcMessages = [] }: { alarms: Alarm[]; pmcMessages
 }
 
 export function Monitoring() {
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('monitoring-page-active');
+    return () => document.documentElement.classList.remove('monitoring-page-active');
+  }, []);
   const { selectedMachineId } = useMachineStore();
   const telemetry    = useMachineTelemetry(selectedMachineId || '');
   const activeAlarms = useMachineAlarms(selectedMachineId || '');
@@ -171,7 +175,7 @@ export function Monitoring() {
       </div>
 
       {/* ── 하단: 이벤트 로그 — PC/landscape: 나머지 공간 채움(최소 5rem), 모바일 portrait 숨김 */}
-      <div className="max-lg:portrait:hidden max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
+      <div className="monitoring-wide-events max-lg:portrait:hidden max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
         <FocasEventLog events={focasEvents} />
       </div>
 

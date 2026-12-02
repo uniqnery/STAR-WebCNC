@@ -5,13 +5,13 @@
   #error BuildOutput is required
 #endif
 #ifndef ProductVersion
-  #define ProductVersion "2.0.0.3"
+  #define ProductVersion "2.0.0.4"
 #endif
 #ifndef ProductDisplayName
-  #define ProductDisplayName "Smart Thinking Pro V2.0 (Installation Test 3)"
+  #define ProductDisplayName "Smart Thinking Pro 2.0.0.4"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0-Test3"
+  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0.4"
 #endif
 #ifndef InstallKeyHash
   #error InstallKeyHash is required; plaintext keys must never be passed to the compiler
@@ -46,6 +46,8 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+Source: "{#Payload}\runtime\update-policy.cjs"; Flags: dontcopy
+Source: "{#Payload}\product.json"; Flags: dontcopy
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
@@ -56,7 +58,7 @@ Root: HKLM; Subkey: "Software\SmartThinkingPro"; ValueType: string; ValueName: "
 Name: "{group}\Smart Thinking Pro"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\runtime\launch.vbs"""; WorkingDir: "{app}"
 Name: "{autodesktop}\Smart Thinking Pro"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\runtime\launch.vbs"""; WorkingDir: "{app}"
 Name: "{group}\초기 가입 안내"; Filename: "{code:DataDirectory}\initial-registration.txt"
-Name: "{group}\로그 폴더"; Filename: "{code:DataDirectory}\logs"
+Name: "{group}\로그 폴더"; Filename: "{win}\explorer.exe"; Parameters: """{code:DataDirectory}\logs"""
 Name: "{group}\프로그램 제거"; Filename: "{uninstallexe}"
 
 [Run]
@@ -180,7 +182,9 @@ begin
     Result := 'Docker Desktop 설치가 필요합니다. 먼저 Docker Desktop을 설치하고 Linux 컨테이너 실행을 확인하세요.'; exit;
   end;
   if FileExists(ExistingRoot + '\install.json') then begin
-    Arguments := '"' + ExistingRoot + '\runtime\manage.cjs" prepare {#ProductVersion} {#SchemaHash}';
+    ExtractTemporaryFile('update-policy.cjs');
+    ExtractTemporaryFile('product.json');
+    Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" "' + ExistingRoot + '" "' + ExpandConstant('{tmp}\product.json') + '"';
     if (not Exec(ExistingRoot + '\runtime\node.exe', Arguments, ExistingRoot, SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then Result := '기존 설치 백업에 실패했습니다. Docker를 확인하세요. 파일 교체를 중단합니다.';
   end;
 end;

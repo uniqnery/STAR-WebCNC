@@ -220,7 +220,6 @@ export function RemoteControl() {
           pageTitle="원격 조작반"
           pageId="remote"
         />
-        {interlockFailure && <p role="status" className="text-sm text-yellow-500">{interlockFailure} · 조작 차단 (정지·해제 제외)</p>}
       </div>
 
       {/* 2분할 레이아웃: NC 모니터 / 오퍼레이션 패널 */}

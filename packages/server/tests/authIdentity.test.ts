@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import express from 'express';
+import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 const mock=vi.hoisted(()=>({find:vi.fn(),unique:vi.fn(),create:vi.fn(),update:vi.fn(),audit:vi.fn(),refresh:vi.fn()}));
@@ -43,4 +44,23 @@ it('rejects unauthenticated and blank-name profile updates',async()=>{
  const token=generateAccessToken({userId:account.id,username:account.username,role:account.role});
  expect((await request('/auth/profile',{displayName:' '},token,'PUT')).status).toBe(400);
  expect(mock.update).not.toHaveBeenCalled();
+});
+
+it('grants HQ only with the private verifier and rejects legacy/plaintext or malformed codes',async()=>{
+ const oldHash=process.env.HQ_REGISTRATION_CODE_HASH,oldCode=process.env.HQ_REGISTRATION_CODE;
+ try {
+  process.env.HQ_REGISTRATION_CODE_HASH=createHash('sha256').update('ABCDEFGH2345').digest('hex');
+  process.env.HQ_REGISTRATION_CODE='legacy-code';
+  const signup=(registrationCode:unknown)=>request('/auth/register',{username:'hq-new',displayName:'본사',password:'correct',registrationCode});
+  for(const value of ['legacy-code','ABCDEFGH2346',{},null]) expect((await signup(value)).status).toBe(400);
+  expect(mock.create).not.toHaveBeenCalled();
+  const response=await signup('ABCDEFGH2345'); expect(response.status).toBe(201);
+  expect((await response.json()).data).toMatchObject({role:'HQ_ENGINEER',isApproved:true});
+  delete process.env.HQ_REGISTRATION_CODE_HASH;
+  expect((await signup('ABCDEFGH2345')).status).toBe(400);
+  expect((await signup('test-company-code')).status).toBe(201);
+ } finally {
+  if(oldHash===undefined) delete process.env.HQ_REGISTRATION_CODE_HASH; else process.env.HQ_REGISTRATION_CODE_HASH=oldHash;
+  if(oldCode===undefined) delete process.env.HQ_REGISTRATION_CODE; else process.env.HQ_REGISTRATION_CODE=oldCode;
+ }
 });

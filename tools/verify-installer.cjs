@@ -23,6 +23,11 @@ async function ready() {
   throw new Error('ISOLATED_SERVER_NOT_READY');
 }
 async function main() {
+  const packagedHash = require(path.join(payload, 'product.json')).hqRegistrationCodeHash;
+  if (!/^[a-f0-9]{64}$/.test(packagedHash || '')) throw new Error('HQ_REGISTRATION_VERIFIER_MISSING');
+  require('./hq-registration.cjs').readPrivateCode(root, packagedHash);
+  require('./hq-registration.cjs').assertPublicPayload(root, payload, packagedHash);
+  require('./verify-runtime-dependencies.cjs').auditPayload(path.join(payload, 'releases', product.version, 'server'));
   if (fs.existsSync(fixture) && !process.argv.includes('--resume')) throw new Error('Disposable fixture already exists; preserve its results or explicitly resume');
   fs.mkdirSync(fixture, { recursive: true });
   const hadData = fs.existsSync(path.join(data, 'installation.json'));
@@ -44,8 +49,8 @@ async function main() {
   const html = await (await fetch(base + '/login')).text(); if (!html.includes('<div id="root"')) throw new Error('STATIC_WEB_MISSING'); checks.push('built web app served by packaged server');
   const username = 'install_test_' + randomBytes(4).toString('hex'), password = randomBytes(24).toString('hex');
   const post = (route, body) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const registration = await post('/api/auth/register', { username, displayName: '설치 시험', password, registrationCode: settings.hqRegistrationCode });
-  if (registration.status !== 201) throw new Error('ISOLATED_REGISTRATION_FAILED'); checks.push('installation-specific HQ registration');
+  const registration = await post('/api/auth/register', { username, displayName: '설치 시험', password, registrationCode: require('./hq-registration.cjs').readPrivateCode(root, require(path.join(app, 'product.json')).hqRegistrationCodeHash) });
+  if (registration.status !== 201) throw new Error('ISOLATED_REGISTRATION_FAILED'); checks.push('HQ registration with separately held 12-character credential');
   let login = await post('/api/auth/login', { username, password, rememberMe: true });
   const result = await login.json(); if (!result.success || !result.data.accessToken) throw new Error('ISOLATED_LOGIN_FAILED');
   const userId = result.data.user.id, cookie = login.headers.get('set-cookie')?.split(';')[0];
@@ -99,7 +104,8 @@ async function main() {
   for (let n = 0; n < 90; n++) { let report; try { report = JSON.parse(fs.readFileSync(path.join(data, 'status.json'), 'utf8')); } catch {} if (report?.cameraCount === 1) break; if (n === 89) throw new Error('SHARED_MEDIA_NOT_STARTED'); await wait(1000); }
   const mediaId = execFileSync('docker.exe', ['ps', '--filter', `label=com.docker.compose.project=smartthinkingpro-${settings.id}`, '--filter', 'label=com.docker.compose.service=media', '--format', '{{.ID}}'], { windowsHide: true, encoding: 'utf8' }).trim();
   if (!/^[a-f0-9]{12,64}$/.test(mediaId)) throw new Error('MEDIA_CONTAINER_ID_INVALID');
-  const streamPath = require('../installer/runtime/media.cjs').cameraPath(cameraId);
+  const sourceModel = require(path.join(app, 'releases', product.version, 'server/dist/lib/cameraSources.js'));
+  const streamPath = sourceModel.cameraSources([{ id: cameraId, ipAddress: '127.0.0.1', rtspPort: 554, streamPath: '/stream1', username: '', password: '', enabled: true }], true)[0].path;
   const synthetic = spawn('docker.exe', ['exec', mediaId, 'ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=1280x720:rate=20', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'baseline', '-g', '20', '-t', '15', '-f', 'rtsp', '-rtsp_transport', 'tcp', 'rtsp://127.0.0.1:8554/' + streamPath], { windowsHide: true, stdio: 'ignore' });
   let playlistReady = false;
   for (let n = 0; n < 15; n++) { try { const playlist = await fetch(base + '/api/camera/' + cameraId + '/hls/index.m3u8', { headers, signal: AbortSignal.timeout(2000) }); if (playlist.ok && (await playlist.text()).includes('#EXTM3U')) { playlistReady = true; break; } } catch {} await wait(500); }

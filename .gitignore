@@ -60,3 +60,5 @@ __pycache__/
 # HQ-only installation credentials; never commit or distribute.
 /docs/private/
 /installer/install-key.sha256
+
+/installer/hq-registration.sha256

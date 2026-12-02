@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Machine, useMachineStore } from '../stores/machineStore';
 import { dashboardPrograms } from '../lib/dashboardDisplay';
+import { dashboardCounterProgress, dashboardInteger, type DashboardProduction } from '../lib/dashboardProduction';
 import {
   getStatusFromTelemetry,
   getStatusColor,
@@ -15,9 +16,10 @@ import {
 interface CardViewProps {
   machines: Machine[];
   onSelectMachine: (machineId: string) => void;
+  productionByMachine?: Record<string, DashboardProduction>;
 }
 
-export function CardView({ machines, onSelectMachine }: CardViewProps) {
+export function CardView({ machines, onSelectMachine, productionByMachine }: CardViewProps) {
   const sortedMachines = sortMachinesByNumber(machines);
   const navigate = useNavigate();
   const { selectMachine } = useMachineStore();
@@ -63,6 +65,7 @@ export function CardView({ machines, onSelectMachine }: CardViewProps) {
           <MachineStatusCard
             key={machine.id}
             machine={machine}
+            production={productionByMachine?.[machine.machineId]}
             onClick={(e) => handleCardClick(machine, e)}
           />
         ))}
@@ -124,9 +127,10 @@ export interface MachineStatusCardProps {
   machine: Machine;
   onClick?: (e: React.MouseEvent) => void;
   compact?: boolean;
+  production?: DashboardProduction;
 }
 
-export function MachineStatusCard({ machine, onClick, compact = false }: MachineStatusCardProps) {
+export function MachineStatusCard({ machine, onClick, compact = false, production }: MachineStatusCardProps) {
   // telemetryMap이 있으면 우선 사용 (WebSocket 실시간), 없으면 초기 API 값
   const liveData = useMachineStore((s) => s.telemetryMap[machine.machineId]);
   const daily = useMachineStore((s) => s.dailyRunRates[machine.machineId]);
@@ -136,6 +140,7 @@ export function MachineStatusCard({ machine, onClick, compact = false }: Machine
   const statusColorClass = getStatusColor(status);
   const statusTextStr = getStatusText(status);
   const programs = dashboardPrograms(telemetry);
+  const progress = dashboardCounterProgress(telemetry);
 
   // 일일 가동률 색상
   const getRunRateColor = (rate?: number | null) => {
@@ -148,7 +153,7 @@ export function MachineStatusCard({ machine, onClick, compact = false }: Machine
   return (
     <div
       onClick={onClick}
-      className={`bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden
+      className={`${status === 'idle' ? 'bg-[#D6C777]/10 dark:bg-[#D6C777]/5' : 'bg-white dark:bg-gray-800'} rounded-lg shadow-md overflow-hidden
                  border border-gray-200 dark:border-gray-700
                  ${onClick ? 'cursor-pointer hover:shadow-lg transition-shadow' : ''}`}
     >
@@ -164,7 +169,7 @@ export function MachineStatusCard({ machine, onClick, compact = false }: Machine
             </h3>
             <p className="text-xs text-gray-500">{machine.machineId}</p>
           </div>
-          <span className={`px-2 py-1 text-xs font-medium rounded-full text-white ${statusColorClass}`}>
+          <span className={`px-2 py-1 text-xs font-medium rounded-full ${status === 'idle' ? 'text-yellow-900' : 'text-white'} ${statusColorClass}`}>
             {statusTextStr}
           </span>
         </div>
@@ -172,27 +177,41 @@ export function MachineStatusCard({ machine, onClick, compact = false }: Machine
 
       {/* 메인 데이터 */}
       <div className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] text-gray-400">최근 생산 항목</div>
+            <div className="mt-1 text-base font-semibold tracking-tight truncate text-gray-900 dark:text-white" title={production?.recentName || undefined}>
+              {production?.recentName || programs.find(p => p.comment)?.comment || programs.find(p => p.number)?.number || '—'}
+            </div>
+            {!production?.recentName && <div className="text-[10px] text-gray-400 mt-1">{programs.some(p => p.number) ? '현재 프로그램 · 실적 미확인' : '생산 항목 미확인'}</div>}
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="text-[11px] text-gray-400">오늘 생산</div>
+            <div className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-gray-900 dark:text-white">{dashboardInteger(production?.totalParts)}<span className="ml-1 text-xs font-normal text-gray-400">개</span></div>
+          </div>
+        </div>
+        {production && (production.estimatedParts !== 0 || production.correctedParts !== 0) && <p className="text-[10px] text-amber-600 dark:text-amber-400">{[production.estimatedParts !== 0 && `추정 ${dashboardInteger(production.estimatedParts)}개`, production.correctedParts !== 0 && `보정 ${dashboardInteger(production.correctedParts)}개`].filter(Boolean).join(' · ')} 포함</p>}
         {/* PRESET / COUNT */}
         <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs text-gray-500 dark:text-gray-400">PRESET / COUNT</span>
-            {telemetry?.presetCount && telemetry.partsCount !== undefined && (
+            <span className="text-xs text-gray-500 dark:text-gray-400">CNC 카운트 / 프리셋</span>
+            {progress !== null && (
               <span className="text-xs text-gray-400">
-                {Math.round((telemetry.partsCount / telemetry.presetCount) * 100)}%
+                {Math.round(progress)}%
               </span>
             )}
           </div>
           <div className="text-xl font-mono font-bold text-gray-900 dark:text-white">
-            <span className="text-gray-400">{telemetry?.presetCount ?? '-'}</span>
+            <span className={status === 'running' ? 'text-emerald-500' : ''}>{dashboardInteger(telemetry?.partsCount)}</span>
             <span className="text-gray-400 mx-1">/</span>
-            <span className={status === 'running' ? 'text-emerald-500' : ''}>{telemetry?.partsCount ?? '-'}</span>
+            <span className="text-gray-400">{dashboardInteger(telemetry?.presetCount)}</span>
           </div>
           {/* 진행률 바 */}
-          {telemetry?.presetCount && telemetry.partsCount !== undefined && (
+          {progress !== null && (
             <div className="mt-2 h-1.5 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
               <div
                 className={`h-full ${statusColorClass} transition-all`}
-                style={{ width: `${Math.min((telemetry.partsCount / telemetry.presetCount) * 100, 100)}%` }}
+                style={{ width: `${progress}%` }}
               />
             </div>
           )}
