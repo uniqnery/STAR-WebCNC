@@ -17,6 +17,7 @@ import { wsService } from '../lib/websocket';
 import { redisService } from '../lib/redis';
 import { accountAttempt, AccountPolicyError, validPassword } from '../auth/accountPolicy';
 import { z } from 'zod';
+import { rotateRefreshSession, revokeRefreshSession, RefreshSessionError } from '../auth/refreshSession';
 import { verifyHqRegistrationCode } from '../auth/registrationCode';
 import {
   ApiResponse,
@@ -293,7 +294,7 @@ router.post('/refresh', async (
     const payload = verifyRefreshToken(refreshToken);
     if (!payload) {
       // Clear invalid cookie
-      res.clearCookie(config.cookie.refreshTokenName);
+      // Do not let a delayed failure overwrite another successful refresh cookie.
       return res.status(401).json({
         success: false,
         error: {
@@ -309,90 +310,18 @@ router.post('/refresh', async (
     if (req.body?.restoreSession === true && !rememberMe) {
       return res.status(401).json({ success: false, error: { code: 'AUTO_LOGIN_DISABLED', message: '자동 로그인이 설정되지 않았습니다.' } });
     }
-    // Check if token exists in database and is not revoked
-    const storedToken = await prisma.refreshToken.findUnique({
-      where: { jti: payload.jti },
-      include: { user: true },
-    });
-
-    if (!storedToken || storedToken.revokedAt) {
-      // Clear cookie
-      res.clearCookie(config.cookie.refreshTokenName);
-
-      // If token was revoked, this might be a token reuse attack
-      // Revoke all refresh tokens for this user
-      if (storedToken?.revokedAt) {
-        await prisma.refreshToken.updateMany({
-          where: {
-            userId: storedToken.userId,
-            revokedAt: null,
-          },
-          data: {
-            revokedAt: new Date(),
-            revokeReason: 'SECURITY_TOKEN_REUSE',
-          },
-        });
-      }
-
-      return res.status(401).json({
-        success: false,
-        error: {
-          code: 'INVALID_REFRESH_TOKEN',
-          message: '유효하지 않은 리프레시 토큰입니다.',
-        },
-      });
-    }
-
-    const user = storedToken.user;
-    if ((payload.authVersion ?? 0) !== (user.authVersion ?? 0)) return res.status(401).json({ success: false, error: { code: 'SESSION_REVOKED', message: '다시 로그인하세요.' } });
-
-    // Check if user is still active
-    if (!user.isActive || !user.isApproved) {
-      res.clearCookie(config.cookie.refreshTokenName);
-      return res.status(403).json({
-        success: false,
-        error: {
-          code: 'ACCOUNT_DISABLED',
-          message: '비활성화된 계정입니다.',
-        },
-      });
-    }
-
-    // Refresh Token Rotation: Revoke old token and issue new one
-    await prisma.refreshToken.update({
-      where: { jti: payload.jti },
-      data: {
-        revokedAt: new Date(),
-        revokeReason: 'ROTATED',
-      },
-    });
-
-    // Generate new tokens
-    const newAccessToken = generateAccessToken({
-      userId: user.id,
-      username: user.username,
-      displayName: displayNameOf(user),
-      role: user.role,
-      authVersion: user.authVersion,
-    });
-
-    const { token: newRefreshToken, jti: newJti, expiresAt } = generateRefreshToken(user.id, rememberMe, user.authVersion);
-
-    // Store new refresh token
-    await prisma.refreshToken.create({
-      data: {
-        jti: newJti,
-        userId: user.id,
-        expiresAt,
-      },
-    });
+    const session = await rotateRefreshSession(prisma, payload);
+    const user = session.user;
+    const newRefreshToken = session.token;
+    const newAccessToken = generateAccessToken({ userId: user.id, username: user.username,
+      displayName: displayNameOf(user), role: user.role, authVersion: user.authVersion });
 
     // Set new refresh token in cookie
     res.cookie(config.cookie.refreshTokenName, newRefreshToken, {
       httpOnly: config.cookie.httpOnly,
       secure: config.cookie.secure || req.secure,
       sameSite: config.cookie.sameSite,
-      ...(rememberMe ? { maxAge: config.cookie.maxAge } : {}),
+      ...(rememberMe ? { maxAge: Math.max(0, Math.min(config.cookie.maxAge, session.expiresAt.getTime() - Date.now())) } : {}),
     });
 
     return res.json({
@@ -403,6 +332,7 @@ router.post('/refresh', async (
       },
     });
   } catch (error) {
+    if (error instanceof RefreshSessionError) return res.status(error.status).json({ success: false, error: { code: error.code, message: error.status === 403 ? '비활성화된 계정입니다.' : '다시 로그인하세요.' } });
     console.error('Token refresh error:', error);
     return res.status(500).json({
       success: false,
@@ -429,13 +359,7 @@ router.post('/logout', authenticate, async (
       // Verify and revoke the refresh token
       const payload = verifyRefreshToken(refreshToken);
       if (payload) {
-        await prisma.refreshToken.update({
-          where: { jti: payload.jti },
-          data: {
-            revokedAt: new Date(),
-            revokeReason: 'LOGOUT',
-          },
-        });
+        if (payload.sub === req.user!.id) await revokeRefreshSession(prisma, payload);
       }
     }
 

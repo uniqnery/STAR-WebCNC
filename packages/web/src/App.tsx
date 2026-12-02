@@ -28,6 +28,7 @@ import { Monitoring } from './pages/Monitoring';
 import { useTemplateSync } from './hooks/useTemplateSync';
 import { useAccountSync } from './hooks/useAccountSync';
 import { restorePersistentSession } from './lib/restoreSession';
+import { refreshSession } from './lib/refreshSession';
 
 // ── Copy Button ───────────────────────────────────────────
 function CopyButton({ text }: { text: string }) {
@@ -129,7 +130,6 @@ function WsConnector() {
   useAccountSync(isAuthenticated);
   const accessToken = useAuthStore((s) => s.accessToken);
   const setAuth = useAuthStore((s) => s.setAuth);
-  const setAccessToken = useAuthStore((s) => s.setAccessToken);
   const testRole = useAuthStore((s) => s.testRole);
   useEffect(() => {
     if (!isAuthenticated || !accessToken || mustChangePassword) return;
@@ -141,32 +141,28 @@ function WsConnector() {
   const destroyWebSocket = useMachineStore((s) => s.destroyWebSocket);
   const fetchMachines = useMachineStore((s) => s.fetchMachines);
 
-  // Only persistent sessions may restore an unauthenticated app/new tab.
+  // Temporary offline/server errors retain the session and retry after reconnection.
   useEffect(() => {
-    if (isAuthenticated) return;
-    let active = true;
-    void restorePersistentSession().then(session => {
-      if (active && session && !useAuthStore.getState().isAuthenticated)
-        setAuth(session.user, session.accessToken, true);
-    });
-    return () => { active = false; };
-  }, [isAuthenticated, setAuth]);
-  // 페이지 새로고침 시 accessToken이 없으면 refresh token 쿠키로 재발급
-  useEffect(() => {
-    if (isAuthenticated && !accessToken) {
-      fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-        .then((r) => r.json())
-        .then((data: { success: boolean; data?: { accessToken: string } }) => {
-          if (data.success && data.data?.accessToken) {
-            setAccessToken(data.data.accessToken);
-          } else {
-            logout();
-          }
-        })
-        .catch(() => logout());
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+    let active = true, timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = async () => {
+      if (!active || document.visibilityState === 'hidden') return;
+      const before = useAuthStore.getState();
+      try {
+        if (!before.isAuthenticated) {
+          const session = await restorePersistentSession();
+          if (active && session && useAuthStore.getState().authEpoch === before.authEpoch)
+            setAuth(session.user, session.accessToken, true);
+        } else if (!before.accessToken) {
+          const result = await refreshSession();
+          if (result.status === 'unavailable') throw new Error('Temporary connection failure');
+          if (active && result.status === 'invalid' && useAuthStore.getState().authEpoch === before.authEpoch) logout();
+        }
+      } catch { if (active) { clearTimeout(timer); timer = setTimeout(() => { void attempt(); }, 5000); } }
+    };
+    const visible = () => { if (!document.hidden) { clearTimeout(timer); void attempt(); } };
+    void attempt(); window.addEventListener('online', visible); document.addEventListener('visibilitychange', visible);
+    return () => { active = false; clearTimeout(timer); window.removeEventListener('online', visible); document.removeEventListener('visibilitychange', visible); };
+  }, [isAuthenticated, setAuth, logout]);
 
   useEffect(() => {
     if (isAuthenticated && accessToken && !mustChangePassword) {

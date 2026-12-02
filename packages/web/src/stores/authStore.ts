@@ -18,6 +18,7 @@ export interface User {
 }
 
 interface AuthState {
+  authEpoch: number;
   user: User | null;
   accessToken: string | null;
   isAuthenticated: boolean;
@@ -52,6 +53,7 @@ const authStorage: StateStorage = {
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
+      authEpoch: 0,
       user: null,
       accessToken: null,
       isAuthenticated: false,
@@ -75,9 +77,11 @@ export const useAuthStore = create<AuthState>()(
       },
 
       setAuth: (user, accessToken, rememberMe = get().rememberMe) => {
+        try { localStorage.removeItem('auth-restore-disabled'); } catch {}
         const actualRole = user.actualRole ?? user.role;
         const testRole = actualRole === 'HQ_ENGINEER' ? readRoleTest(user.id) : null;
         set({
+          authEpoch: get().authEpoch + 1,
           user: { ...user, actualRole, role: testRole ?? actualRole },
           testRole,
           accessToken,
@@ -90,8 +94,10 @@ export const useAuthStore = create<AuthState>()(
         set({ accessToken }),
 
       logout: () => {
+        try { localStorage.setItem('auth-restore-disabled', '1'); } catch {}
         try { writeRoleTest('', null); } catch {}
         set({
+          authEpoch: get().authEpoch + 1,
           testRole: null,
           user: null,
           accessToken: null,

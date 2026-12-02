@@ -40,7 +40,7 @@ it('deduplicates concurrent startup restores and asks the server for persistent-
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ restoreSession: true });
 });
 it('does not turn a refused restore into a logged-in app', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({ error: { code: 'NO_REFRESH_TOKEN' } }) }));
   const { restorePersistentSession } = await import('../../web/src/lib/restoreSession');
   expect(await restorePersistentSession()).toBeNull();
 });

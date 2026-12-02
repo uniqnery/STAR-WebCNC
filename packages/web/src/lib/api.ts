@@ -1,6 +1,7 @@
 // API Client
 
 import { useAuthStore } from '../stores/authStore';
+import { refreshSession } from './refreshSession';
 import type { User } from '../stores/authStore';
 import type { DailyRunSummary } from '../stores/machineStore';
 import type { CounterField } from '../stores/templateStore';
@@ -18,8 +19,6 @@ interface ApiResponse<T = unknown> {
 
 class ApiClient {
   private baseUrl: string;
-  private isRefreshing = false;
-  private refreshQueue: Array<(success: boolean) => void> = [];
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
@@ -41,58 +40,29 @@ class ApiClient {
   }
 
   private async request<T>(url: string, init: RequestInit): Promise<ApiResponse<T>> {
+    const before = useAuthStore.getState();
     const response = await fetch(url, init);
-    if (response.status !== 401) {
+    if (response.status !== 401 || !before.isAuthenticated || /\/api\/auth\/(login|register|find-id|refresh)(?:[?]|$)/.test(url))
       return response.json() as Promise<ApiResponse<T>>;
-    }
-
-    // 401: refresh token (singleton — concurrent 401s queue here)
-    const refreshed = await this.refreshToken();
-    if (!refreshed) {
-      useAuthStore.getState().logout();
-      window.location.href = '/login';
-      return response.json() as Promise<ApiResponse<T>>;
-    }
-
-    // Retry with new token
-    const retryInit: RequestInit = {
-      ...init,
-      headers: { ...init.headers, ...this.getHeaders() },
-    };
-    const retry = await fetch(url, retryInit);
-    return retry.json() as Promise<ApiResponse<T>>;
-  }
-
-  private async refreshToken(): Promise<boolean> {
-    // Singleton: if refresh already in flight, queue and wait for the result
-    if (this.isRefreshing) {
-      return new Promise<boolean>((resolve) => {
-        this.refreshQueue.push(resolve);
-      });
-    }
-    this.isRefreshing = true;
-    try {
-      const response = await fetch(`${this.baseUrl}/api/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success && data.data?.accessToken) {
-          useAuthStore.getState().setAccessToken(data.data.accessToken);
-          this.refreshQueue.forEach((resolve) => resolve(true));
-          return true;
+    if (useAuthStore.getState().authEpoch !== before.authEpoch) return { success: false, error: { code: 'SESSION_CHANGED', message: '로그인 상태가 변경됐습니다.' } };
+    // A delayed 401 may belong to the token that another request already renewed.
+    if (useAuthStore.getState().accessToken === before.accessToken) {
+      const result = await refreshSession();
+      if (result.status !== 'ok') {
+        if (result.status === 'invalid' && useAuthStore.getState().authEpoch === before.authEpoch) {
+          useAuthStore.getState().logout(); window.location.href = '/login';
         }
+        return { success: false, error: { code: result.status === 'invalid' ? result.code : 'SESSION_REFRESH_UNAVAILABLE',
+          message: result.status === 'invalid' ? '다시 로그인하세요.' : '연결을 확인한 후 다시 시도하세요.' } };
       }
-      this.refreshQueue.forEach((resolve) => resolve(false));
-      return false;
-    } catch {
-      this.refreshQueue.forEach((resolve) => resolve(false));
-      return false;
-    } finally {
-      this.isRefreshing = false;
-      this.refreshQueue = [];
     }
+    if (useAuthStore.getState().authEpoch !== before.authEpoch) return { success: false, error: { code: 'SESSION_CHANGED', message: '로그인 상태가 변경됐습니다.' } };
+    const retryToken = useAuthStore.getState().accessToken;
+    const retry = await fetch(url, { ...init, headers: { ...init.headers, ...this.getHeaders() } });
+    if (retry.status === 401 && useAuthStore.getState().authEpoch === before.authEpoch && useAuthStore.getState().accessToken === retryToken) {
+      useAuthStore.getState().logout(); window.location.href = '/login';
+    }
+    return retry.json() as Promise<ApiResponse<T>>;
   }
 
   async get<T>(path: string, options?: { signal: AbortSignal }): Promise<ApiResponse<T>> {
