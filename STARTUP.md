@@ -11,6 +11,15 @@
 
 ### 미배포 변경
 
+#### 2026-12-03 활성 설비 Agent 자동 기동 고정 — 개발 소스 검증 / EXE 미포함
+- 이전: 서버 설정의 전역 cncEnabled가 false이면 활성 설비가 있어도 설치 런타임이 모든 Agent를 실행 대상에서 제외했다. 이후: 체크박스를 제거하고 Agent 실행 수/활성 설비 수와 오류를 표시한다. 이 수치는 프로세스 실행 상태이며 실제 CNC 연결 성공을 뜻하지 않는다. 설비의 기존 isActive 상태가 기동 기준이고 비활성/삭제된 설비는 제외한다. Windows 전체 서버 자동 시작 설정과 권한은 변경하지 않는다. UI는 PC·모바일 공통이다.
+- 구현: manager의 DB 조회는 기존처럼 isActive=true로 유지하고 전역 옵션을 전달하지 않는다. Agents.reconcile도 구형 두 번째 인수/전역 false 값의 영향을 받지 않고 비활성 입력을 방어적으로 제외한다. 종료된 프로세스는 다음 조정 주기에 다시 시작하며 실제 CNC 통신 재시도는 기존 Agent 구현을 유지한다. 중복 CNC 접속 방지·정상 종료 프로토콜·수집 주기는 그대로다.
+- 구형 설정: deployment.retireAgentAutostartSwitch가 initialize의 설치 소유권 확인 후 실행된다. cncEnabled true/false가 있으면 기존 installation.json 원문을 데이터 폴더 backups/agent-autostart-*에 보관한 후 해당 필드만 제거하고 기존 초기화 저장 절차를 따른다. 원본 백업 실패 시 필드를 제거하지 않는다. 초기화 전 구형 필드가 남아 있어도 새 기동 로직에서는 무시한다. 신규 설치/product 기본값·설정 조회 응답에서도 옵션을 없앴으며 API와 직접 런타임 변경 요청은 AGENT_AUTOSTART_IS_AUTOMATIC으로 거절한다. 설정 복구가 전역 차단 기능을 되살리지 않는다.
+- 파일: installer/runtime/agents.cjs·manage.cjs·deployment.cjs·control.cjs, installer/product.json, server/routes/installation.ts, Web components/InstallationSetup.tsx, tests/agentAutostart.test.ts(신규)·installationAccess.test.ts·serverConnection.test.ts, tools/verify-installer.cjs 및 이 문서·BRIEFING.md. 차기 전체 설치 시험 도구는 전역 Agent 중지 대신 시험 설비의 DELETE(비활성화)로 정상 종료를 확인하도록 변경했다. 과거 Test3 수리 검증 도구의 구형 동작 검사는 해당 과거 패키지용이므로 소급 변경하지 않는다.
+- 검증: 서버/Web 빌드와 런타임/검증 도구 Node 구문 검사 통과. 회귀 46개 파일/458개 통과, 새 9개 검사에서 구형 false 설정/인수에도 활성 기동, 반복 시 중복 실행 없음, 비활성 제외/전환 시 중지, 프로세스 종료 후 재기동, 구형 true/false 원문 백업·다른 필드 보존·반복 안전성·백업 실패 시 보존, 이전 API의 true/false 변경 차단 확인. Agent 실행은 격리된 가상 프로세스 검사이며 실설비/실행 중 고객 서버의 Agent를 재기동하거나 CNC 명령을 보내지 않았다. 새 EXE/이전 설치 업데이트·실제 Windows 재부팅·실제 기기 UI/연결 검증은 미수행이다. 기존 Browserslist·청크 크기 경고는 유지한다.
+- 배포 영향: Web·서버 API·설치 런타임/업체 installation.json의 구형 필드 정리 변경. Agent 바이너리/FOCAS·CNC 통신·DB 모델/데이터·템플릿·카메라 전송·네트워크 접속 방식 변경은 해당 없음. 현재 다운로드용 2.0.0.6 통합 EXE는 수정하지 않았으며 아직 이 변경을 포함하지 않는다. 다음 새 버전의 동일 Web/서버/런타임 묶음으로 빌드·기존 false 설정을 둔 설치에서 업데이트 검증해야 한다. 기존 설치가 전역 꺼짐을 사용했다면 다음 적용 시 활성 설비 Agent가 자동 연결된다는 의도된 정책 변경을 안내한다.
+- 복구: 소스 변경 전 사본은 agent-runtime/startup/rollback-agent-auto-20261203에 보관했다. 이번 파일 변경만 복원한 뒤 해당 Web/서버/런타임을 일치시켜 적용한다. 고객에 적용한 설정 필드 정리를 되돌릴 때는 해당 데이터 폴더의 agent-autostart-* 백업에서 cncEnabled 값만 확인해 복원하고 이후의 다른 설정을 통째로 덮지 않는다. DB 복원/초기화·Docker 볼륨 삭제는 불필요하다. 이번에는 실제 고객 설정 파일 정리나 설치 EXE 재생성을 실행하지 않았다.
+
 #### 배포 오류 처리·재발 방지 절차
 
 1. 실패한 버전·소스 커밋·빌드/설치 환경·실행 작업·증상·데이터 보존 상태와 비밀 값을 가린 원본 로그 위치를 해당 버전 기록에 남긴다. 실패 기록과 산출물 검증값은 삭제하거나 성공 기록으로 덮지 않는다.

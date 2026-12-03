@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 
 interface Setup {
-  supported: boolean; localUrl: string; publicUrl: string | null; privateUrl?: string; cncEnabled: boolean;
+  supported: boolean; localUrl: string; publicUrl: string | null; privateUrl?: string;
   connectionMode?: string; connectionAppliedMode?: string; connectionPhase?: string; connectionError?: string;
   connectionReady?: boolean; connectionRollbackAvailable?: boolean; cloudflareCamera?: string; cameraConnectionMode?: string;
   externalPort: number; tailscaleReady: boolean;
@@ -97,7 +97,7 @@ export function InstallationSetup() {
         <li><Link to="/admin/machines" className="text-blue-500">2. 설비·통신·카메라 설정</Link> · 활성 설비 {state.activeMachines}대</li>
         <li><Link to="/settings" className="text-blue-500">3. 대표관리자·Windows 자동 시작 확인</Link></li>
       </ol>
-      <label className="mt-5 flex items-center gap-2 text-sm"><input type="checkbox" checked={state.cncEnabled} disabled={busy} onChange={event => void save({ cncEnabled: event.target.checked })} />등록된 활성 설비의 에이전트 자동 기동</label>
+      <p role="status" className="mt-5 text-sm">Agent 실행: {typeof state.report?.agentCount === 'number' ? `${state.report.agentCount}개 / 활성 설비 ${state.activeMachines}대` : '확인 중…'}</p>
       {state.report?.agentError && <p className="mt-2 text-sm text-red-500">에이전트 확인 필요: {state.report.agentError}</p>}
       {state.report?.cameraError && <p className="mt-2 text-sm text-red-500">카메라 연결을 확인하세요.</p>}
     </section>

@@ -56,8 +56,8 @@ class Agents {
       }
     }
   }
-  async reconcile(machines, enabled) {
-    const wanted = new Map((enabled ? machines : []).map(machine => [machine.machineId, machine]));
+  async reconcile(machines) {
+    const wanted = new Map(machines.filter(machine => machine.isActive !== false).map(machine => [machine.machineId, machine]));
     for (const key of [...this.children.keys()]) {
       const entry = this.children.get(key), next = wanted.get(key);
       if (!next || entry.signature !== hash(JSON.stringify(buildArgs(this.i, next))) || entry.process.exitCode !== null) await this.stop(key);

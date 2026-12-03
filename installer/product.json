@@ -10,6 +10,5 @@
   "supportedUpgradeVersions": [
     "2.0.0.4",
     "2.0.0.5"
-  ],
-  "cncEnabled": true
+  ]
 }

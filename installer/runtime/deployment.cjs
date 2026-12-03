@@ -36,4 +36,12 @@ function normalizeInstallKey(value) {
 function verifyInstallKey(value, fingerprint) {
   try { return /^[a-f0-9]{64}$/.test(fingerprint) && hash(normalizeInstallKey(value)) === fingerprint; } catch { return false; }
 }
-module.exports = { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, normalizeInstallKey, verifyInstallKey };
+function retireAgentAutostartSwitch(settings, data) {
+  if (!Object.hasOwn(settings, 'cncEnabled')) return null;
+  const backup = path.join(data, 'backups', `agent-autostart-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
+  fs.mkdirSync(backup, { recursive: true });
+  fs.copyFileSync(path.join(data, 'installation.json'), path.join(backup, 'installation.json'));
+  delete settings.cncEnabled;
+  return backup;
+}
+module.exports = { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, normalizeInstallKey, verifyInstallKey, retireAgentAutostartSwitch };

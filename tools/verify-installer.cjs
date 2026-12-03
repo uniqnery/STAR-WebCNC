@@ -35,7 +35,7 @@ async function main() {
   cli(['initialize', data]);
   settings = JSON.parse(fs.readFileSync(path.join(data, 'installation.json'), 'utf8'));
   base = `http://127.0.0.1:${settings.ports.web}`;
-  if (!settings.cncEnabled || settings.ports.web === 3000 || settings.ports.database === 5432) throw new Error('INSTANCE_ISOLATION_FAILED');
+  if (Object.hasOwn(settings, 'cncEnabled') || settings.ports.web === 3000 || settings.ports.database === 5432) throw new Error('INSTANCE_ISOLATION_FAILED');
   checks.push('custom paths with spaces / independent ports / CNC functionality enabled with no machines');
   start(); console.log('Starting isolated Docker services and fresh database...'); await ready();
   if (!hadData) {
@@ -91,13 +91,11 @@ async function main() {
   const machineResponse = await (await fetch(base + '/api/machines', { method: 'POST', headers, body: JSON.stringify({ name: 'ISOLATED LOOPBACK ONLY', templateId: importedId, ipAddress: '127.0.0.1', port: 1 }) })).json();
   if (!machineResponse.success) throw new Error('TEST_MACHINE_REGISTRATION_FAILED');
   for (let n = 0; n < 45; n++) { let report; try { report = JSON.parse(fs.readFileSync(path.join(data, 'status.json'), 'utf8')); } catch {} if (report?.agentCount === 1) break; if (n === 44) throw new Error('REGISTERED_AGENT_NOT_STARTED'); await wait(1000); }
-  const pause = await fetch(base + '/api/settings/installation', { method: 'PUT', headers, body: JSON.stringify({ cncEnabled: false }) });
-  if (!pause.ok) throw new Error('AGENT_PAUSE_CONFIGURATION_FAILED');
+  const pause = await fetch(base + '/api/machines/' + machineResponse.data.id, { method: 'DELETE', headers });
+  if (!pause.ok) throw new Error('MACHINE_DEACTIVATION_FAILED');
   for (let n = 0; n < 120; n++) { let report; try { report = JSON.parse(fs.readFileSync(path.join(data, 'status.json'), 'utf8')); } catch {} if (report?.agentCount === 0 && report.stage === 'ready' && !report.agentError) break; if (n === 119) throw new Error('AGENT_GRACEFUL_SHUTDOWN_FAILED'); await wait(1000); }
   await ready();
-  const removeMachine = await fetch(base + '/api/machines/' + machineResponse.data.id, { method: 'DELETE', headers });
-  if (!removeMachine.ok) throw new Error('TEST_MACHINE_CLEANUP_FAILED');
-  checks.push('registered loopback agent starts and stops gracefully; no physical CNC contacted');
+  checks.push('active loopback machine starts automatically and deactivation stops its Agent gracefully; no physical CNC contacted');
   const cameraId = 'isolated-test-camera';
   const cameraResponse = await fetch(base + '/api/camera/configs', { method: 'PUT', headers, body: JSON.stringify([{ id: cameraId, name: 'SYNTHETIC ONLY', ipAddress: '127.0.0.1', rtspPort: 554, streamPath: '/stream1', username: '', password: '', enabled: true }]) });
   if (!cameraResponse.ok) throw new Error('TEST_CAMERA_REGISTRATION_FAILED');

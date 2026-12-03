@@ -86,13 +86,13 @@ it('preserves the previous video transport during a pending web transition', () 
   expect(connection.relayMode(f.i.settings)).toBe('public'); expect(connection.relayMode(f.i.settings, true)).toBe('off');
   f.i.settings.connection.phase = 'configured'; expect(connection.relayMode(f.i.settings)).toBe('off');
 });
-it('restores only network settings while retaining a later Agent-disable choice', async () => {
+it('restores only network settings while retaining unrelated operational settings', async () => {
   const f = fixture();
   f.i.settings.connection.mode = 'local'; f.i.settings.connection.phase = 'configured'; f.i.settings.external = { enabled: false };
   fs.writeFileSync(path.join(f.i.data, 'installation.json'), JSON.stringify(f.i.settings));
   await connection.configure(f.i, { connectionMode: 'local' });
-  f.i.settings.cncEnabled = false;
+  f.i.settings.serviceSecret = 'current-private-service-secret';
   const restored = await connection.rollback(f.i, { network: f.net, connector: f.connector });
-  expect(restored).toBe('local'); expect(f.i.settings.cncEnabled).toBe(false);
+  expect(restored).toBe('local'); expect(f.i.settings.serviceSecret).toBe('current-private-service-secret');
   expect(f.i.settings.connection.mode).toBe('local'); expect(f.i.settings.external.enabled).toBe(false);
 });

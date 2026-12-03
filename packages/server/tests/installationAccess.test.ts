@@ -20,5 +20,10 @@ it('hides installation controls in a development checkout and rejects arbitrary 
   expect((await (await fetch(base, { headers: headers() })).json()).data.supported).toBe(false);
   expect((await fetch(base, { method: 'PUT', headers: headers(), body: JSON.stringify({ command: 'reset' }) })).status).toBe(400);
   expect((await fetch(base, { method: 'PUT', headers: headers(), body: JSON.stringify({ externalEnabled: true, externalPort: 3000 }) })).status).toBe(400);
-  expect((await fetch(base, { method: 'PUT', headers: headers(), body: JSON.stringify({ cncEnabled: true }) })).status).toBe(409);
+  expect((await fetch(base, { method: 'PUT', headers: headers(), body: JSON.stringify({ cncEnabled: true }) })).status).toBe(400);
+});
+it.each([true, false])('rejects the removed Agent switch (%s) before invoking the installer runtime', async cncEnabled => {
+  const response = await fetch(base, { method: 'PUT', headers: headers(), body: JSON.stringify({ cncEnabled }) });
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toBe('AGENT_AUTOSTART_IS_AUTOMATIC');
 });

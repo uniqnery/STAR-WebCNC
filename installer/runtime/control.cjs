@@ -20,11 +20,12 @@ async function status() {
   const cameraReady = !report.cameraCount || connection.relayMode(i.settings, true) === 'off' || i.settings.cameraRelay?.mode === connection.relayMode(i.settings, true);
   return { ...cf, connectionMode: selected, connectionReady: !!(fresh && webReady && cameraReady && !report.cameraError && !report.connectionError && transition?.phase !== 'failed'), connectionAppliedMode: transition?.appliedMode || selected, connectionPhase: transition?.phase || 'legacy', connectionError: transition?.error || report.connectionError || null, connectionRollbackAvailable: !!transition?.backup,
     cloudflareCamera: transition?.cloudflareCamera || 'off', cameraConnectionMode: connection.relayMode(i.settings), privateUrl: selected === 'tailscale-private' ? legacyUrl : null,
-    supported: true, localUrl: `http://127.0.0.1:${i.settings.ports.web}`, cncEnabled: i.settings.cncEnabled !== false,
+    supported: true, localUrl: `http://127.0.0.1:${i.settings.ports.web}`,
     externalEnabled: !!i.settings.external?.enabled, externalReady, externalPort: i.settings.external?.port || 443, publicUrl: cf.cloudflareUrl || legacyUrl, fallbackUrl: cf.cloudflareUrl ? legacyUrl : null, tailscaleReady: tailscale, report };
 }
 let busy = false;
 async function configure(changes) {
+  if (Object.hasOwn(changes, 'cncEnabled')) throw Error('AGENT_AUTOSTART_IS_AUTOMATIC');
   if (busy) throw new Error('INSTALLATION_CONFIGURATION_BUSY'); busy = true;
   try {
     const initial = installation();
@@ -34,8 +35,8 @@ async function configure(changes) {
       await connection.rollback(i);
     } else if (changes.connectionMode !== undefined) {
       await connection.configure(i, changes);
-    } else if (i.settings.connection && Object.keys(changes).some(key => key !== 'cncEnabled')) {
-      const credentialsOnly = !i.settings.cloudflare?.enabled && changes.cloudflareEnabled !== true && Object.keys(changes).every(key => ['cncEnabled', ...cloudflare.fields].includes(key));
+    } else if (i.settings.connection) {
+      const credentialsOnly = !i.settings.cloudflare?.enabled && changes.cloudflareEnabled !== true && Object.keys(changes).every(key => cloudflare.fields.includes(key));
       if (!credentialsOnly) throw Error('USE_CONNECTION_MODE_CONFIGURATION');
     }
     if (changes.connectionMode === undefined && changes.connectionRollback !== true) {
@@ -50,7 +51,6 @@ async function configure(changes) {
     }
     if (changes.externalEnabled === false && i.settings.external?.enabled) { await network.disable(i); i.settings.external = { enabled: false }; }
     }
-    if (typeof changes.cncEnabled === 'boolean') i.settings.cncEnabled = changes.cncEnabled;
     const configurationId = secret().slice(0, 16);
     writeJson(path.join(i.data, 'configuration-pending.json'), { id: configurationId, at: Date.now() });
     writeJson(path.join(i.data, 'installation.json'), i.settings);

@@ -2,7 +2,7 @@ const fs = require('node:fs'), path = require('node:path'), net = require('node:
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { pipeline } = require('node:stream/promises');
-const { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret } = require('./deployment.cjs');
+const { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, retireAgentAutostartSwitch } = require('./deployment.cjs');
 const exec = promisify(execFile), app = path.resolve(__dirname, '..');
 const product = readJson(path.join(app, 'product.json'));
 const installFile = path.join(app, 'install.json');
@@ -61,11 +61,12 @@ async function initialize(dataArg) {
   if (!fs.existsSync(marker)) {
     if (fs.readdirSync(data).length) throw new Error('DATA_DIRECTORY_NOT_EMPTY');
     const ports = await selectPorts(17300, 10);
-    writeJson(marker, { product: 'SmartThinkingPro', id: secret().slice(0, 16), ports, databasePassword: secret(), accessSecret: secret(), refreshSecret: secret(), serviceSecret: secret(), turnSecret: secret(), cncEnabled: true, connection: { mode: 'local', appliedMode: 'local', phase: 'ready', port: 443, cloudflareCamera: 'off' } });
+    writeJson(marker, { product: 'SmartThinkingPro', id: secret().slice(0, 16), ports, databasePassword: secret(), accessSecret: secret(), refreshSecret: secret(), serviceSecret: secret(), turnSecret: secret(), connection: { mode: 'local', appliedMode: 'local', phase: 'ready', port: 443, cloudflareCamera: 'off' } });
   }
   const settings = readJson(marker);
   if (settings.product !== 'SmartThinkingPro') throw new Error('FOREIGN_DATA_DIRECTORY');
   if (settings.installDirectory && path.resolve(settings.installDirectory).toLowerCase() !== app.toLowerCase() && fs.existsSync(path.join(settings.installDirectory, 'install.json'))) throw new Error('DATA_BELONGS_TO_ANOTHER_INSTALLATION');
+  retireAgentAutostartSwitch(settings, data);
   // Preserve a private rollback copy before removing the obsolete per-install credential.
   if (Object.hasOwn(settings, 'hqRegistrationCode')) {
     const saved = path.join(data, 'backups', 'hq-registration-' + Date.now());
@@ -279,7 +280,7 @@ async function run(i) {
       }
       if (!healthy) { log(i, 'Server ready: health, installation identity, database, Redis and MQTT verified.'); healthy = true; }
       let agentCount = 0, cameraCount = 0, agentError, cameraError;
-      try { agentCount = await agents.reconcile(await db.machine.findMany({ where: { isActive: true }, select: { machineId: true, ipAddress: true, port: true, templateId: true } }), i.settings.cncEnabled !== false); } catch (error) { agentCount = [...agents.children.values()].filter(entry => entry.process.exitCode === null).length; agentError = /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'AGENT_STARTUP_PENDING'; }
+      try { agentCount = await agents.reconcile(await db.machine.findMany({ where: { isActive: true }, select: { machineId: true, ipAddress: true, port: true, templateId: true } })); } catch (error) { agentCount = [...agents.children.values()].filter(entry => entry.process.exitCode === null).length; agentError = /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'AGENT_STARTUP_PENDING'; }
       try { const row = await db.globalSetting.findUnique({ where: { key: 'camera.configs' } }); const cameras = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value; cameraCount = await media.reconcile(Array.isArray(cameras) ? cameras.filter(camera => camera.enabled) : []); } catch { cameraError = 'CAMERA_STARTUP_PENDING'; }
       let connectionError = null;
       if (i.settings.connection) connectionError = await network.withLock(i, async () => {
