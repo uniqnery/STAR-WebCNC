@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 
 interface Setup {
-  supported: boolean; localUrl: string; publicUrl: string | null; privateUrl?: string;
+  supported: boolean; localUrl?: string; publicUrl?: string | null; privateUrl?: string;
   connectionMode?: string; connectionAppliedMode?: string; connectionPhase?: string; connectionError?: string;
   connectionReady?: boolean; connectionRollbackAvailable?: boolean; cloudflareCamera?: string; cameraConnectionMode?: string;
-  externalPort: number; tailscaleReady: boolean;
+  externalPort?: number; tailscaleReady?: boolean;
   cloudflareHostname?: string; cloudflareTokenSet?: boolean; cloudflareInstalled?: boolean; cloudflareConnected?: boolean;
-  templates: number; activeMachines: number; representative: number;
+  templates?: number; activeMachines?: number; representative?: number;
   report?: { agentCount: number; cameraCount: number; cameraError?: string; agentError?: string };
 }
 const names: Record<string, string> = {
@@ -31,6 +31,7 @@ export function InstallationSetup() {
   }
   useEffect(() => { void load(true); const timer = setInterval(() => void load(), 5000); return () => clearInterval(timer); }, []);
   async function save(changes: object, restore = false) {
+    if (!state?.supported) { setMessage('현재 서버에는 관리 기능이 연결되지 않아 설정을 적용할 수 없습니다.'); return; }
     setBusy(true); setMessage('');
     try {
       const result = await api.put('/api/settings/installation', changes);
@@ -39,17 +40,22 @@ export function InstallationSetup() {
     } catch { setMessage('설정 결과를 확인하지 못했습니다. 서버 PC에서 적용 상태를 확인하세요.'); }
     finally { setBusy(false); }
   }
-  if (!state?.supported) return <section className="rounded-lg bg-white dark:bg-gray-800 shadow p-6">
-    <p role="status">{state ? '서버 접속 설정은 설치형 서버에서 사용할 수 있습니다.' : message || '서버 상태 확인 중…'}</p>
+  if (!state) return <section className="rounded-lg bg-white dark:bg-gray-800 shadow p-6">
+    <p role="status">{message || '서버 상태 확인 중…'}</p>
     <button type="button" className="mt-3 text-blue-500" onClick={() => void load(true)}>다시 확인</button>
   </section>;
+  const canApply = state.supported;
+  const currentUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const isPublic = mode === 'tailscale-public' || mode === 'cloudflare';
   const unsupported = !['local', 'tailscale-private', 'tailscale-public', 'cloudflare'].includes(mode);
   const box = 'mt-1 w-full rounded border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-3 py-2';
   return <div className="space-y-6">
+    {!canApply && <div role="status" className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 p-4 text-sm text-gray-700 dark:text-gray-200">
+      미리보기 · 현재 서버에 관리 기능이 연결되지 않았습니다. 항목을 선택해 확인할 수 있지만 저장·접속 경로 변경은 실행되지 않습니다.
+    </div>}
     <section className="rounded-lg bg-white dark:bg-gray-800 shadow p-4 sm:p-6 text-gray-900 dark:text-white">
       <h2 className="text-lg font-semibold">접속 방식</h2>
-      <p className="mt-2 text-sm text-gray-500 break-all">서버 PC 접속: {state.localUrl}</p>
+      <p className="mt-2 text-sm text-gray-500 break-all">{canApply ? `서버 PC 접속: ${state.localUrl || '확인 필요'}` : `현재 웹앱 주소: ${currentUrl || '확인 중…'}`}</p>
       <fieldset disabled={busy} className="mt-4 space-y-4">
         <label className="block text-sm">사용할 접속 방식
           <select aria-label="접속 방식" value={mode} onChange={event => { setMode(event.target.value); setPublicAccepted(false); }} className={box}>
@@ -70,22 +76,22 @@ export function InstallationSetup() {
           <p className="text-sm text-gray-500">WebRTC 중계에는 서버 Tailscale이 필요합니다. Cloudflare Access 추가 인증은 Cloudflare에서 별도로 구성해야 하며, 이 설정만으로 활성화되지 않습니다.</p>
         </>}
         {isPublic && <label className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400"><input type="checkbox" checked={publicAccepted} onChange={event => setPublicAccepted(event.target.checked)} className="mt-1" />인터넷에 접속 주소가 공개됨을 확인했습니다.</label>}
-        <button type="button" disabled={unsupported || (isPublic && !publicAccepted)} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50" onClick={() => {
+        <button type="button" disabled={!canApply || unsupported || (isPublic && !publicAccepted)} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50" onClick={() => {
           if (!window.confirm('접속 방식을 변경하면 현재 연결이 끊길 수 있습니다. 비공개 전환 전 접속 기기의 Tailscale 연결을 확인하세요. 계속하시겠습니까?')) return;
           void save({ connectionMode: mode, externalPort: port, cloudflareCamera: camera, ...(mode === 'cloudflare' ? { cloudflareHostname: hostname, ...(token.trim() ? { cloudflareToken: token.trim() } : {}) } : {}) });
         }}>{busy ? '설정 접수 중…' : '접속 방식 적용'}</button>
       </fieldset>
       <div className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4 space-y-2 text-sm">
-        <p>선택된 방식: {names[state.connectionMode || 'local'] || state.connectionMode}</p>
-        <p>적용된 방식: {names[state.connectionAppliedMode || 'local'] || state.connectionAppliedMode}</p>
-        <p role="status">{state.connectionReady ? '서버 경로 확인됨 · 실제 접속 기기에서 확인하세요.' : state.connectionPhase === 'failed' ? '전환 실패 · 기존 공개 경로가 남아 있을 수 있습니다.' : '경로 확인 필요 · 설정 접수와 연결 완료는 다릅니다.'}</p>
+        <p>선택된 방식: {canApply ? names[state.connectionMode || 'local'] || state.connectionMode : `${names[mode] || mode} · 미리보기`}</p>
+        <p>적용된 방식: {canApply ? names[state.connectionAppliedMode || 'local'] || state.connectionAppliedMode : '관리 기능 연결 후 확인'}</p>
+        <p role="status">{!canApply ? '미리보기에서 선택한 내용은 서버에 적용되지 않습니다.' : state.connectionReady ? '서버 경로 확인됨 · 실제 접속 기기에서 확인하세요.' : state.connectionPhase === 'failed' ? '전환 실패 · 기존 공개 경로가 남아 있을 수 있습니다.' : '경로 확인 필요 · 설정 접수와 연결 완료는 다릅니다.'}</p>
         {state.connectionError && <p role="alert" className="text-red-500 break-words">연결 확인 필요: {state.connectionError}</p>}
-        <p>Tailscale 로그인: {state.tailscaleReady ? '확인됨' : '미확인'}</p>
-        <p>카메라 중계: {state.cameraConnectionMode === 'private' ? 'Tailscale 비공개' : state.cameraConnectionMode === 'public' ? 'Tailscale 공개' : '웹앱 영상 경로'}</p>
-        {state.publicUrl && <a className="block break-all text-blue-500" href={state.publicUrl} target="_blank" rel="noreferrer">{state.publicUrl}</a>}
+        <p>Tailscale 로그인: {!canApply ? '관리 기능 연결 후 확인' : state.tailscaleReady ? '확인됨' : '미확인'}</p>
+        <p>카메라 중계: {!canApply ? '관리 기능 연결 후 확인' : state.cameraConnectionMode === 'private' ? 'Tailscale 비공개' : state.cameraConnectionMode === 'public' ? 'Tailscale 공개' : '웹앱 영상 경로'}</p>
+        {canApply && state.publicUrl && <a className="block break-all text-blue-500" href={state.publicUrl} target="_blank" rel="noreferrer">{state.publicUrl}</a>}
         <div className="flex flex-wrap gap-4">
           <button type="button" disabled={busy} className="text-blue-500" onClick={() => void load()}>연결 상태 확인</button>
-          {state.connectionRollbackAvailable && <button type="button" disabled={busy} className="text-amber-600" onClick={() => { if (window.confirm('이전 접속 설정으로 복구하시겠습니까? 이전 설정에 따라 공개 접속이 다시 활성화될 수 있습니다.')) void save({ connectionRollback: true }, true); }}>이전 접속 설정 복구</button>}
+          {canApply && state.connectionRollbackAvailable && <button type="button" disabled={busy} className="text-amber-600" onClick={() => { if (window.confirm('이전 접속 설정으로 복구하시겠습니까? 이전 설정에 따라 공개 접속이 다시 활성화될 수 있습니다.')) void save({ connectionRollback: true }, true); }}>이전 접속 설정 복구</button>}
         </div>
       </div>
       {message && <p role="status" className="mt-4 text-sm break-words">{message}</p>}
@@ -93,11 +99,11 @@ export function InstallationSetup() {
     <section className="rounded-lg bg-white dark:bg-gray-800 shadow p-4 sm:p-6 text-gray-900 dark:text-white">
       <h2 className="text-lg font-semibold">설치 후 초기 설정</h2>
       <ol className="mt-4 space-y-3 text-sm">
-        <li><Link to="/admin/templates" className="text-blue-500">1. 본사 템플릿 불러오기</Link> · {state.templates}개</li>
-        <li><Link to="/admin/machines" className="text-blue-500">2. 설비·통신·카메라 설정</Link> · 활성 설비 {state.activeMachines}대</li>
+        <li><Link to="/admin/templates" className="text-blue-500">1. 본사 템플릿 불러오기</Link> · {state.templates ?? '—'}개</li>
+        <li><Link to="/admin/machines" className="text-blue-500">2. 설비·통신·카메라 설정</Link> · 활성 설비 {state.activeMachines ?? '—'}대</li>
         <li><Link to="/settings" className="text-blue-500">3. 대표관리자·Windows 자동 시작 확인</Link></li>
       </ol>
-      <p role="status" className="mt-5 text-sm">Agent 실행: {typeof state.report?.agentCount === 'number' ? `${state.report.agentCount}개 / 활성 설비 ${state.activeMachines}대` : '확인 중…'}</p>
+      <p role="status" className="mt-5 text-sm">Agent 실행: {!canApply ? '관리 기능 연결 후 확인' : typeof state.report?.agentCount === 'number' ? `${state.report.agentCount}개 / 활성 설비 ${state.activeMachines ?? '—'}대` : '확인 중…'}</p>
       {state.report?.agentError && <p className="mt-2 text-sm text-red-500">에이전트 확인 필요: {state.report.agentError}</p>}
       {state.report?.cameraError && <p className="mt-2 text-sm text-red-500">카메라 연결을 확인하세요.</p>}
     </section>
