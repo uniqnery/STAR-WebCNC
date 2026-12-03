@@ -27,19 +27,23 @@ async function configure(i, changes) {
   i.settings.connection = { mode: changes.connectionMode, port: changes.externalPort || 443, cloudflareCamera: changes.cloudflareCamera || 'off', phase: 'pending', appliedMode: i.settings.connection?.appliedMode || previousMode, previousRelayMode, backup, requestedAt: new Date().toISOString() };
   writeJson(path.join(i.data, 'installation.json'), i.settings);
 }
-async function rollback(i) {
+async function rollback(i, options = {}) {
+  const net = options.network || network;
   const backup = i.settings.connection?.backup;
   if (typeof backup !== 'string' || !path.resolve(backup).startsWith(path.resolve(i.data, 'backups') + path.sep)) throw Error('CONNECTION_BACKUP_INVALID');
   const previous = readJson(path.join(backup, 'installation.json'));
   if (previous.id !== i.settings.id) throw Error('CONNECTION_BACKUP_IDENTITY_MISMATCH');
-  await network.disableWeb(i); await network.disableRelay(i);
-  await new cloudflare.Cloudflare(i).stop();
+  await net.disableWeb(i); await net.disableRelay(i);
+  await (options.connector || new cloudflare.Cloudflare(i)).stop();
   if (fs.existsSync(path.join(backup, 'cloudflare-token'))) fs.copyFileSync(path.join(backup, 'cloudflare-token'), cloudflare.files(i).token);
   // If the old policy had two public paths, preserve that exact legacy policy on explicit rollback.
   const selected = mode(previous);
-  if (previous.external?.enabled) previous.external = selected === 'tailscale-private' ? await network.enablePrivate(i, previous.external.port) : await network.enable(i, previous.external.port);
-  i.settings = previous;
-  writeJson(path.join(i.data, 'installation.json'), previous);
+  if (previous.external?.enabled) previous.external = selected === 'tailscale-private' ? await net.enablePrivate(i, previous.external.port) : await net.enable(i, previous.external.port);
+  // A network rollback must not revert later CNC/Agent or other installation settings.
+  i.settings = { ...i.settings, external: previous.external || { enabled: false }, cloudflare: previous.cloudflare || { enabled: false } };
+  if (previous.connection) i.settings.connection = previous.connection; else delete i.settings.connection;
+  if (previous.cameraRelay) i.settings.cameraRelay = previous.cameraRelay; else delete i.settings.cameraRelay;
+  writeJson(path.join(i.data, 'installation.json'), i.settings);
   return selected;
 }
 async function reconcile(i, connector, options = {}) {
