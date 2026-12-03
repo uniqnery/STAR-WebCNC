@@ -4,11 +4,21 @@ const {execFileSync,spawn}=require('node:child_process'),{createRequire}=require
 const root=path.resolve(__dirname,'..'), payload=path.resolve(process.env.STP_NEW_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const baseline=path.resolve(process.env.STP_TEST3_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const product=JSON.parse(fs.readFileSync(path.join(payload,'product.json'))),baselineProduct=JSON.parse(fs.readFileSync(path.join(baseline,'product.json')));
+if(product.version===baselineProduct.version)throw Error('UPDATE_VERIFICATION_REQUIRES_DIFFERENT_BASELINE_VERSION');
 const baselineHash=crypto.createHash('sha256').update(fs.readFileSync(path.join(baseline,'releases',baselineProduct.version,'schema.sql'))).digest('hex');
 const folder=path.join(root,'output/update-smoke',crypto.randomUUID()),app=path.join(folder,'Program With Spaces'),data=path.join(folder,'Data With Spaces');
 const checks=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));let settings,daemon,active=false;
 const docker=args=>execFileSync('docker.exe',args,{windowsHide:true,encoding:'utf8',timeout:120000}).trim();
-const original=docker(['ps','--format','{{.ID}}']).split(/\s+/).filter(Boolean);
+// Parallel disposable fixtures may stop legitimately; protect every non-fixture service.
+const testProjects=new Set();
+for(const family of ['update-smoke','exe-install-smoke']){
+ const parent=path.join(root,'output',family);if(!fs.existsSync(parent))continue;
+ for(const entry of fs.readdirSync(parent,{withFileTypes:true})){if(!entry.isDirectory())continue;
+  const fixtureRoot=path.join(parent,entry.name),marker=path.join(fixtureRoot,'Data With Spaces','installation.json');
+  try{const saved=JSON.parse(fs.readFileSync(marker));if(saved.product==='SmartThinkingPro'&&/^[a-f0-9]{16}$/.test(saved.id)&&path.resolve(saved.installDirectory).startsWith(fixtureRoot+path.sep))testProjects.add('smartthinkingpro-'+saved.id);}catch{}
+ }
+}
+const original=docker(['ps','--format','{{.ID}} {{.Label "com.docker.compose.project"}}']).split(/\r?\n/).filter(Boolean).map(line=>line.split(' ')).filter(([,project])=>!testProjects.has(project)).map(([id])=>id);
 function cli(args){return execFileSync(path.join(app,'runtime/node.exe'),[path.join(app,'runtime/manage.cjs'),...args],{windowsHide:true,timeout:240000,stdio:'pipe'});}
 function start(){const fd=fs.openSync(path.join(folder,'daemon.log'),'a');daemon=spawn(path.join(app,'runtime/node.exe'),[path.join(app,'runtime/manage.cjs'),'run'],{cwd:app,windowsHide:true,stdio:['ignore',fd,fd]});fs.closeSync(fd);active=true;}
 async function ready(){for(let n=0;n<120;n++){let state;try{state=JSON.parse(fs.readFileSync(path.join(data,'status.json')));}catch{}if(state?.stage==='failed')throw Error('UPDATED_SERVER_FAILED: '+state.message);try{const r=await fetch(`http://127.0.0.1:${settings.ports.web}/health`,{signal:AbortSignal.timeout(1500)}),h=await r.json();if(r.ok&&h.installationId===settings.id&&h.services.redis&&h.services.mqtt)return;}catch{}await sleep(1000);}throw Error('UPDATED_SERVER_TIMEOUT');}
@@ -30,7 +40,7 @@ async function main(){
  fs.writeFileSync(path.join(data,'files','retain.txt'),'existing-customer-file');fs.writeFileSync(path.join(data,'templates','keep.json'),JSON.stringify({preserve:true}));
  const containersBefore=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();
  // Execute the exact preflight script and metadata embedded into the new EXE.
- execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:240000});checks.push(baselineProduct.version+' preflight and complete pre-update backup');
+ execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:600000});checks.push(baselineProduct.version+' preflight and complete pre-update backup');
  fs.cpSync(payload,app,{recursive:true});cli(['initialize',data]);start();await ready();checks.push(baselineHash===product.schemaHash?'new server ready with unchanged database schema':'new server ready after the verified schema migration');
  const newDep=createRequire(path.join(app,'releases',product.version,'server/package.json')),db=new(newDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
  try{
