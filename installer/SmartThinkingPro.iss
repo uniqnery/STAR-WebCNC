@@ -11,7 +11,7 @@
   #define ProductDisplayName "Smart Thinking Pro 2.0.0.6"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0.6"
+  #define InstallerBaseName "SmartThinkingPro-2.0.0.6"
 #endif
 #ifndef InstallKeyHash
   #error InstallKeyHash is required; plaintext keys must never be passed to the compiler
