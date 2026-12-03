@@ -24,6 +24,11 @@ afterAll(async()=>{server.closeIdleConnections();await new Promise<void>(r=>serv
 beforeEach(()=>{mock.account.mockResolvedValue(account);mock.audit.mockClear();mock.audit.mockResolvedValue({});});
 const headers=()=>({'Content-Type':'application/json',Authorization:'Bearer '+generateAccessToken({userId:account.id,username:account.username,role:account.role})});
 const put=(body:unknown)=>fetch(base,{method:'PUT',headers:headers(),body:JSON.stringify(body)});
+it('rejects unknown connection modes and invalid relay modes before making runtime changes', async () => {
+ expect((await put({connectionMode:'unknown'})).status).toBe(400);
+ expect((await put({connectionMode:'local',cloudflareCamera:'unknown'})).status).toBe(400);
+ expect((await put({connectionRollback:true,cncEnabled:false})).status).toBe(400);
+});
 it('keeps tunnel credentials out of status, responses, audit logs and installation settings',async()=>{
  const secret='private-cloudflare-test-'.replaceAll('-','')+'A'.repeat(64);const response=await put({cloudflareEnabled:true,cloudflareHostname:'plant.example.com',cloudflareToken:secret});expect(response.status).toBe(200);expect(JSON.stringify(await response.json())).not.toContain(secret);
  const saved=JSON.parse(fs.readFileSync(path.join(data,'installation.json'),'utf8'));expect(JSON.stringify(saved)).not.toContain(secret);expect(saved.external.url).toBe('https://fallback.example.ts.net');expect(fs.readFileSync(path.join(data,'network/cloudflare-token'),'utf8')).toBe(secret);

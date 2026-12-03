@@ -228,6 +228,18 @@ export function Layout({ children }: LayoutProps) {
                       {isHqEngineerOnly && (
                         <li>
                           <Link
+                            to="/admin/setup"
+                            onClick={handleNavClick}
+                            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${location.pathname === '/admin/setup' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'}`}
+                          >
+                            <SettingsIcon className="w-4 h-4" />
+                            <span>서버 설정</span>
+                          </Link>
+                        </li>
+                      )}
+                      {isHqEngineerOnly && (
+                        <li>
+                          <Link
                             to="/admin/templates"
                             onClick={handleNavClick}
                             className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
@@ -294,17 +306,27 @@ export function Layout({ children }: LayoutProps) {
         {/* User */}
         <div className="p-4 border-t border-gray-700">
           <RoleTestControl />
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 max-lg:w-10 max-lg:h-10 bg-blue-600 rounded-full flex items-center justify-center font-bold">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 max-lg:w-10 max-lg:h-10 shrink-0 bg-blue-600 rounded-full flex items-center justify-center font-bold">
               {(user?.displayName || user?.username)?.[0]?.toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm max-lg:text-base font-medium truncate">{user?.displayName || user?.username}</p>
               <p className="text-xs max-lg:text-sm text-gray-400">{user?.role}</p>
             </div>
+            <Link
+              to="/account/settings"
+              onClick={handleNavClick}
+              aria-label="내 계정 설정"
+              title="내 계정 설정"
+              aria-current={location.pathname === '/account/settings' ? 'page' : undefined}
+              className={`shrink-0 p-2 max-lg:p-2.5 rounded ${location.pathname === '/account/settings' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white hover:bg-gray-700'}`}
+            >
+              <SettingsIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
+            </Link>
             <button
               onClick={handleLogout}
-              className="p-2 text-gray-400 hover:text-white hover:bg-gray-700 rounded"
+              className="shrink-0 p-2 max-lg:p-2.5 text-gray-400 hover:text-white hover:bg-gray-700 rounded"
               title="로그아웃"
             >
               <LogoutIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />

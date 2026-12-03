@@ -18,6 +18,8 @@ import { POP } from './pages/POP';
 import { WorkOrder } from './pages/WorkOrder';
 import { AuditLog } from './pages/AuditLog';
 import { Settings } from './pages/Settings';
+import { AccountSettings } from './pages/AccountSettings';
+import { InstallationSettings } from './pages/InstallationSettings';
 import { TemplateEditor } from './pages/TemplateEditor';
 import { PanelEditor } from './pages/PanelEditor';
 import { MachineAdmin } from './pages/MachineAdmin';
@@ -329,6 +331,14 @@ function App() {
         }
       />
 
+      <Route
+        path="/account/settings"
+        element={<ProtectedRoute><AccountSettings /></ProtectedRoute>}
+      />
+      <Route
+        path="/admin/setup"
+        element={<ProtectedRoute><InstallationSettings /></ProtectedRoute>}
+      />
       <Route
         path="/settings"
         element={

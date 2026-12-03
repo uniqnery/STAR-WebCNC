@@ -61,7 +61,7 @@ async function initialize(dataArg) {
   if (!fs.existsSync(marker)) {
     if (fs.readdirSync(data).length) throw new Error('DATA_DIRECTORY_NOT_EMPTY');
     const ports = await selectPorts(17300, 10);
-    writeJson(marker, { product: 'SmartThinkingPro', id: secret().slice(0, 16), ports, databasePassword: secret(), accessSecret: secret(), refreshSecret: secret(), serviceSecret: secret(), turnSecret: secret(), cncEnabled: true });
+    writeJson(marker, { product: 'SmartThinkingPro', id: secret().slice(0, 16), ports, databasePassword: secret(), accessSecret: secret(), refreshSecret: secret(), serviceSecret: secret(), turnSecret: secret(), cncEnabled: true, connection: { mode: 'local', appliedMode: 'local', phase: 'ready', port: 443, cloudflareCamera: 'off' } });
   }
   const settings = readJson(marker);
   if (settings.product !== 'SmartThinkingPro') throw new Error('FOREIGN_DATA_DIRECTORY');
@@ -81,6 +81,13 @@ async function initialize(dataArg) {
   const previous = fs.existsSync(installFile) ? readJson(installFile) : null;
   writeJson(installFile, { data, version: product.version, installationId: settings.id, ...(previous?.version !== product.version ? { previousVersion: previous?.version } : { previousVersion: previous?.previousVersion }) });
   const i = installation();
+  const operationFile = path.join(data, 'install-operation.json');
+  if (fs.existsSync(operationFile)) {
+    const operation = readJson(operationFile);
+    if (operation.installationId !== settings.id || (operation.targetVersion !== product.version && operation.stage !== 'healthy')) throw Error('UPDATE_JOURNAL_IDENTITY_MISMATCH');
+    if (operation.stage === 'prepared') writeJson(operationFile, { ...operation, stage: 'files-installed', installedAt: new Date().toISOString() });
+    else if (!previous) writeJson(operationFile, { installationId: settings.id, fromVersion: null, targetVersion: product.version, stage: 'files-installed', installedAt: new Date().toISOString() });
+  } else writeJson(operationFile, { installationId: settings.id, fromVersion: previous?.version || null, targetVersion: product.version, stage: 'files-installed', installedAt: new Date().toISOString() });
   for (const dir of ['database', 'redis', 'mqtt', 'templates', 'logs', 'files', 'backups']) fs.mkdirSync(path.join(data, dir), { recursive: true });
   // Templates are supplied separately by HQ. Never seed or replace customer templates here.
   fs.writeFileSync(path.join(data, 'mosquitto.conf'), 'listener 1883\nallow_anonymous true\npersistence true\npersistence_location /mosquitto/data/\nlog_dest stdout\n');
@@ -135,6 +142,8 @@ async function database(i) {
         });
       }, writeJson);
     }
+    // A matching marker alone does not prove that the actual database is compatible.
+    require('./update-policy.cjs').verifyDatabase(app, { installed: { ...i, version: product.version } });
     await db.$queryRawUnsafe('SELECT 1');
     if (!await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })) await db.globalSetting.create({ data: { key: 'registration.operatorCode', value: secret().slice(0, 16) } });
   } finally { await db.$disconnect(); }
@@ -172,6 +181,9 @@ async function backup(i) {
   for (const file of ['installation.json', 'schema.json', 'install-auth.ini']) if (fs.existsSync(path.join(i.data, file))) fs.copyFileSync(path.join(i.data, file), path.join(folder, file));
   fs.cpSync(path.join(i.data, 'templates'), path.join(folder, 'templates'), { recursive: true });
   fs.cpSync(path.join(i.data, 'files'), path.join(folder, 'files'), { recursive: true });
+  for (const entry of fs.readdirSync(i.data, { withFileTypes: true })) {
+    if (entry.isFile() && !entry.name.endsWith('.tmp')) fs.copyFileSync(path.join(i.data, entry.name), path.join(folder, entry.name));
+  }
   if (fs.existsSync(path.join(i.data, 'network'))) fs.cpSync(path.join(i.data, 'network'), path.join(folder, 'network'), { recursive: true });
   if (fs.existsSync(path.join(i.data, 'agents'))) fs.cpSync(path.join(i.data, 'agents'), path.join(folder, 'agents'), { recursive: true });
   if (fs.existsSync(path.join(i.data, 'schema.json'))) {
@@ -226,7 +238,7 @@ async function run(i) {
       if (!prepared) {
         require('./dependencies.cjs').assertInstalled(path.join(i.release, 'server'));
         await agents.stopOrphans(); await stopApi(i); await database(i);
-        if (i.settings.external?.enabled) {
+        if (!i.settings.connection && i.settings.external?.enabled) {
           try { i.settings.external = await network.enable(i, i.settings.external.port); writeJson(path.join(i.data, 'installation.json'), i.settings); }
           catch { log(i, 'EXTERNAL_STARTUP_PENDING'); }
         }
@@ -259,12 +271,23 @@ async function run(i) {
       if (health.status !== 'ok' || !health.services?.mqtt || !health.services?.redis) throw new Error('SERVER_SERVICES_NOT_READY');
       await db.$queryRawUnsafe('SELECT 1');
       startup.ready();
+      const operationFile = path.join(i.data, 'install-operation.json');
+      if (fs.existsSync(operationFile)) {
+        const operation = readJson(operationFile);
+        if (operation.installationId === i.settings.id && operation.targetVersion === i.version && operation.stage !== 'healthy')
+          writeJson(operationFile, { ...operation, stage: 'healthy', verifiedAt: new Date().toISOString(), verificationScope: 'web-health-installation-id-database-redis-mqtt' });
+      }
       if (!healthy) { log(i, 'Server ready: health, installation identity, database, Redis and MQTT verified.'); healthy = true; }
       let agentCount = 0, cameraCount = 0, agentError, cameraError;
       try { agentCount = await agents.reconcile(await db.machine.findMany({ where: { isActive: true }, select: { machineId: true, ipAddress: true, port: true, templateId: true } }), i.settings.cncEnabled !== false); } catch (error) { agentCount = [...agents.children.values()].filter(entry => entry.process.exitCode === null).length; agentError = /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'AGENT_STARTUP_PENDING'; }
       try { const row = await db.globalSetting.findUnique({ where: { key: 'camera.configs' } }); const cameras = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value; cameraCount = await media.reconcile(Array.isArray(cameras) ? cameras.filter(camera => camera.enabled) : []); } catch { cameraError = 'CAMERA_STARTUP_PENDING'; }
+      let connectionError = null;
+      if (i.settings.connection) connectionError = await network.withLock(i, async () => {
+        i.settings = readJson(path.join(i.data, 'installation.json'));
+        return require('./connection.cjs').reconcile(i, connector);
+      });
       const cloudflareError = await connector.ensure();
-      writeJson(path.join(i.data, 'status.json'), { cloudflareError, stage: !health.services.mqtt || !health.services.redis ? 'waiting' : agentError || cameraError || cloudflareError ? 'degraded' : 'ready', checkedAt: new Date().toISOString(), agentCount, cameraCount, agentError, cameraError, message: '등록된 설비와 카메라 기동 확인' });
+      writeJson(path.join(i.data, 'status.json'), { cloudflareError, connectionError, stage: !health.services.mqtt || !health.services.redis ? 'waiting' : agentError || cameraError || cloudflareError || connectionError ? 'degraded' : 'ready', checkedAt: new Date().toISOString(), agentCount, cameraCount, agentError, cameraError, message: '등록된 설비와 카메라 기동 확인' });
     } catch (error) {
       healthy = false;
       const crashed = child && (child.exitCode !== null || child.signalCode !== null) && !crashCounted;
@@ -306,6 +329,8 @@ async function main() {
   }); console.log(JSON.stringify(result)); return; }
   if (action === 'rollback') {
     if (!i.previousVersion || !fs.existsSync(path.join(app, 'releases', i.previousVersion))) throw new Error('NO_PREVIOUS_RELEASE');
+    const baseline = path.join(app, 'releases', i.previousVersion, 'schema.sql');
+    if (!fs.existsSync(path.join(i.data, 'schema.json')) || !fs.existsSync(baseline) || hash(fs.readFileSync(baseline, 'utf8')) !== readJson(path.join(i.data, 'schema.json')).hash) throw Error('ROLLBACK_DATABASE_RESTORE_REQUIRED');
     await sendStop(i); await backup(i);
     writeJson(installFile, { data: i.data, version: i.previousVersion, previousVersion: i.version }); return;
   }

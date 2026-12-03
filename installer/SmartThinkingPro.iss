@@ -5,13 +5,13 @@
   #error BuildOutput is required
 #endif
 #ifndef ProductVersion
-  #define ProductVersion "2.0.0.5"
+  #define ProductVersion "2.0.0.6"
 #endif
 #ifndef ProductDisplayName
-  #define ProductDisplayName "Smart Thinking Pro 2.0.0.5"
+  #define ProductDisplayName "Smart Thinking Pro 2.0.0.6"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0.5"
+  #define InstallerBaseName "SmartThinkingPro-Setup-2.0.0.6"
 #endif
 #ifndef InstallKeyHash
   #error InstallKeyHash is required; plaintext keys must never be passed to the compiler
@@ -47,6 +47,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "{#Payload}\runtime\update-policy.cjs"; Flags: dontcopy
+Source: "{#Payload}\runtime\node.exe"; Flags: dontcopy
 Source: "{#Payload}\product.json"; Flags: dontcopy
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -75,6 +76,8 @@ var
   DataPage: TInputDirWizardPage;
   MaintenancePage: TInputOptionWizardPage;
   KeyPage: TInputQueryWizardPage;
+  InspectionPage: TWizardPage;
+  InspectionText: TNewStaticText;
   ExistingRoot: String;
   ExistingData: String;
   ResultCode: Integer;
@@ -82,6 +85,12 @@ var
 function DataDirectory(Param: String): String;
 begin
   Result := RemoveBackslashUnlessRoot(DataPage.Values[0]);
+end;
+
+function RequestedMode: String;
+begin
+  Result := 'auto';
+  if MaintenancePage.SelectedValueIndex = 1 then Result := 'repair';
 end;
 
 function ExistingAuthorization: Boolean;
@@ -107,8 +116,8 @@ begin
   RegQueryStringValue(HKLM64, 'Software\SmartThinkingPro', 'InstallDirectory', ExistingRoot);
   RegQueryStringValue(HKLM64, 'Software\SmartThinkingPro', 'DataDirectory', ExistingData);
   MaintenancePage := CreateInputOptionPage(wpWelcome, '설치 작업 선택', '수행할 작업을 선택하세요.', '복구와 제거 시 기존 데이터는 보존됩니다.', True, False);
-  MaintenancePage.Add('설치 / 업데이트');
-  MaintenancePage.Add('복구');
+  MaintenancePage.Add('자동 설치 / 업데이트 / 복구');
+  MaintenancePage.Add('동일 버전 복구');
   MaintenancePage.Add('프로그램 제거 (데이터 보존)');
   MaintenancePage.SelectedValueIndex := 0;
   KeyPage := CreateInputQueryPage(MaintenancePage.ID, '설치 인증', '본사에서 전달받은 설치 인증 키를 입력하세요.', '키는 설치 파일과 별도로 제공됩니다.');
@@ -120,6 +129,14 @@ begin
   else DataPage.Values[0] := ExpandConstant('{commonappdata}\SmartThinkingPro');
   DataOverride := ExpandConstant('{param:DATADIR|}');
   if DataOverride <> '' then DataPage.Values[0] := DataOverride;
+  InspectionPage := CreateCustomPage(DataPage.ID, '설치 환경 점검', '기존 설치 상태에 맞춰 작업합니다.');
+  InspectionText := TNewStaticText.Create(InspectionPage);
+  InspectionText.Parent := InspectionPage.Surface;
+  InspectionText.AutoSize := False;
+  InspectionText.WordWrap := True;
+  InspectionText.Width := InspectionPage.SurfaceWidth;
+  InspectionText.Height := InspectionPage.SurfaceHeight;
+  InspectionText.Caption := '데이터 저장 폴더를 선택하면 점검 결과가 표시됩니다.';
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -129,7 +146,7 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
-var Uninstaller: String;
+var Uninstaller, Arguments, ReportPath: String; ReportText: AnsiString;
 begin
   Result := True;
   if (CurPageID = MaintenancePage.ID) and (MaintenancePage.SelectedValueIndex > 0) and not FileExists(ExistingRoot + '\install.json') then begin
@@ -152,11 +169,23 @@ begin
     if FileExists(ExistingRoot + '\install.json') and (CompareText(DataPage.Values[0], ExistingData) <> 0) then begin
       MsgBox('기존 데이터 폴더를 유지하세요. 데이터 이전은 별도 절차가 필요합니다.', mbError, MB_OK); Result := False;
     end;
+    if not Result then exit;
+    ExtractTemporaryFile('node.exe');
+    ExtractTemporaryFile('update-policy.cjs');
+    ExtractTemporaryFile('product.json');
+    ReportPath := ExpandConstant('{tmp}\installation-inspection.txt');
+    Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" --inspect "' + WizardDirValue + '" "' + ExpandConstant('{tmp}\product.json') + '" "' + ReportPath + '" "' + DataDirectory('') + '" ' + RequestedMode;
+    if (not Exec(ExpandConstant('{tmp}\node.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then begin
+      ReportText := '설치 상태 점검에 실패했습니다. 기존 파일은 교체하지 않았습니다.';
+      LoadStringFromFile(ReportPath, ReportText);
+      MsgBox(UTF8Decode(ReportText), mbError, MB_OK); Result := False; exit;
+    end;
+    if LoadStringFromFile(ReportPath, ReportText) then InspectionText.Caption := UTF8Decode(ReportText);
   end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Arguments, DataPath, ProgramPath: String;
+var Arguments, DataPath, ProgramPath, ReportPath: String; ReportText: AnsiString;
     Entries: TFindRec;
 begin
   Result := '';
@@ -181,11 +210,26 @@ begin
   if not FileExists(ExpandConstant('{commonpf}\Docker\Docker\resources\bin\docker.exe')) and not FileExists(ExpandConstant('{localappdata}\Programs\DockerDesktop\resources\bin\docker.exe')) then begin
     Result := 'Docker Desktop 설치가 필요합니다. 먼저 Docker Desktop을 설치하고 Linux 컨테이너 실행을 확인하세요.'; exit;
   end;
-  if FileExists(ExistingRoot + '\install.json') then begin
+  ExtractTemporaryFile('node.exe');
+  ExtractTemporaryFile('update-policy.cjs');
+  ExtractTemporaryFile('product.json');
+  ReportPath := ExpandConstant('{tmp}\installation-inspection.txt');
+  Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" --inspect "' + WizardDirValue + '" "' + ExpandConstant('{tmp}\product.json') + '" "' + ReportPath + '" "' + DataDirectory('') + '" ' + RequestedMode;
+  if (not Exec(ExpandConstant('{tmp}\node.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then begin
+    Result := '설치 상태 점검에 실패했습니다. 파일 교체를 중단합니다.';
+    if LoadStringFromFile(ReportPath, ReportText) then Result := Result + #13#10 + UTF8Decode(ReportText);
+    exit;
+  end;
+  if FileExists(AddBackslash(WizardDirValue) + 'install.json') then begin
+    ExtractTemporaryFile('node.exe');
     ExtractTemporaryFile('update-policy.cjs');
     ExtractTemporaryFile('product.json');
-    Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" "' + ExistingRoot + '" "' + ExpandConstant('{tmp}\product.json') + '"';
-    if (not Exec(ExistingRoot + '\runtime\node.exe', Arguments, ExistingRoot, SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then Result := '기존 설치 백업에 실패했습니다. Docker를 확인하세요. 파일 교체를 중단합니다.';
+    ReportPath := ExpandConstant('{tmp}\installation-preflight.txt');
+    Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" "' + WizardDirValue + '" "' + ExpandConstant('{tmp}\product.json') + '" "' + ReportPath + '"';
+    if (not Exec(ExpandConstant('{tmp}\node.exe'), Arguments, WizardDirValue, SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then begin
+      Result := '기존 설치 점검 또는 백업에 실패했습니다. 파일 교체를 중단합니다.';
+      if LoadStringFromFile(ReportPath, ReportText) then Result := Result + #13#10 + UTF8Decode(ReportText);
+    end;
   end;
 end;
 

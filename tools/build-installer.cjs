@@ -86,6 +86,18 @@ function buildPackage() {
   run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE' -OutFile '${path.join(payload, 'runtime', 'NODE-LICENSE.txt').replaceAll("'", "''")}'`]);
   require('./hq-registration.cjs').assertPublicPayload(root, payload, hqRegistrationCodeHash);
   console.log('Compiling installation EXE...');
+  // Each future installation carries the exact program inventory for diagnosis and repair.
+  const programFiles = [];
+  function inventory(directory) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const file = path.join(directory, entry.name);
+      if (entry.isSymbolicLink()) throw new Error('PAYLOAD_LINK_NOT_ALLOWED');
+      if (entry.isDirectory()) inventory(file);
+      else if (file !== path.join(payload, 'product.json')) programFiles.push({ path: path.relative(payload, file).replaceAll('\\', '/'), sha256: hash(file) });
+    }
+  }
+  inventory(payload); metadata.programFiles = programFiles;
+  fs.writeFileSync(path.join(payload, 'product.json'), JSON.stringify(metadata, null, 2));
   compileAndPackage(metadata);
 }
 try { buildPackage(); } catch (error) { console.error(error.message); console.error('See output/installer-build.log.'); process.exitCode = 1; }

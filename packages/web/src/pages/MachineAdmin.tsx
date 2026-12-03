@@ -6,6 +6,7 @@ import { useMachineStore, Machine } from '../stores/machineStore';
 import { useTemplateStore } from '../stores/templateStore';
 import { useLayoutStore, ITEM_DEFAULTS } from '../stores/layoutStore';
 import { machineApi } from '../lib/api';
+import { MachineCameras } from '../components/MachineCameras';
 
 // ── 레이아웃 자동 배치 위치 계산 ──────────────────────────────
 function nextLayoutPosition(items: { type: string }[], layoutWidth: number): { x: number; y: number } {
@@ -89,6 +90,7 @@ export function MachineAdmin() {
   const [nextMachineIdPreview, setNextMachineIdPreview] = useState<string>('...');
 
   const [editTarget, setEditTarget] = useState<Machine | null>(null);
+  const [cameraMachineId, setCameraMachineId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<EditFormData>(EMPTY_EDIT_FORM);
   const [editFormError, setEditFormError] = useState('');
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
@@ -531,6 +533,8 @@ export function MachineAdmin() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
+                      <button type="button" onClick={() => setCameraMachineId(m.machineId)}
+                        aria-label={`${m.name} 카메라 관리`} className="px-2 py-1.5 text-blue-500 whitespace-nowrap">카메라</button>
                       <button
                         onClick={() => handleEditOpen(m)}
                         className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20
@@ -555,6 +559,10 @@ export function MachineAdmin() {
           </tbody>
         </table>
       </div>
+
+      {machines.filter(machine => machine.machineId === cameraMachineId).map(machine =>
+        <MachineCameras key={machine.machineId} machine={machine} onClose={() => setCameraMachineId(null)} />
+      )}
 
       {/* 편집 모달 */}
       {editTarget && (

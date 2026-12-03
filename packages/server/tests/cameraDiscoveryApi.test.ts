@@ -10,15 +10,22 @@ import router from '../src/routes/camera';
 import {generateAccessToken}from '../src/auth/jwt';
 let server:Server,base:string;
 const camera={id:'camera-test',ipAddress:'192.168.0.60',rtspPort:554,username:'admin',password:'stored-private-secret',streamPath:'/stream1',enabled:true};
-async function post(path:string,body:unknown,role:'USER'|'ADMIN'|'HQ_ENGINEER'='ADMIN'){
+async function post(path:string,body:unknown,role:'USER'|'ADMIN'|'HQ_ENGINEER'='HQ_ENGINEER'){
  mock.account.mockResolvedValue({id:'test-user',username:'test',role,isActive:true,isApproved:true,authVersion:0});
  return fetch(base+path,{method:path==='/configs'?'PUT':'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+generateAccessToken({userId:'test-user',username:'test',role})},body:JSON.stringify(body)});
 }
 beforeAll(async()=>{const app=express();app.use(express.json());app.use('/camera',router);server=createServer(app);await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));base=`http://127.0.0.1:${(server.address() as AddressInfo).port}/camera`});
 afterAll(async()=>{server.closeIdleConnections();await new Promise<void>(resolve=>server.close(()=>resolve()))});
 beforeEach(()=>{vi.clearAllMocks();mock.settings.mockResolvedValue({value:JSON.stringify([camera])});mock.save.mockResolvedValue({});mock.discover.mockResolvedValue({streamPath:'/stream1'})});
-it('requires a privileged account before probing',async()=>{
- expect((await post('/discover',{...camera,password:''},'USER')).status).toBe(403);expect(mock.discover).not.toHaveBeenCalled();
+it.each(['USER','ADMIN'] as const)('blocks %s from probing or changing camera registrations',async role=>{
+ expect((await post('/discover',{...camera,password:''},role)).status).toBe(403);
+ expect((await post('/configs',[],role)).status).toBe(403);
+ expect(mock.discover).not.toHaveBeenCalled();expect(mock.save).not.toHaveBeenCalled();
+});
+it.each(['USER','ADMIN','HQ_ENGINEER'] as const)('preserves masked camera reads for %s',async role=>{
+ mock.account.mockResolvedValue({id:'test-user',username:'test',role,isActive:true,isApproved:true,authVersion:0});
+ const response=await fetch(base+'/configs',{headers:{Authorization:'Bearer '+generateAccessToken({userId:'test-user',username:'test',role})}});
+ expect(response.status).toBe(200);const result=await response.json();expect(result.data[0].password).toBe('●●●●●●');
 });
 it('uses saved credentials without exposing them or modifying settings',async()=>{
  const response=await post('/discover',{...camera,password:'',streamPath:'/Stream1'});

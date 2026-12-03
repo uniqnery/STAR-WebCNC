@@ -55,7 +55,9 @@ function mediaCookie(req: import('express').Request, _res: import('express').Res
 router.get('/:id/playback', authenticate, enabled, (req, res) => {
   const settings = mediaSettings();
   const iceServers = [];
-  if (settings.mode === 'webrtc' && settings.turnSecret && /^turns:[a-z\d.-]+:\d+\?transport=tcp$/i.test(settings.turnUrl ?? '')) {
+  const publicRelay = /^turns:[a-z\d.-]+:\d+\?transport=tcp$/i.test(settings.turnUrl ?? '');
+  const privateRelay = /^turn:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}:10000\?transport=tcp$/.test(settings.turnUrl ?? '');
+  if (settings.mode === 'webrtc' && settings.turnSecret && (publicRelay || privateRelay)) {
     const username = `${Math.floor(Date.now() / 1000) + 3600}:${req.user!.id}`;
     iceServers.push({ urls: settings.turnUrl, username, credential: createHmac('sha1', settings.turnSecret).update(username).digest('base64') });
   }

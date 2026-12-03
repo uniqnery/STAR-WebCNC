@@ -2,28 +2,136 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const json = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+const versionPattern = /^\d+\.\d+\.\d+\.\d+$/;
+function compareVersions(left, right) {
+  if (![left, right].every(value => typeof value === 'string' && versionPattern.test(value))) throw Error('UPDATE_VERSION_INVALID');
+  const a = left.split('.').map(Number), b = right.split('.').map(Number);
+  for (let index = 0; index < 4; index++) if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
+  return 0;
+}
+function inspectFiles(app, entries) {
+  if (!Array.isArray(entries)) return { available: false, checked: 0, changed: [] };
+  const changed = [];
+  for (const entry of entries) {
+    if (typeof entry.path !== 'string' || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error('UPDATE_FILE_MANIFEST_INVALID');
+    const file = path.resolve(app, entry.path);
+    if (!file.startsWith(path.resolve(app) + path.sep)) throw Error('UPDATE_FILE_MANIFEST_INVALID');
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile() || digest(file) !== entry.sha256) changed.push(entry.path);
+  }
+  return { available: true, checked: entries.length, changed };
+}
 function updatePlan(app, metadata) {
-  const installed = JSON.parse(fs.readFileSync(path.join(app, 'install.json'), 'utf8'));
-  const data = path.resolve(installed.data), settings = JSON.parse(fs.readFileSync(path.join(data, 'installation.json'), 'utf8'));
+  const installed = json(path.join(app, 'install.json'));
+  const order = compareVersions(installed.version, metadata.version);
+  if (order > 0) throw Error('DOWNGRADE_REQUIRES_ROLLBACK');
+  if (order < 0 && (!Array.isArray(metadata.supportedUpgradeVersions) || !metadata.supportedUpgradeVersions.includes(installed.version))) throw Error('UPDATE_VERSION_NOT_SUPPORTED');
+  if (typeof installed.data !== 'string' || !path.isAbsolute(installed.data)) throw Error('UPDATE_DATA_DIRECTORY_INVALID');
+  const data = path.resolve(installed.data), settings = json(path.join(data, 'installation.json'));
+  const root = path.resolve(app).toLowerCase(), target = data.toLowerCase();
+  if (target === path.parse(data).root.toLowerCase() || target === root || target.startsWith(root + path.sep) || root.startsWith(target + path.sep)) throw Error('UPDATE_DATA_DIRECTORY_INVALID');
   if (settings.product !== 'SmartThinkingPro' || settings.id !== installed.installationId || path.resolve(settings.installDirectory).toLowerCase() !== path.resolve(app).toLowerCase()) throw Error('UPDATE_OWNERSHIP_MISMATCH');
   const stateFile = path.join(data, 'schema.json');
-  if (!fs.existsSync(stateFile)) return { installed, schema: metadata.schemaHash, migration: false };
+  if (!fs.existsSync(stateFile)) throw Error('UPDATE_SCHEMA_STATE_MISSING');
   const schema = JSON.parse(fs.readFileSync(stateFile, 'utf8')).hash;
+  if (!/^[a-f0-9]{64}$/.test(schema)) throw Error('UPDATE_SCHEMA_STATE_INVALID');
+  const oldBaseline = path.join(app, 'releases', installed.version, 'schema.sql');
+  if (!fs.existsSync(oldBaseline) || digest(oldBaseline) !== schema) throw Error('UPDATE_BASELINE_MISMATCH');
   if (schema === metadata.schemaHash) return { installed, schema, migration: false };
   const migration = metadata.schemaUpdates?.find(item => item.fromVersion === installed.version && item.fromSchemaHash === schema);
   if (!migration) throw Error('SCHEMA_CHANGE_REQUIRES_VERIFIED_UPDATE_PACKAGE');
-  const oldBaseline = path.join(app, 'releases', installed.version, 'schema.sql');
-  if (digest(oldBaseline) !== schema) throw Error('UPDATE_BASELINE_MISMATCH');
   return { installed, schema, migration: true };
 }
-if (require.main === module) {
+function assess(app, metadata, dataDirectory, requestedMode = 'auto') {
+  if (!versionPattern.test(metadata.version) || !/^[a-f0-9]{64}$/.test(metadata.schemaHash)) throw Error('UPDATE_METADATA_INVALID');
+  if (!fs.existsSync(path.join(app, 'install.json'))) {
+    if (requestedMode === 'repair') throw Error('REPAIR_REQUIRES_SAME_VERSION');
+    if (dataDirectory && fs.existsSync(path.join(dataDirectory, 'installation.json'))) {
+      const settings = json(path.join(dataDirectory, 'installation.json'));
+      if (settings.product !== 'SmartThinkingPro' || path.resolve(settings.installDirectory).toLowerCase() !== path.resolve(app).toLowerCase()) throw Error('UPDATE_OWNERSHIP_MISMATCH');
+      const state = path.join(dataDirectory, 'schema.json');
+      if (!fs.existsSync(state) || json(state).hash !== metadata.schemaHash) throw Error('PRESERVED_DATABASE_REQUIRES_VERIFIED_REINSTALL');
+      return { action: 'reinstall', targetVersion: metadata.version };
+    }
+    return { action: 'install', targetVersion: metadata.version };
+  }
+  const plan = updatePlan(app, metadata), data = plan.installed.data;
+  if (requestedMode === 'repair' && plan.installed.version !== metadata.version) throw Error('REPAIR_REQUIRES_SAME_VERSION');
+  if (dataDirectory && path.resolve(dataDirectory).toLowerCase() !== path.resolve(data).toLowerCase()) throw Error('UPDATE_DATA_DIRECTORY_MISMATCH');
+  let action = plan.installed.version === metadata.version ? 'repair' : 'update';
+  const journal = path.join(data, 'install-operation.json');
+  if (fs.existsSync(journal)) {
+    const previous = json(journal);
+    if (previous.installationId !== plan.installed.installationId) throw Error('UPDATE_JOURNAL_IDENTITY_MISMATCH');
+    if (previous.stage !== 'healthy') {
+      if (previous.targetVersion !== metadata.version) throw Error('UPDATE_PREVIOUS_OPERATION_INCOMPLETE');
+      action = 'retry';
+    }
+  }
+  const installedMetadataFile = path.join(app, 'product.json');
+  const installedMetadata = fs.existsSync(installedMetadataFile) ? json(installedMetadataFile) : {};
+  const entries = plan.installed.version === metadata.version ? metadata.programFiles : installedMetadata.programFiles;
+  return { ...plan, action, targetVersion: metadata.version, integrity: inspectFiles(app, entries) };
+}
+function verifyDatabase(app, plan) {
+  const settings = json(path.join(plan.installed.data, 'installation.json'));
+  const server = path.join(app, 'releases', plan.installed.version, 'server');
+  const model = path.join(server, 'prisma', 'schema.prisma');
+  if (!settings.ports?.database || typeof settings.databasePassword !== 'string') throw Error('UPDATE_DATABASE_CONFIGURATION_INVALID');
   try {
-    const app = path.resolve(process.argv[2]), metadata = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-    if (!/^\d+\.\d+\.\d+\.\d+$/.test(metadata.version) || !/^[a-f0-9]{64}$/.test(metadata.schemaHash)) throw Error('UPDATE_METADATA_INVALID');
-    const plan = updatePlan(app, metadata);
+    execFileSync(process.execPath, [path.join(server, 'node_modules', 'prisma', 'build', 'index.js'), 'migrate', 'diff', '--from-schema-datasource', model, '--to-schema-datamodel', model, '--exit-code'], {
+      cwd: server, windowsHide: true, stdio: 'pipe', timeout: 60000,
+      env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '', DATABASE_URL: `postgresql://smartthinkingpro:${encodeURIComponent(settings.databasePassword)}@127.0.0.1:${settings.ports.database}/smartthinkingpro` },
+    });
+  } catch (error) { throw Error(error.status === 2 ? 'UPDATE_DATABASE_SCHEMA_MISMATCH' : 'UPDATE_DATABASE_CHECK_FAILED'); }
+}
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2)); fs.renameSync(file + '.tmp', file);
+}
+function describe(plan) {
+  const labels = { install: '신규 설치', reinstall: '보존 데이터 재설치 · 기동 시 DB 확인 필요', update: '기존 데이터 보존 업데이트', repair: '동일 버전 복구 설치', retry: '이전 설치 중단 후 재점검' };
+  return `${labels[plan.action]}\n현재 버전: ${plan.installed?.version || '설치 기록 없음'}\n대상 버전: ${plan.targetVersion}\nDB 구조 변환: ${plan.migration ? '검증된 변환 적용 필요' : '없음'}\n프로그램 파일 검사: ${plan.integrity?.available ? `${plan.integrity.checked}개 확인 · 누락/변경 ${plan.integrity.changed.length}개` : '이전 설치의 검증 목록 없음 또는 신규 설치'}\n기존 설치는 백업 및 실제 DB 구조 확인 후 교체합니다.\n완료 여부는 프로그램 기동 후 Health Check로 확인합니다.`;
+}
+if (require.main === module) {
+  const inspect = process.argv[2] === '--inspect';
+  const app = path.resolve(process.argv[inspect ? 3 : 2]), metadataFile = process.argv[inspect ? 4 : 3];
+  const report = process.argv[inspect ? 5 : 4];
+  try {
+    const metadata = json(metadataFile), plan = assess(app, metadata, process.argv[inspect ? 6 : 5], process.argv[inspect ? 7 : 6]);
+    if (report) fs.writeFileSync(report, '\uFEFF' + describe(plan), 'utf8');
+    if (inspect || !plan.installed) process.exit(0);
+    verifyDatabase(app, plan);
+    const journal = path.join(plan.installed.data, 'install-operation.json');
+    writeJson(journal, { installationId: plan.installed.installationId, fromVersion: plan.installed.version, targetVersion: metadata.version, stage: 'preparing', at: new Date().toISOString() });
     // The old manager still enforces version ordering and takes a complete DB/files backup.
     execFileSync(path.join(app, 'runtime/node.exe'), [path.join(app, 'runtime/manage.cjs'), 'prepare', metadata.version, plan.schema], { cwd: app, windowsHide: true, stdio: 'pipe', timeout: 240000 });
+    // Older managers already create a validated data backup; the new manager also includes program files.
+    const folders = fs.readdirSync(path.join(plan.installed.data, 'backups')).sort().reverse();
+    const folder = folders.find(name => {
+      const marker = path.join(plan.installed.data, 'backups', name, 'complete.json');
+      return fs.existsSync(marker) && json(marker).version === plan.installed.version && Date.parse(json(marker).at) >= Date.parse(json(journal).at);
+    });
+    if (!folder) throw Error('UPDATE_COMPLETE_BACKUP_NOT_FOUND');
+    const backup = path.join(plan.installed.data, 'backups', folder);
+    const program = path.join(backup, 'program');
+    fs.mkdirSync(program, { recursive: true });
+    const files = [];
+    function copy(source, destination) {
+      const stat = fs.lstatSync(source);
+      if (stat.isSymbolicLink()) throw Error('UPDATE_PROGRAM_LINK_REQUIRES_REVIEW');
+      if (stat.isDirectory()) { fs.mkdirSync(destination, { recursive: true }); for (const name of fs.readdirSync(source)) copy(path.join(source, name), path.join(destination, name)); }
+      else { fs.copyFileSync(source, destination); const sha256 = digest(source); if (digest(destination) !== sha256) throw Error('UPDATE_PROGRAM_BACKUP_MISMATCH'); files.push({ path: path.relative(program, destination), sha256 }); }
+    }
+    for (const name of ['runtime', 'product.json', 'install.json', 'cloudflare-runtime.json']) if (fs.existsSync(path.join(app, name))) copy(path.join(app, name), path.join(program, name));
+    copy(path.join(app, 'releases', plan.installed.version), path.join(program, 'releases', plan.installed.version));
+    writeJson(path.join(backup, 'program-files.json'), files);
+    writeJson(journal, { ...json(journal), stage: 'prepared', backup, programBackup: program });
     console.log('Update preflight and pre-update backup completed.');
-  } catch { console.error('Update preflight/backup failed. Existing data and program files were not replaced.'); process.exitCode = 1; }
+  } catch (error) {
+    const code = /^[A-Z_]+$/.test(error.message) ? error.message : 'UPDATE_INSPECTION_FAILED';
+    if (report) fs.writeFileSync(report, '\uFEFF' + `설치를 중단했습니다.\n진단 코드: ${code}\nDB 또는 설치 기록을 임의로 초기화하지 마세요.\nDocker 실행 상태와 설치 로그를 확인하고 본사에 진단 코드를 전달하세요.`, 'utf8');
+    console.error(code); process.exitCode = 1;
+  }
 }
-module.exports = { updatePlan };
+module.exports = { updatePlan, assess, compareVersions, verifyDatabase, describe, inspectFiles };

@@ -142,7 +142,7 @@ function authenticateStream(req: Request, res: Response, next: NextFunction): vo
 router.use(cameraMedia);
 const discoveryUsers = new Set<string>();
 
-router.post('/discover', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response) => {
+router.post('/discover', authenticate, requireRole(['HQ_ENGINEER']), async (req: Request, res: Response) => {
   const body = req.body as Partial<CameraConfig> & { manual?: boolean };
   if (!body || typeof body.ipAddress !== 'string' || !isIP(body.ipAddress.trim()) || !Number.isInteger(body.rtspPort)
     || Number(body.rtspPort) < 1 || Number(body.rtspPort) > 65535 || typeof body.username !== 'string' || body.username.length > 256 || /[\x00-\x1f\x7f]/.test(body.username)
@@ -190,7 +190,7 @@ router.get('/configs', authenticateStream, async (_req: Request, res: Response) 
 // ──────────────────────────────────────────────
 // PUT /api/camera/configs
 // ──────────────────────────────────────────────
-router.put('/configs', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response) => {
+router.put('/configs', authenticate, requireRole(['HQ_ENGINEER']), async (req: Request, res: Response) => {
   try {
     const cameras = req.body as CameraConfig[];
     if (!Array.isArray(cameras)) {

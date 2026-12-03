@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mock=vi.hoisted(()=>({getConfigs:vi.fn(),saveConfigs:vi.fn()}));
 vi.mock('../../web/src/lib/api',()=>({cameraServerApi:mock}));
 import {cameraForServer,useCameraStore,type CameraConfig}from '../../web/src/stores/cameraStore';
-import {CameraModal}from '../../web/src/pages/Settings';
+import {CameraModal}from '../../web/src/components/CameraModal';
 const camera:CameraConfig={id:'camera-test',name:'test',ipAddress:'192.168.0.60',rtspPort:554,username:'admin',password:'',streamPath:'',enabled:true};
 beforeEach(()=>{vi.clearAllMocks();vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()});useCameraStore.setState({cameras:[]})});
 it('keeps the server password mask when loading and saving settings',async()=>{
@@ -25,4 +25,14 @@ it('offers connection discovery and keeps port/path inside closed advanced setti
 it('allows an existing unchanged connection to save non-connection edits without probing',()=>{
  const html=renderToStaticMarkup(<CameraModal camera={{...camera,streamPath:'/stream1'}} machines={[]} isCreating={false} onChange={()=>{}} onSave={()=>{}} onCancel={()=>{}} />);
  expect(html).not.toMatch(/disabled=""[^>]*>저장/);
+});
+it('locks the selected machine when registering within machine management',()=>{
+ const html=renderToStaticMarkup(<CameraModal camera={{...camera,assignedMachineId:'MC-002'}} machines={[{machineId:'MC-002',name:'2호기'}]} machineLocked isCreating onChange={()=>{}} onSave={()=>{}} onCancel={()=>{}} />);
+ expect(html).toMatch(/<select disabled=""/);expect(html).toContain('value="MC-002" selected=""');expect(html).toContain('2호기');
+});
+it('clears stale viewing state when the last camera was deleted on the server',async()=>{
+ useCameraStore.setState({cameras:[camera],cameraEnabled:true});
+ mock.getConfigs.mockResolvedValue({success:true,data:[]});
+ await useCameraStore.getState().loadFromServer();
+ expect(useCameraStore.getState().cameras).toEqual([]);expect(useCameraStore.getState().cameraEnabled).toBe(false);
 });

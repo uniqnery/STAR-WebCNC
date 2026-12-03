@@ -104,7 +104,7 @@ export const useCameraStore = create<CameraState>((set, get) => ({
   loadFromServer: async () => {
     try {
       const res = await cameraServerApi.getConfigs();
-      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+      if (res.success && Array.isArray(res.data)) {
         // Keep the server mask so later saves cannot clear stored credentials.
         const serverCameras = (res.data as CameraConfig[]).map((serverCam) => {
           return {
