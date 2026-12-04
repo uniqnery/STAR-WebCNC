@@ -1,8 +1,9 @@
 // Database Seed Script
-// Creates initial users, templates, and 1 machine for production use
+// Legacy demo data only. Never run against an installed customer database.
 
 import { PrismaClient, UserRole } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { initializeCompanyRegistration } from '../src/auth/companyRegistration';
 
 const prisma = new PrismaClient();
 
@@ -326,8 +327,6 @@ async function main() {
     { key: 'scheduler.defaultQueueSize', value: '15' },
     { key: 'control.lockTimeout', value: '300' },
     { key: 'control.heartbeatInterval', value: '30' },
-    { key: 'registration.adminCode', value: 'ADMIN-0000' },
-    { key: 'registration.operatorCode', value: 'OP-0000' },
   ];
 
   for (const s of settings) {
@@ -337,6 +336,8 @@ async function main() {
       create: { key: s.key, value: s.value },
     });
   }
+  // Share the ordinary-user initial-code policy and preserve existing company codes.
+  await initializeCompanyRegistration(prisma);
   console.log(`✅ Global settings created`);
 
   // ============================================

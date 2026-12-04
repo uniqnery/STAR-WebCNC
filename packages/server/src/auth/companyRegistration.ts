@@ -2,7 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
 // Public bootstrap code for ordinary USER registration only; never grants HQ/ADMIN rights.
-export const INITIAL_OPERATOR_CODE = 'STP-START-2026';
+export const INITIAL_OPERATOR_CODE = 'ADMIN-0000';
 
 export async function initializeCompanyRegistration(db: PrismaClient): Promise<'created' | 'recovered' | 'preserved'> {
   return db.$transaction(async tx => {

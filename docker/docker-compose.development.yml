@@ -1,0 +1,42 @@
+# Opt-in desktop development only. Never use the installed product's data folders.
+# docker compose --env-file docker/.env.development.local -f docker/docker-compose.development.yml -p stp-development up -d
+name: stp-development
+services:
+  database:
+    image: postgres:17.6-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: smartthinkingpro_dev
+      POSTGRES_DB: smartthinkingpro_dev
+      POSTGRES_PASSWORD: ${STP_DEV_DATABASE_PASSWORD:?Set STP_DEV_DATABASE_PASSWORD in the separate development env file}
+    ports:
+      - "127.0.0.1:17401:5432"
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartthinkingpro_dev -d smartthinkingpro_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  redis:
+    image: redis:7.4.5-alpine
+    restart: "no"
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:17402:6379"
+    volumes:
+      - redis:/data
+  mqtt:
+    image: eclipse-mosquitto:2.0.22
+    restart: "no"
+    ports:
+      - "127.0.0.1:17403:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt:/mosquitto/data
+      - mqtt_log:/mosquitto/log
+volumes:
+  database:
+  redis:
+  mqtt:
+  mqtt_log:

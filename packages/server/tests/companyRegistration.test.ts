@@ -9,6 +9,7 @@ function database(value: string | null = null, updatedBy: string | null = null, 
   return { tx, db: { $transaction: async (callback: any) => callback(tx) } as any };
 }
 it('creates the fixed ordinary-user initial code only when absent', async () => {
+  expect(INITIAL_OPERATOR_CODE).toBe('ADMIN-0000');
   const { db, tx } = database();
   expect(await initializeCompanyRegistration(db)).toBe('created');
   expect(tx.globalSetting.create).toHaveBeenCalledWith({ data: { key: 'registration.operatorCode', value: INITIAL_OPERATOR_CODE } });
@@ -24,7 +25,7 @@ it('recovers an untouched legacy installer code only with zero company accounts'
 });
 it.each([
   ['custom-company-code', null, 0], ['0123456789abcdef', 'representative', 0], ['0123456789abcdef', null, 1],
-  [INITIAL_OPERATOR_CODE, null, 0], ['', null, 0], ['ABCDEF0123456789', null, 0],
+  [INITIAL_OPERATOR_CODE, null, 0], ['STP-START-2026', null, 0], ['', null, 0], ['ABCDEF0123456789', null, 0],
 ])('preserves existing code %s / editor %s / company users %s', async (value, editor, accounts) => {
   const { db, tx } = database(value as string, editor as string | null, accounts as number);
   expect(await initializeCompanyRegistration(db)).toBe('preserved');

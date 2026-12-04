@@ -11,6 +11,49 @@
 
 ### 미배포 변경
 
+#### 2026-12-04 데스크톱 개발 이전 준비·초기 가입코드 변경 — 소스 반영 / 기존 EXE 미변경
+- 초기 업체 코드를 ADMIN-0000으로 변경했다. 이름과 관계없이 USER 가입만 허용하고 관리자/대표 지정은 기존 본사/대표 권한 절차를 유지한다. 이전 고정 코드 STP-START-2026 및 업체가 변경한 코드는 덮어쓰지 않는다. 기존의 미변경16자리hex·업체계정0 조건인 초기 가입 복구는 유지한다. 개발용 구형 demo seed도 동일 initializeCompanyRegistration을 사용하도록 하여 일반코드를 재설정하지 않고, 더 이상 새 관리자 가입코드를 만들지 않는다. seed 자체는 샘플 계정/설비를 만들므로 이전/실고객 DB에는 실행하지 않는다.
+- 파일/영향: server/auth/companyRegistration.ts·companyRegistration.test.ts·prisma/seed.ts·tools/verify-user-management.cjs, 선택형 docker/docker-compose.development.yml·docker/.env.development.example·packages/server/.env.development.example, tools/initialize-development-db.cjs·development-isolation.test.cjs 및 기존 문서. 서버 빌드·49개 파일/492개 회귀·실제 분리DB/API69개(새코드USER가입/이전초기코드·업체코드보존 포함)·개발설정/잘못된DB거부4개 검사 통과. 감사 실패 로그는 기존 롤백 시험의 의도된 실패이며 최종 성공 수와 구분한다.
+- 현재 EXE2.0.0.8은 fcbba1a의 원래 코드/검증값을 보존한다. ADMIN-0000 변경은 미배포 소스이며 다음 새 버전 전체 빌드에 포함한다. 설치된 데스크톱의 프로그램/DB/업체 가입코드·외부 접속·카메라·Agent는 건드리지 않았다. 이 PC의 기존 .env 및 Docker 서비스도 변경/재시작하지 않았다. 기본 docker-compose.yml은 유지하며 개발 전용 파일만 추가했다.
+- 개발 전용 구성은 현재 PC에서 기동하지 않았고 Desktop Windows10의 SDK/실행·DB 초기화/로그인·재부팅은 미검증이다. Docker config와 이름/포트/볼륨/로컬 바인딩 검증만 수행했다. 초기화 도구의 DB 쓰기는 실제 실행하지 않고 잘못된 대상 거부를 검사했다. 기존 작업 소스는 확정 Git 이력으로 복구할 수 있으며 현재 설치본에는 적용하지 않았으므로 설치DB 복원은 필요 없다.
+
+#### 데스크톱 개발 환경 이전 절차 (2026-12-04)
+
+설치형은 직원 공유용으로 유지하고 개발은 별도 Git 체크아웃에서 한다. 아래 명령은 대상 데스크톱의 개발 폴더에서만 실행한다. 현재 설치 폴더·ProgramData/SmartThinkingPro·설치형 DB/볼륨은 개발 작업 대상으로 지정하지 않는다.
+
+1. 이 PC의 검증한 소스/문서를 커밋·GitHub 동기화한다. AGENTS.md는 작업/배포 규칙, BRIEFING.md는 방향·최근 결정, STARTUP.md는 실행·검증·배포 이력이다. 과거 이력을 지우지 않고 최근 결정/미배포 변경을 우선 읽는다.
+2. 데스크톱의 설치형 버전·데이터/설정·템플릿 백업을 먼저 확보한다. 회사 가입코드·직원 계정·실적은 설치 DB에 남기고 개발용으로 초기화/복사하지 않는다.
+3. Git, 검증 기준 Node24.11.0, .NET8 SDK, Codex를 준비한다. 설치 EXE를 제작할 때는 Inno Setup과 빌드 도구도 준비한다. 도구 버전/WSL/Docker 상태는 해당 데스크톱에서 실제 확인한다.
+4. 설치 폴더와 다른 경로(예: C:\Star-WebCNC)에 `git clone https://github.com/uniqnery/STAR-WebCNC.git C:\Star-WebCNC`로 받는다. GitHub가 안 되면 별도 개발 이전 폴더의 STAR-WebCNC.git.bundle로 clone하고 origin을 위 GitHub 주소로 바꾼다. node_modules/dist/publish는 복사하지 않고 `npm ci`로 새로 설치한다.
+5. `output/development-transfer/20261204/`의 이전 목록을 확인해 본사 전용 인증 파일은 원래 docs/private·installer 경로에, 새 개발용 환경 설정은 해당 packages/server/.env·packages/web/.env.local·docker/.env.development.local에 복사한다. 이 폴더는 설치/업데이트 배포본이 아니며 인증정보가 있으므로 본사 개발 PC에만 옮긴다. 실제 기존 .env는 재사용하지 않고 새 비밀값·개발 포트로 준비한다. Git 추적 템플릿2개는 소스에 포함되지만 회사 추가 템플릿/서버 DB는 별도로 확인한다. 미등록 연구/UI 보조 파일은 별도 보관하고 검토 없이 소스 루트에 합치지 않는다.
+6. 과거 배포 EXE·변경내역·메타데이터·검증값은 별도 배포보관 폴더에서 개발 폴더 output/releases에 복원한다. 최소 현재8과 이전7은 보존하고 기존 버전을 덮어쓰지 않는다. 개발 HEAD가 배포 소스보다 앞서 있어도 제품버전8 EXE를 새로 만들면 안 되며 다음 배포는 새 버전과 확정 커밋을 사용한다.
+7. 개발 주소는 `http://localhost:5173`, API는 로컬3000, DB/Redis/MQTT는127.0.0.1의17401/17402/17403을 사용한다. 먼저 설치형 실제 포트와 다른 프로그램 점유를 확인하고 충돌 시 설치형을 중지하지 말고 개발 설정을 조정한다. 개발 Docker 프로젝트/네트워크/볼륨은 stp-development로 별도이고 자동 재시작하지 않는다. 쿠키는 포트만으로 분리되지 않으므로 설치형 기본127.0.0.1과 개발 localhost를 구분한다. 설치형도localhost를 사용한다면 개발은 별도 브라우저 프로필을 사용한다.
+8. 준비된 개발 env 파일을 확인한 다음 아래 명령으로 개발 서비스와 DB만 준비한다. initialize-development-db는 DB 주소/이름/사용자·Redis/MQTT 포트·로컬HOST·설치 런타임/템플릿 경로를 확인해 다른 대상이면 쓰기 전에 중단한다. 데이터 손실 강제 옵션·demo seed·운영 DB 복원은 실행하지 않는다. 각 도구의 성공을 확인한 뒤 다음 단계로 간다.
+
+```powershell
+Set-Location C:\Star-WebCNC
+npm ci
+docker compose --env-file docker/.env.development.local -f docker/docker-compose.development.yml -p stp-development up -d
+node tools/initialize-development-db.cjs
+```
+
+서버는 별도 터미널에서 환경 파일을 먼저 읽어 실행한다(상속된 설치용 환경변수를 사용하지 않는다). 처음에는 Agent·start-all 배치를 실행하지 않고, 기본 템플릿/화면·가입/로그인부터 검증한다.
+
+```powershell
+Set-Location C:\Star-WebCNC\packages\server
+node --env-file=.env --import tsx --watch src/index.ts
+```
+
+프런트엔드는 또 다른 터미널에서 로컬 인터페이스로 실행하고 `http://localhost:5173`로 접속한다.
+
+```powershell
+Set-Location C:\Star-WebCNC
+npm -w @star-webcnc/web run dev -- --host 127.0.0.1
+```
+
+9. 개발 DB의 첫 본사 계정은 별도 본사 인증으로 개설한다. 이 단계가 설치형 계정이나 업체 가입코드를 바꾸지 않는다. 개발 자동 시작/설비 Agent는 초기에는 켜지 않는다. 실제 CNC 시험이 필요할 때 해당 설비는 개발·설치 환경 중 한 Agent만 연결하도록 시험 시간과 대상을 정한다. 설치형과 개발용이 같은 설비를 동시에 제어하지 않는다.
+10. 데스크톱에서 빌드·검사·로그인·파일/설정 분리 및 설치형의 직원 접속 유지를 확인한 뒤 개발 거점 전환 완료로 기록한다. 이후 개발→자체 시험→확정 커밋→새 버전 통합 EXE→설치형 업데이트 시험→직원 공유 순서다. 이 PC의 원본은 전환 검증 전 삭제하지 않는다.
+
 #### 2026-12-04 2.0.0.8 EXE 구성·PMC 재기동·신규/4·5·6·7 업데이트 검증 완료
 - 파일: output/releases/2.0.0.8/SmartThinkingPro-2.0.0.8.exe, 226,435,823 bytes, SHA256 3be1be651854b55914bb9b3434338266964bbc76d7c5a0170a8c12f7da2ec6d4. 확정 소스 fcbba1a482253549a7898716788ac4e595d556fd의 깨끗한 output/release-source-2.0.0.8에서 새 전체 빌드했고 containsUncommittedChanges=false·빌드 후 tracked tree clean 확인.7 EXE SHA7511e6661efa1b69c3eea08894a52aa2ba9c4b2e8e059274dfafb982e748ad2b 그대로 보존했다.
 - 구성 검증: 실제 EXE 추출4,530개 구성 해시 전부 일치. Inno 공통 스트림의 product.json/node.exe/update-policy.cjs3개는 같은 EXE의 {tmp} 파일과 같은 SHA임을 확인해 {app} 경로를 재구성했다. 이전 빌드와 파일을 섞지 않았다. 메타데이터·구성·검증·변경내역·SHA는 같은 버전 폴더에 보관한다. 빌드는 Node24.11.0/Inno6.7.4이며 기존 번들/FOCAS nullable/의존성 deprecated 경고는 유지한다.

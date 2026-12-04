@@ -49,6 +49,12 @@ const check = (actual, expected) => { assert.deepEqual(actual, expected); checks
   check(await initializeCompanyRegistration(db), 'recovered');
   check((await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })).value, INITIAL_OPERATOR_CODE);
   check(await initializeCompanyRegistration(db), 'preserved');
+  await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: 'company-owned-code', updatedBy: 'representative' } });
+  check(await initializeCompanyRegistration(db), 'preserved');
+  check((await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })).value, 'company-owned-code');
+  await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: 'STP-START-2026', updatedBy: null } });
+  check(await initializeCompanyRegistration(db), 'preserved');
+  check((await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })).value, 'STP-START-2026');
   await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: '0123456789abcdef', updatedBy: 'hq' } });
   check(await initializeCompanyRegistration(db), 'preserved');
   await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: '0123456789abcdef', updatedBy: null } });
@@ -112,6 +118,9 @@ const check = (actual, expected) => { assert.deepEqual(actual, expected); checks
   check((await request(user, 'PUT', '/api/settings/registration-codes', { adminCode: 'forbidden' })).status, 400);
   await db.globalSetting.create({ data: { key: 'registration.adminCode', value: 'old-admin-code' } });
   const register = (name, code) => request(null, 'POST', '/api/auth/register', { username: name, displayName: name, email: `${name}@example.test`, password: 'test-password', registrationCode: code });
+  check((await request(user, 'PUT', '/api/settings/registration-codes', { operatorCode: INITIAL_OPERATOR_CODE })).status, 200);
+  check((await register('initial-code-user', INITIAL_OPERATOR_CODE)).body.data.role, 'USER');
+  check((await request(user, 'PUT', '/api/settings/registration-codes', { operatorCode: 'company-test-code' })).status, 200);
   check((await register('old-code', 'old-admin-code')).status, 400);
   check(await db.user.findUnique({ where: { username: 'old-code' } }), null);
   check((await register('new-code', 'company-test-code')).body.data.role, 'USER');
