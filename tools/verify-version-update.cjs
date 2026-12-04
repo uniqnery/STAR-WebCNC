@@ -24,12 +24,23 @@ function start(){const fd=fs.openSync(path.join(folder,'daemon.log'),'a');daemon
 async function ready(){for(let n=0;n<120;n++){let state;try{state=JSON.parse(fs.readFileSync(path.join(data,'status.json')));}catch{}if(state?.stage==='failed')throw Error('UPDATED_SERVER_FAILED: '+state.message);try{const r=await fetch(`http://127.0.0.1:${settings.ports.web}/health`,{signal:AbortSignal.timeout(1500)}),h=await r.json();if(r.ok&&h.installationId===settings.id&&h.services.redis&&h.services.mqtt)return;}catch{}await sleep(1000);}throw Error('UPDATED_SERVER_TIMEOUT');}
 async function main(){
  fs.mkdirSync(folder,{recursive:true});fs.cpSync(baseline,app,{recursive:true});cli(['initialize',data]);settings=JSON.parse(fs.readFileSync(path.join(data,'installation.json')));if(process.env.STP_TEST_PORT_BASE){settings.ports=await require(path.join(app,'runtime/deployment.cjs')).selectPorts(Number(process.env.STP_TEST_PORT_BASE),10);fs.writeFileSync(path.join(data,'installation.json'),JSON.stringify(settings));cli(['initialize',data]);}start();
- for(let n=0;!fs.existsSync(path.join(data,'schema.json'));n++){if(n>100)throw Error('OLD_SCHEMA_TIMEOUT');await sleep(1000);}cli(['stop']);active=false;
+ for(let n=0;!fs.existsSync(path.join(data,'schema.json'));n++){if(n>100)throw Error('OLD_SCHEMA_TIMEOUT');await sleep(1000);}
+ await ready();
+ // Version 6 records initial-install completion after schema creation and health readiness.
+ // Do not simulate an interrupted baseline install by stopping at the schema marker alone.
+ for(let n=0;n<120;n++){
+  const journal=path.join(data,'install-operation.json');
+  if(!fs.existsSync(journal)||JSON.parse(fs.readFileSync(journal)).stage==='healthy')break;
+  if(n===119)throw Error('BASELINE_INSTALL_OPERATION_NOT_HEALTHY');
+  await sleep(1000);
+ }
+ cli(['stop']);active=false;
  const oldDep=createRequire(path.join(app,'releases',baselineProduct.version,'server/package.json'));
  const url=`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`;
  const oldDb=new(oldDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
- const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production,legacyToken;
+ const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production,legacyToken,originalCompanyCode;
  try{
+  originalCompanyCode=await oldDb.globalSetting.findUnique({where:{key:'registration.operatorCode'}});
   user=await oldDb.user.create({data:{username,displayName:'유지할 본사 계정',passwordHash:await oldDep('bcrypt').hash(password,10),role:'HQ_ENGINEER',isApproved:true}});
   const previousSecret=process.env.JWT_REFRESH_SECRET;process.env.JWT_REFRESH_SECRET=settings.refreshSecret;
   try{const issued=oldDep('./dist/auth/jwt.js').generateRefreshToken(user.id,true,user.authVersion);await oldDb.refreshToken.create({data:{userId:user.id,jti:issued.jti,expiresAt:issued.expiresAt}});legacyToken=issued.token;}finally{if(previousSecret===undefined)delete process.env.JWT_REFRESH_SECRET;else process.env.JWT_REFRESH_SECRET=previousSecret;}
@@ -47,6 +58,12 @@ async function main(){
   assert.deepEqual(await db.user.findUnique({where:{id:user.id}}),user);
   const updated=await db.template.findUnique({where:{id:template.id}});assert.equal(updated.counterSourceKey,template.counterSourceKey??template.templateId);if(!Object.hasOwn(template,'counterSourceKey'))delete updated.counterSourceKey;assert.deepEqual(updated,template);
   assert.deepEqual(await db.machine.findUnique({where:{id:machine.id}}),machine);assert.deepEqual(await db.productionLog.findUnique({where:{id:production.id}}),production);
+  if(fs.existsSync(path.join(app,'releases',product.version,'server/dist/auth/companyRegistration.js'))){
+   const initial=newDep('./dist/auth/companyRegistration.js').INITIAL_OPERATOR_CODE;
+   const nextCode=await db.globalSetting.findUnique({where:{key:'registration.operatorCode'}});
+   assert.equal(nextCode.value,originalCompanyCode&&!originalCompanyCode.updatedBy&&/^[a-f0-9]{16}$/.test(originalCompanyCode.value)?initial:originalCompanyCode.value);
+   checks.push('untouched initial legacy company code recovered with HQ-only accounts; existing custom code preserved otherwise');
+  }
   assert.equal(await db.templateFileOperation.count(),0);checks.push('all account/password/template/machine/production fields preserved; legacy counter prefix retained');
  }finally{await db.$disconnect();}
  const base=`http://127.0.0.1:${settings.ports.web}`;
