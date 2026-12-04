@@ -11,6 +11,12 @@
 
 ### 미배포 변경
 
+#### 2026-12-04 개발 이전 자료 준비 결과 — 이 PC 준비 완료 / 데스크톱 구축 전
+- 소스/문서와 기존 미푸시 커밋을 GitHub master에 동기화했다. 설치형 EXE는 새로 만들지 않았으며 기존8의 원래 해시를 보존한다. ADMIN-0000은 이번 개발 소스의 초기값이고, 이미 업체에서 변경한 코드와 기존 설치 DB는 변경하지 않았다. 실제 데스크톱의 코드/데이터를 조회하거나 갱신한 작업이 아니다.
+- 본사 전용 이전 자료는 이 PC 사용자 Temp의 SmartThinkingPro-Development-20261204 폴더에 준비한다. 정확한 로컬 경로는 output/development-transfer/20261204/transfer-location.json에 기록한다. 웹 프로젝트 안에는 위치 안내만 두고 인증 원문을 추가 복제하지 않는다. Git 오프라인 bundle·STARTUP/BRIEFING·transfer-manifest.json, hq-only의 인증 원본/검증파일, development-env의 새 개발용 .env, release-archive의 기존3~8 배포본/검증문서, untracked-auxiliary의 미등록35개 보조 파일을 구분한다. 임시 폴더 정리 전에 데스크톱으로 복사하고 검증한다.
+- 현재 서비스의 실제 .env, 회사 DB/실적/계정/설정, Docker 볼륨·실행 디렉터리·node_modules는 이전 묶음에 넣지 않았다. 개발 DB 비밀번호/JWT 비밀값은 새로 생성했고 HQ 검증값과 원본 코드의 일치를 확인했다. 새 env는 전용 DB/Redis/MQTT·루프백HOST로 검증했으며 파일 경로/해시만 manifest에 넣고 인증값/새 비밀값을 콘솔이나 GitHub에 출력하지 않았다. 기존 미등록 보조 파일은 원래 위치에서도 보존하고 GitHub에 올리지 않았다.
+- 검증: 서버 빌드,49개 파일492개 회귀, 실제 분리DB/API69개, 개발Compose/초기화 가드4개 통과. initializer는 도구/문법 및 잘못된 대상 차단을 확인했지만 이 PC에서 실행해 개발DB를 만들지는 않았다. compose config 검사도 기동/이미지 다운로드와 구분한다. demo seed 문법은 실행 없이 확인했다. 데스크톱 Windows10의 도구 설치·clone/npm ci·환경 복사·DB 초기화·로그인·서비스 동시 사용·CNC 시험은 아직 미실시다. 아래 절차로 대상 데스크톱에서 확인한 뒤 이전 완료로 처리한다.
+
 #### 2026-12-04 데스크톱 개발 이전 준비·초기 가입코드 변경 — 소스 반영 / 기존 EXE 미변경
 - 초기 업체 코드를 ADMIN-0000으로 변경했다. 이름과 관계없이 USER 가입만 허용하고 관리자/대표 지정은 기존 본사/대표 권한 절차를 유지한다. 이전 고정 코드 STP-START-2026 및 업체가 변경한 코드는 덮어쓰지 않는다. 기존의 미변경16자리hex·업체계정0 조건인 초기 가입 복구는 유지한다. 개발용 구형 demo seed도 동일 initializeCompanyRegistration을 사용하도록 하여 일반코드를 재설정하지 않고, 더 이상 새 관리자 가입코드를 만들지 않는다. seed 자체는 샘플 계정/설비를 만들므로 이전/실고객 DB에는 실행하지 않는다.
 - 파일/영향: server/auth/companyRegistration.ts·companyRegistration.test.ts·prisma/seed.ts·tools/verify-user-management.cjs, 선택형 docker/docker-compose.development.yml·docker/.env.development.example·packages/server/.env.development.example, tools/initialize-development-db.cjs·development-isolation.test.cjs 및 기존 문서. 서버 빌드·49개 파일/492개 회귀·실제 분리DB/API69개(새코드USER가입/이전초기코드·업체코드보존 포함)·개발설정/잘못된DB거부4개 검사 통과. 감사 실패 로그는 기존 롤백 시험의 의도된 실패이며 최종 성공 수와 구분한다.
@@ -25,8 +31,8 @@
 2. 데스크톱의 설치형 버전·데이터/설정·템플릿 백업을 먼저 확보한다. 회사 가입코드·직원 계정·실적은 설치 DB에 남기고 개발용으로 초기화/복사하지 않는다.
 3. Git, 검증 기준 Node24.11.0, .NET8 SDK, Codex를 준비한다. 설치 EXE를 제작할 때는 Inno Setup과 빌드 도구도 준비한다. 도구 버전/WSL/Docker 상태는 해당 데스크톱에서 실제 확인한다.
 4. 설치 폴더와 다른 경로(예: C:\Star-WebCNC)에 `git clone https://github.com/uniqnery/STAR-WebCNC.git C:\Star-WebCNC`로 받는다. GitHub가 안 되면 별도 개발 이전 폴더의 STAR-WebCNC.git.bundle로 clone하고 origin을 위 GitHub 주소로 바꾼다. node_modules/dist/publish는 복사하지 않고 `npm ci`로 새로 설치한다.
-5. `output/development-transfer/20261204/`의 이전 목록을 확인해 본사 전용 인증 파일은 원래 docs/private·installer 경로에, 새 개발용 환경 설정은 해당 packages/server/.env·packages/web/.env.local·docker/.env.development.local에 복사한다. 이 폴더는 설치/업데이트 배포본이 아니며 인증정보가 있으므로 본사 개발 PC에만 옮긴다. 실제 기존 .env는 재사용하지 않고 새 비밀값·개발 포트로 준비한다. Git 추적 템플릿2개는 소스에 포함되지만 회사 추가 템플릿/서버 DB는 별도로 확인한다. 미등록 연구/UI 보조 파일은 별도 보관하고 검토 없이 소스 루트에 합치지 않는다.
-6. 과거 배포 EXE·변경내역·메타데이터·검증값은 별도 배포보관 폴더에서 개발 폴더 output/releases에 복원한다. 최소 현재8과 이전7은 보존하고 기존 버전을 덮어쓰지 않는다. 개발 HEAD가 배포 소스보다 앞서 있어도 제품버전8 EXE를 새로 만들면 안 되며 다음 배포는 새 버전과 확정 커밋을 사용한다.
+5. `output/development-transfer/20261204/transfer-location.json`이 안내하는 프로젝트 밖 로컬 이전 폴더의 transfer-manifest.json을 확인한다. hq-only의 본사 인증 파일은 개발 폴더의 원래 docs/private·installer 경로에, development-env의 새 개발용 설정은 해당 packages/server/.env·packages/web/.env.local·docker/.env.development.local에 복사한다. 이 폴더는 설치/업데이트 배포본이 아니며 인증정보가 있으므로 본사 개발 PC에만 옮긴다. 실제 기존 .env는 재사용하지 않고 새 비밀값·개발 포트로 준비한다. Git 추적 템플릿2개는 소스에 포함되지만 회사 추가 템플릿/서버 DB는 별도로 확인한다. untracked-auxiliary의 미등록 연구/UI 보조 파일은 별도 보관하고 검토 없이 소스 루트에 합치지 않는다.
+6. 과거 배포 EXE·변경내역·메타데이터·검증값은 release-archive/output/releases에서 개발 폴더 output/releases에 복원한다. 준비된3~8 보관본을 유지하고 기존 버전을 덮어쓰지 않는다. 개발 HEAD가 배포 소스보다 앞서 있어도 제품버전8 EXE를 새로 만들면 안 되며 다음 배포는 새 버전과 확정 커밋을 사용한다.
 7. 개발 주소는 `http://localhost:5173`, API는 로컬3000, DB/Redis/MQTT는127.0.0.1의17401/17402/17403을 사용한다. 먼저 설치형 실제 포트와 다른 프로그램 점유를 확인하고 충돌 시 설치형을 중지하지 말고 개발 설정을 조정한다. 개발 Docker 프로젝트/네트워크/볼륨은 stp-development로 별도이고 자동 재시작하지 않는다. 쿠키는 포트만으로 분리되지 않으므로 설치형 기본127.0.0.1과 개발 localhost를 구분한다. 설치형도localhost를 사용한다면 개발은 별도 브라우저 프로필을 사용한다.
 8. 준비된 개발 env 파일을 확인한 다음 아래 명령으로 개발 서비스와 DB만 준비한다. initialize-development-db는 DB 주소/이름/사용자·Redis/MQTT 포트·로컬HOST·설치 런타임/템플릿 경로를 확인해 다른 대상이면 쓰기 전에 중단한다. 데이터 손실 강제 옵션·demo seed·운영 DB 복원은 실행하지 않는다. 각 도구의 성공을 확인한 뒤 다음 단계로 간다.
 
