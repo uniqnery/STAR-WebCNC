@@ -29,18 +29,22 @@ it('initializes without a plaintext HQ code and migrates old config with a priva
   if(!root.startsWith(path.resolve('output')+path.sep))throw Error('Unsafe cleanup');fs.rmSync(root,{recursive:true,force:true});
  }
 });
-import { expect as expectPayload, it as testPayload } from 'vitest';
-testPayload('blocks private codes in payloads, including matches across stream chunks', () => {
+it('blocks private codes in payloads, including matches across stream chunks', () => {
  const root=path.resolve('output/hq-payload-test-'+randomUUID()),payload=path.join(root,'payload');
  const {assertPublicPayload}=require('../../../tools/hq-registration.cjs');
- fs.mkdirSync(path.join(root,'docs/private'),{recursive:true});fs.mkdirSync(payload,{recursive:true});
- fs.writeFileSync(path.join(root,'docs/private/installation-key.txt'),'[본사 엔지니어 가입 코드 — 12자리]\nABCDEFGH2345\n');
+ const credentials={
+  hqRegistrationCodeHash:'a'.repeat(64),
+  code:'ABCDEFGH2345',
+  key:'ZYXWVUTSRQPNMLKJHGFEDCBA23456789',
+  formattedKey:'ZYXW-VUTS-RQPN-MLKJ-HGFE-DCBA-2345-6789',
+ };
+ fs.mkdirSync(payload,{recursive:true});
  try {
-  fs.writeFileSync(path.join(payload,'product.json'),JSON.stringify({hqRegistrationCodeHash:'a'.repeat(64)}));
-  expectPayload(()=>assertPublicPayload(root,payload)).not.toThrow();
-  fs.writeFileSync(path.join(payload,'leak.bin'),Buffer.concat([Buffer.alloc(65530),Buffer.from('ABCDEFGH2345')]));
-  expectPayload(()=>assertPublicPayload(root,payload)).toThrow('PLAINTEXT_HQ_CODE_IN_PAYLOAD');
+  fs.writeFileSync(path.join(payload,'product.json'),JSON.stringify({hqRegistrationCodeHash:credentials.hqRegistrationCodeHash}));
+  expect(()=>assertPublicPayload(payload,credentials)).not.toThrow();
+  fs.writeFileSync(path.join(payload,'leak.bin'),Buffer.concat([Buffer.alloc(65530),Buffer.from(credentials.code)]));
+  expect(()=>assertPublicPayload(payload,credentials)).toThrow('PLAINTEXT_CREDENTIAL_IN_PAYLOAD');
   fs.writeFileSync(path.join(payload,'leak.bin'),'ABCD-EFGH-2345');
-  expectPayload(()=>assertPublicPayload(root,payload)).toThrow('PLAINTEXT_HQ_CODE_IN_PAYLOAD');
+  expect(()=>assertPublicPayload(payload,credentials)).toThrow('PLAINTEXT_CREDENTIAL_IN_PAYLOAD');
  } finally {if(!root.startsWith(path.resolve('output')+path.sep))throw Error('Unsafe cleanup');fs.rmSync(root,{recursive:true,force:true});}
 });
