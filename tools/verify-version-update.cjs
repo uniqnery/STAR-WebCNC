@@ -1,6 +1,7 @@
 // Isolated prior-version update and actual backup restoration. Never accesses customer data.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {execFileSync,spawn}=require('node:child_process'),{createRequire}=require('node:module');
+const {waitTestDatabase}=require('./wait-test-database.cjs');
 const root=path.resolve(__dirname,'..'), payload=path.resolve(process.env.STP_NEW_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const baseline=path.resolve(process.env.STP_TEST3_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const product=JSON.parse(fs.readFileSync(path.join(payload,'product.json'))),baselineProduct=JSON.parse(fs.readFileSync(path.join(baseline,'product.json')));
@@ -38,8 +39,9 @@ async function main(){
  const oldDep=createRequire(path.join(app,'releases',baselineProduct.version,'server/package.json'));
  const url=`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`;
  const oldDb=new(oldDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
- const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production,legacyToken,originalCompanyCode;
+ const password=crypto.randomBytes(20).toString('hex'),username='update_'+crypto.randomBytes(4).toString('hex');let user,template,machine,production,legacyToken,originalCompanyCode,pmcProbe;
  try{
+  await waitTestDatabase(oldDb);
   originalCompanyCode=await oldDb.globalSetting.findUnique({where:{key:'registration.operatorCode'}});
   user=await oldDb.user.create({data:{username,displayName:'유지할 본사 계정',passwordHash:await oldDep('bcrypt').hash(password,10),role:'HQ_ENGINEER',isApproved:true}});
   const previousSecret=process.env.JWT_REFRESH_SECRET;process.env.JWT_REFRESH_SECRET=settings.refreshSecret;
@@ -47,17 +49,23 @@ async function main(){
   template=await oldDb.template.create({data:{templateId:'LEGACY-UPDATE-KEEP',version:'1.0',name:'유지할 템플릿',cncType:'FANUC',seriesName:'verification',counterConfig:{preset:{number:10000}},toolLifeConfig:{preserved:true}}});
   machine=await oldDb.machine.create({data:{machineId:'MC-UPDATE-TEST',name:'유지할 설비',templateId:template.id,ipAddress:'127.0.0.1',port:1,isActive:false}});
   production=await oldDb.productionLog.create({data:{machineId:machine.id,programNo:'O1234',startTime:new Date(),endTime:new Date(),cycleTime:6,partsCount:7,status:'completed',productionName:'유지할 생산품'}});
+  if(require(path.join(payload,'runtime/update-policy.cjs')).compareVersions(product.version,'2.0.0.8')>=0)
+   pmcProbe=await oldDb.template.create({data:{templateId:'PMC-UPDATE-IMPORT-PROBE',version:'1',name:'isolated PMC upgrade probe',cncType:'FANUC',seriesName:'probe'}});
  }finally{await oldDb.$disconnect();}
  fs.writeFileSync(path.join(data,'files','retain.txt'),'existing-customer-file');fs.writeFileSync(path.join(data,'templates','keep.json'),JSON.stringify({preserve:true}));
+ const probeMessages=Array.from({length:5},(_,n)=>({id:'upgrade-'+n,pmcAddr:'R1.'+n,message:'PMC upgrade message '+n}));
+ if(pmcProbe)fs.writeFileSync(path.join(data,'templates','pmc-probe.json'),JSON.stringify({...pmcProbe,pmcMessages:probeMessages}));
  const containersBefore=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();
  // Execute the exact preflight script and metadata embedded into the new EXE.
  execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:600000});checks.push(baselineProduct.version+' preflight and complete pre-update backup');
  fs.cpSync(payload,app,{recursive:true});cli(['initialize',data]);start();await ready();checks.push(baselineHash===product.schemaHash?'new server ready with unchanged database schema':'new server ready after the verified schema migration');
  const newDep=createRequire(path.join(app,'releases',product.version,'server/package.json')),db=new(newDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
  try{
+  await waitTestDatabase(db);
   assert.deepEqual(await db.user.findUnique({where:{id:user.id}}),user);
   const updated=await db.template.findUnique({where:{id:template.id}});assert.equal(updated.counterSourceKey,template.counterSourceKey??template.templateId);if(!Object.hasOwn(template,'counterSourceKey'))delete updated.counterSourceKey;assert.deepEqual(updated,template);
   assert.deepEqual(await db.machine.findUnique({where:{id:machine.id}}),machine);assert.deepEqual(await db.productionLog.findUnique({where:{id:production.id}}),production);
+  if(pmcProbe){const updatedProbe=await db.template.findUnique({where:{id:pmcProbe.id}});assert.deepEqual(updatedProbe.pmcMessages,probeMessages);assert.equal(updatedProbe.counterSourceKey,pmcProbe.counterSourceKey??pmcProbe.templateId);checks.push('existing empty PMC template imports all 5 file messages after update while retaining UUID and source key');}
   if(fs.existsSync(path.join(app,'releases',product.version,'server/dist/auth/companyRegistration.js'))){
    const initial=newDep('./dist/auth/companyRegistration.js').INITIAL_OPERATOR_CODE;
    const nextCode=await db.globalSetting.findUnique({where:{key:'registration.operatorCode'}});

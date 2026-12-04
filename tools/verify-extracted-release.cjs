@@ -1,5 +1,6 @@
 // Verifies a fresh runtime extracted from the actual generated EXE, with isolated ports/data.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{createRequire}=require('node:module'),{execFileSync,spawn}=require('node:child_process');
+const {waitTestDatabase}=require('./wait-test-database.cjs');
 const root=path.resolve(__dirname,'..'),payload=path.resolve(process.argv[2]),folder=path.join(root,'output/exe-install-smoke',crypto.randomUUID()),app=path.join(folder,'Program With Spaces'),data=path.join(folder,'Data With Spaces');let settings,child,active=false;const checks=[];
 const cli=args=>execFileSync(path.join(app,'runtime/node.exe'),[path.join(app,'runtime/manage.cjs'),...args],{windowsHide:true,stdio:'pipe',timeout:240000});
 async function main(){
@@ -54,6 +55,7 @@ async function main(){
   await restart();
   const probeDb=new(dep('@prisma/client').PrismaClient)({datasources:{db:{url:`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`}},log:[]});
   try{
+   const readiness=await waitTestDatabase(probeDb);checks.push('independent host DB SQL connection ready; retries='+readiness.retries);
    let saved=await probeDb.template.findUnique({where:{templateId}});assert.deepEqual(saved.pmcMessages,messages);
    const id=saved.id;delete fixtureTemplate.pmcMessages;fs.writeFileSync(file,JSON.stringify(fixtureTemplate));await restart();
    saved=await probeDb.template.findUnique({where:{templateId}});assert.equal(saved.id,id);assert.deepEqual(saved.pmcMessages,messages);
