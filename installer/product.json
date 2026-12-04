@@ -1,14 +1,15 @@
 {
   "name": "Smart Thinking Pro",
   "directoryName": "SmartThinkingPro",
-  "version": "2.0.0.6",
-  "displayVersion": "2.0.0.6",
-  "installerFile": "SmartThinkingPro-2.0.0.6.exe",
+  "version": "2.0.0.7",
+  "displayVersion": "2.0.0.7",
+  "installerFile": "SmartThinkingPro-2.0.0.7.exe",
   "appId": "{BCB6DD12-6C9C-42C5-A151-D2F9C3A70E99}",
   "channel": "release",
   "schemaPolicy": "verified-migrations-only",
   "supportedUpgradeVersions": [
     "2.0.0.4",
-    "2.0.0.5"
+    "2.0.0.5",
+    "2.0.0.6"
   ]
 }

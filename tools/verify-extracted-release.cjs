@@ -20,6 +20,25 @@ async function main(){
  const refreshed=await Promise.all(Array.from({length:4},()=>fetch(base+'/api/auth/refresh',{method:'POST',headers:{Cookie:sessionCookie}})));
  assert(refreshed.every(r=>r.status===200));const cookies=refreshed.map(r=>r.headers.get('set-cookie')?.split(';')[0]);assert.equal(new Set(cookies).size,1);checks.push('packaged server returns the same refresh cookie to 4 concurrent requests');
  const secondLogin=await post('/api/auth/login',{username,password});const bearer=(await secondLogin.json()).data.accessToken;
+ const authRequest=(token,method,route,body)=>fetch(base+route,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body===undefined?undefined:JSON.stringify(body)});
+ const initial=dep('./dist/auth/companyRegistration.js').INITIAL_OPERATOR_CODE;
+ const worker='first_'+crypto.randomBytes(4).toString('hex');
+ assert.equal((await post('/api/auth/register',{username:worker,displayName:'최초 업체 사용자',password,registrationCode:initial})).status,201);
+ const workerLogin=await(await post('/api/auth/login',{username:worker,password})).json();const workerToken=workerLogin.data.accessToken;
+ assert.equal((await authRequest(bearer,'GET','/api/settings/registration-codes')).status,403);
+ assert.equal((await authRequest(workerToken,'GET','/api/settings/registration-codes')).status,403);
+ const ownerDb=new(dep('@prisma/client').PrismaClient)({datasources:{db:{url:`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`}},log:[]});
+ try{
+  const owner=await ownerDb.user.findUnique({where:{username:worker}});assert.equal(owner.role,'USER');
+  assert.equal((await authRequest(bearer,'PUT','/api/users/representative',{userId:owner.id})).status,200);
+  const ownerCode=await(await authRequest(workerToken,'GET','/api/settings/registration-codes')).json();assert.equal(ownerCode.data.initialCodeInUse,true);
+  const changed='company-'+crypto.randomBytes(8).toString('hex');
+  assert.equal((await authRequest(workerToken,'PUT','/api/settings/registration-codes',{operatorCode:changed})).status,200);
+  assert.equal((await post('/api/auth/register',{username:worker+'_old',displayName:'이전 코드 차단',password,registrationCode:initial})).status,400);
+  assert.equal((await post('/api/auth/register',{username:worker+'_new',displayName:'변경 코드 가입',password,registrationCode:changed})).status,201);
+  const logs=await ownerDb.auditLog.findMany({where:{action:'users.registration_code_change'}});assert(logs.length);assert(!JSON.stringify(logs).includes(changed));
+  checks.push('fixed initial code signup, HQ representative designation, representative-only code change, old code rejection, audit without code values');
+ }finally{await ownerDb.$disconnect();}
  const setup=await(await fetch(base+'/api/settings/installation',{headers:{Authorization:'Bearer '+bearer}})).json();assert.equal(setup.data.cloudflareInstalled,true);assert.equal(setup.data.cloudflareEnabled,false);assert.equal(setup.data.cloudflareTokenSet,false);
  const policy=JSON.parse(fs.readFileSync(path.join(app,'cloudflare-runtime.json')));assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(app,'runtime/cloudflared.exe'))).digest('hex'),policy.sha256);
  assert(fs.readFileSync(path.join(app,'runtime/CLOUDFLARE-LICENSE.txt'),'utf8').length>100);checks.push('Cloudflare connector and license included; disabled by default with no bundled tunnel credential');

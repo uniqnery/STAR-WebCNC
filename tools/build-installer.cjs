@@ -3,6 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const { execFileSync } = require('node:child_process');
 const { preflight, packageRelease } = require('./release-package.cjs');
 const { auditDeclarations, auditPayload } = require('./verify-runtime-dependencies.cjs');
+const { verifyWindowsIcon } = require('./windows-icon.cjs');
 const root = path.resolve(__dirname, '..');
 const product = require('../installer/product.json');
 const build = path.join(root, 'output', 'installer-build');
@@ -30,6 +31,7 @@ function compileAndPackage(metadata) {
   console.log(`Created: ${packageRelease({ root, metadata, exe: path.join(artifacts, product.installerFile), payload })}`);
 }
 function buildPackage() {
+  verifyWindowsIcon(root);
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('Windows x64 builder required');
   if (typeof require('node:module').registerHooks !== 'function') throw new Error('Installer build requires a Node version with registerHooks (22.15+); use the validated Node 24 runtime.');
   if (!fs.existsSync(compiler)) throw new Error('Set INNO_ISCC to the official Inno Setup compiler');
@@ -52,6 +54,8 @@ function buildPackage() {
   copy('packages/server/prisma/schema.prisma', path.join(dependency, 'prisma', 'schema.prisma'));
   copy('packages/web/dist', path.join(release, 'web'));
   copy('installer/runtime', path.join(payload, 'runtime'));
+  copy('installer/assets', path.join(payload, 'assets'));
+  verifyWindowsIcon(root, payload);
   copy('installer/migrations', path.join(release, 'migrations'));
   fs.copyFileSync(process.execPath, path.join(payload, 'runtime', 'node.exe'));
   copy('installer/cloudflare-runtime.json', path.join(payload, 'cloudflare-runtime.json'));

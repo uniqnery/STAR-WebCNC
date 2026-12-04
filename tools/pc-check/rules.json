@@ -1,0 +1,16 @@
+{
+  "version": "2026-12-04.1",
+  "windows10Build": 19045,
+  "windows11Build": 22631,
+  "minimumMemoryGB": 8,
+  "recommendedMemoryGB": 16,
+  "minimumDiskGB": 20,
+  "recommendedDiskGB": 50,
+  "minimumCores": 2,
+  "minimumWsl": "2.1.5",
+  "dockerGuide": "https://docs.docker.com/desktop/setup/install/windows-install/",
+  "wslGuide": "https://learn.microsoft.com/en-us/windows/wsl/install",
+  "networkUrls": ["https://registry-1.docker.io/v2/", "https://desktop.docker.com/"],
+  "defaultPorts": [17300, 17301, 17302, 17303, 17304, 17305, 17306, 17307, 17308, 17309],
+  "notes": "공식 Docker WSL2 요건과 제품 사전 점검 정책을 분리한다. 2코어·디스크20/50GB·권장16GB는 초기 점검 정책이며 설비/카메라 부하 보증이 아니다. Windows 서비스 수명 및 Docker 버전별 지원은 별도 확인한다. 외부 rules.json 자동 로딩을 금지하고 EXE에 포함한 기준만 사용한다."
+}

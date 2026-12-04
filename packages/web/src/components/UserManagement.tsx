@@ -18,7 +18,7 @@ export function UserManagement() {
   useEffect(() => { setTemporary(null); }, [actor?.id, actor?.role, actor?.isRepresentative]);
   const isHq = actor?.role === 'HQ_ENGINEER';
   const canSetRole = isHq || !!actor?.isRepresentative;
-  const canSeeCode = actor?.role === 'ADMIN' && actor.actualRole !== 'HQ_ENGINEER';
+  const canSeeCode = actor?.role === 'ADMIN' && !!actor.isRepresentative && actor.actualRole !== 'HQ_ENGINEER';
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -121,6 +121,7 @@ export function UserManagement() {
 
 function RegistrationCode() {
   const [code, setCode] = useState('');
+  const [initialCodeInUse, setInitialCodeInUse] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -128,7 +129,7 @@ function RegistrationCode() {
     let active = true;
     void settingsApi.getRegistrationCodes().then(response => {
       if (!active) return;
-      if (response.success && response.data) setCode(response.data.operatorCode);
+      if (response.success && response.data) { setCode(response.data.operatorCode); setInitialCodeInUse(!!response.data.initialCodeInUse); }
       else setMessage(response.error?.message || '가입 코드 조회 실패');
     }).catch(() => { if (active) setMessage('가입 코드 조회 실패'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -137,11 +138,13 @@ function RegistrationCode() {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
       const response = await settingsApi.updateRegistrationCodes({ operatorCode: code.trim() });
+      if (response.success) { setCode(code.trim()); setInitialCodeInUse(!!response.data?.initialCodeInUse); }
       setMessage(response.success ? '저장되었습니다.' : response.error?.message || '저장 실패');
     } catch { setMessage('저장 실패'); }
     finally { setBusy(false); }
   };
   return <form onSubmit={save} className="border-t dark:border-gray-700 mt-5 pt-4">
+    {initialCodeInUse && <p role="status" className="text-sm text-amber-600 dark:text-amber-400 mb-3">초기 가입 코드를 사용 중입니다. 대표관리자는 업체 전용 코드로 변경해 주세요.</p>}
     <label className="block text-sm font-semibold">업체 가입 코드
       <input aria-label="업체 가입 코드" value={code} onChange={e => setCode(e.target.value)} required minLength={4} maxLength={128} disabled={loading || busy}
         className="block w-full mt-2 border dark:border-gray-600 rounded p-2 bg-transparent font-mono" />

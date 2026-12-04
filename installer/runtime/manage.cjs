@@ -146,7 +146,8 @@ async function database(i) {
     // A matching marker alone does not prove that the actual database is compatible.
     require('./update-policy.cjs').verifyDatabase(app, { installed: { ...i, version: product.version } });
     await db.$queryRawUnsafe('SELECT 1');
-    if (!await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })) await db.globalSetting.create({ data: { key: 'registration.operatorCode', value: secret().slice(0, 16) } });
+    // Use the same compiled policy as the API; keep existing company codes intact.
+    await require(path.join(i.release, 'server', 'dist', 'auth', 'companyRegistration.js')).initializeCompanyRegistration(db);
   } finally { await db.$disconnect(); }
 }
 async function sendStop(i) {

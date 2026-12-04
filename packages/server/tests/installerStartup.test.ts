@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 const { StartupState, redact, serverError } = require('../../../installer/runtime/startup-state.cjs');
 const { openInstallation } = require('../../../installer/runtime/launcher.cjs');
+const { openDefaultBrowser } = require('../../../installer/runtime/shell-open.cjs');
 const guard = require('../../../installer/runtime/dependencies.cjs');
 const { auditDeclarations } = require('../../../tools/verify-runtime-dependencies.cjs');
 const roots: string[] = [];
@@ -73,6 +74,45 @@ it('does not treat HTTP 200 as readiness when Redis or MQTT is unavailable', asy
     fetch: async () => ({ ok: true, json: async () => ({ status: 'ok', installationId: i.settings.id, services: { redis: false, mqtt: true } }) }),
     browse: async () => { opened = true; }, notify: async (text: string) => { message = text; } })).rejects.toThrow('STARTUP_WAIT_TIMEOUT');
   expect(opened).toBe(false); expect(message).toContain(path.join(i.data, 'logs'));
+});
+it('hands a URL to the registered browser without waiting for Explorer or browser exit', async () => {
+  let command = '', args: string[] = [], settings: any;
+  await openDefaultBrowser('http://127.0.0.1:17300/settings', { execFile: (file: string, values: string[], opts: any, done: (error: any) => void) => {
+    command = file; args = values; settings = opts; done(null);
+  } });
+  expect(command.toLowerCase()).toContain('windowspowershell');
+  expect(command).not.toContain('explorer');
+  expect(args.at(-1)).toContain('Start-Process -FilePath $env:STP_BROWSER_TARGET');
+  expect(args.at(-1)).not.toContain('-Wait');
+  expect(args.join(' ')).not.toContain('http://');
+  expect(settings.env.STP_BROWSER_TARGET).toBe('http://127.0.0.1:17300/settings');
+  expect(settings.windowsHide).toBe(true); expect(settings.timeout).toBe(15000);
+});
+it('passes URL metacharacters as data and rejects nonlocal or non-HTTP targets', async () => {
+  let environment: any;
+  await openDefaultBrowser("http://127.0.0.1:17300/settings?q=';$(example)&x=1", { execFile: (_file: string, values: string[], opts: any, done: (error: any) => void) => {
+    expect(values.join(' ')).not.toContain('example'); environment = opts.env; done(null);
+  } });
+  expect(environment.STP_BROWSER_TARGET).toContain('example');
+  for (const value of ['https://example.com/', 'file:///C:/Windows/', 'http://user:password@127.0.0.1/'])
+    expect(() => openDefaultBrowser(value)).toThrow('BROWSER_URL_INVALID');
+});
+it('uses the real browser helper after readiness and does not emit a false startup error', async () => {
+  const { app, i } = fixture(); let opened = 0, notified = false;
+  const result = await openInstallation(i, app, { start: async () => {},
+    fetch: async () => ({ ok: true, json: async () => ({ status: 'ok', installationId: i.settings.id, services: { redis: true, mqtt: true } }) }),
+    browserOptions: { execFile: (_file: string, _args: string[], _options: any, done: (error: any) => void) => { opened++; done(null); } },
+    notify: async () => { notified = true; } });
+  expect(result).toBe('http://127.0.0.1:17300/settings'); expect(opened).toBe(1); expect(notified).toBe(false);
+});
+it('distinguishes a browser handoff failure from server startup and shows the manual URL', async () => {
+  const { app, i } = fixture(); let message = '', started = 0;
+  await expect(openInstallation(i, app, { start: async () => { started++; },
+    fetch: async () => ({ ok: true, json: async () => ({ status: 'ok', installationId: i.settings.id, services: { redis: true, mqtt: true } }) }),
+    browserOptions: { execFile: (_file: string, _args: string[], _options: any, done: (error: any) => void) => done(Error('No browser association')) },
+    notify: async (text: string) => { message = text; } })).rejects.toThrow('BROWSER_OPEN_FAILED');
+  expect(started).toBe(1); expect(message).toContain('The server is ready');
+  expect(message).toContain('http://127.0.0.1:17300/settings'); expect(message).not.toContain('STARTUP_WAIT_TIMEOUT');
 });
 it('surfaces an actionable failure without an endless wait', async () => {
   const { app, i } = fixture(); let notified = '';

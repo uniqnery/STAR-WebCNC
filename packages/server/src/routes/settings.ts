@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate, requireRole } from '../middleware/auth';
 import { getWindowsStartup, setWindowsStartup, WindowsStartupError } from '../lib/windowsStartup';
 import installationRoutes from './installation';
+import { INITIAL_OPERATOR_CODE } from '../auth/companyRegistration';
 
 const router = Router();
 router.use('/installation', installationRoutes);
@@ -33,20 +34,21 @@ router.put('/windows-startup', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER'
 
 /**
  * GET /api/settings/registration-codes
- * 업체 대표/관리자만 조회. 본사 엔지니어에게도 코드 값은 제공하지 않는다.
+ * 업체 대표 관리자만 조회. 본사/일반 업체 관리자는 코드 값을 제공하지 않는다.
  */
 router.get('/registration-codes', authenticate, requireRole(['ADMIN']), async (
   _req: Request,
   res: Response
 ) => {
   try {
-    if (_req.user?.actualRole === 'HQ_ENGINEER') return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: '업체 관리자만 가입 코드를 확인할 수 있습니다.' } });
+    if (!_req.user?.isRepresentative || _req.user.actualRole === 'HQ_ENGINEER') return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: '대표관리자만 가입 코드를 확인할 수 있습니다.' } });
     const opRow = await prisma.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } });
 
     return res.json({
       success: true,
       data: {
         operatorCode: (opRow?.value   as string) ?? '',
+        initialCodeInUse: opRow?.value === INITIAL_OPERATOR_CODE,
       },
     });
   } catch (error) {
@@ -64,7 +66,7 @@ router.put('/registration-codes', authenticate, requireRole(['ADMIN']), async (
   res: Response
 ) => {
   try {
-    if (req.user?.actualRole === 'HQ_ENGINEER') return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: '업체 관리자만 가입 코드를 변경할 수 있습니다.' } });
+    if (!req.user?.isRepresentative || req.user.actualRole === 'HQ_ENGINEER') return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: '대표관리자만 가입 코드를 변경할 수 있습니다.' } });
     const operatorCode = typeof req.body?.operatorCode === 'string' ? req.body.operatorCode.trim() : '';
     const updatedBy = req.user?.username ?? 'unknown';
     if (Object.keys(req.body ?? {}).some(key => key !== 'operatorCode') || operatorCode.length < 4 || operatorCode.length > 128
@@ -78,7 +80,7 @@ router.put('/registration-codes', authenticate, requireRole(['ADMIN']), async (
         action: 'users.registration_code_change', targetType: 'setting', targetId: 'registration.operatorCode', result: 'success', ipAddress: req.ip ?? 'unknown' } });
     });
 
-    return res.json({ success: true });
+    return res.json({ success: true, data: { initialCodeInUse: operatorCode === INITIAL_OPERATOR_CODE } });
   } catch (error) {
     console.error('Update registration codes error:', error);
     return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '설정 저장 실패' } });

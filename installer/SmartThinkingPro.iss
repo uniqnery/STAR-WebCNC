@@ -5,13 +5,13 @@
   #error BuildOutput is required
 #endif
 #ifndef ProductVersion
-  #define ProductVersion "2.0.0.6"
+  #define ProductVersion "2.0.0.7"
 #endif
 #ifndef ProductDisplayName
-  #define ProductDisplayName "Smart Thinking Pro 2.0.0.6"
+  #define ProductDisplayName "Smart Thinking Pro 2.0.0.7"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "SmartThinkingPro-2.0.0.6"
+  #define InstallerBaseName "SmartThinkingPro-2.0.0.7"
 #endif
 #ifndef InstallKeyHash
   #error InstallKeyHash is required; plaintext keys must never be passed to the compiler
@@ -38,6 +38,8 @@ Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Smart Thinking Pro
+SetupIconFile={#Payload}\assets\star.ico
+UninstallDisplayIcon={app}\assets\star.ico
 CloseApplications=no
 SetupLogging=yes
 
@@ -56,8 +58,8 @@ Root: HKLM; Subkey: "Software\SmartThinkingPro"; ValueType: string; ValueName: "
 Root: HKLM; Subkey: "Software\SmartThinkingPro"; ValueType: string; ValueName: "DataDirectory"; ValueData: "{code:DataDirectory}"
 
 [Icons]
-Name: "{group}\Smart Thinking Pro"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\runtime\launch.vbs"""; WorkingDir: "{app}"
-Name: "{autodesktop}\Smart Thinking Pro"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\runtime\launch.vbs"""; WorkingDir: "{app}"
+Name: "{group}\Smart Thinking Pro"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\runtime\launch.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\star.ico"
+Name: "{autodesktop}\Smart Thinking Pro"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\runtime\launch.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\assets\star.ico"
 Name: "{group}\초기 가입 안내"; Filename: "{code:DataDirectory}\initial-registration.txt"
 Name: "{group}\로그 폴더"; Filename: "{win}\explorer.exe"; Parameters: """{code:DataDirectory}\logs"""
 Name: "{group}\프로그램 제거"; Filename: "{uninstallexe}"

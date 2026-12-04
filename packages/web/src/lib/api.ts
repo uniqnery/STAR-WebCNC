@@ -649,11 +649,11 @@ export const settingsApi = {
   getWindowsStartup: () => api.get<WindowsStartupStatus>('/api/settings/windows-startup'),
   setWindowsStartup: (enabled: boolean) => api.put<WindowsStartupStatus>('/api/settings/windows-startup', { enabled }),
   getRegistrationCodes: () =>
-    api.get<{ operatorCode: string }>(
+    api.get<{ operatorCode: string; initialCodeInUse?: boolean }>(
       '/api/settings/registration-codes'
     ),
   updateRegistrationCodes: (codes: { operatorCode: string }) =>
-    api.put('/api/settings/registration-codes', codes),
+    api.put<{ initialCodeInUse: boolean }>('/api/settings/registration-codes', codes),
 };
 
 export interface ManagedUser extends User {

@@ -41,7 +41,19 @@ const check = (actual, expected) => { assert.deepEqual(actual, expected); checks
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const account = (name, role = 'USER', extra = {}) => db.user.create({ data: { username: name, displayName: `${name} 이름`, email: `${name}@example.test`, passwordHash: 'not-a-login-password', role, isApproved: true, ...extra } });
-  const hq = await account('hq', 'HQ_ENGINEER'), owner = await account('owner', 'ADMIN'), admin = await account('admin', 'ADMIN');
+  const { initializeCompanyRegistration, INITIAL_OPERATOR_CODE } = require('../packages/server/dist/auth/companyRegistration');
+  check(await initializeCompanyRegistration(db), 'created');
+  check((await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })).value, INITIAL_OPERATOR_CODE);
+  const hq = await account('hq', 'HQ_ENGINEER');
+  await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: '0123456789abcdef' } });
+  check(await initializeCompanyRegistration(db), 'recovered');
+  check((await db.globalSetting.findUnique({ where: { key: 'registration.operatorCode' } })).value, INITIAL_OPERATOR_CODE);
+  check(await initializeCompanyRegistration(db), 'preserved');
+  await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: '0123456789abcdef', updatedBy: 'hq' } });
+  check(await initializeCompanyRegistration(db), 'preserved');
+  await db.globalSetting.update({ where: { key: 'registration.operatorCode' }, data: { value: '0123456789abcdef', updatedBy: null } });
+  const owner = await account('owner', 'ADMIN'), admin = await account('admin', 'ADMIN');
+  check(await initializeCompanyRegistration(db), 'preserved');
   const user = await account('user'), other = await account('other'), pending = await account('pending', 'USER', { isApproved: false });
   const token = u => generateAccessToken({ userId: u.id, username: u.username, role: u.role });
   const staleAdminToken = token(admin);
@@ -91,10 +103,12 @@ const check = (actual, expected) => { assert.deepEqual(actual, expected); checks
   const wsUser = await wsService.authenticateRequest({ headers: { authorization: `Bearer ${staleAdminToken}` } });
   check(wsUser, null);
   check((await request(hq, 'GET', '/api/settings/registration-codes')).status, 403);
-  check((await request(user, 'GET', '/api/settings/registration-codes')).status, 200); // promoted during representative race
+  check((await request(user, 'GET', '/api/settings/registration-codes')).status, 403); // ADMIN alone is insufficient
+  check((await request(user, 'PUT', '/api/settings/registration-codes', { operatorCode: 'denied' })).status, 403);
+  check((await request(hq, 'PUT', '/api/users/representative', { userId: user.id })).status, 200);
   check((await request(hq, 'GET', '/api/settings/registration-codes', undefined, { 'X-Role-Test': 'ADMIN' })).status, 403);
   check((await request(user, 'PUT', '/api/settings/registration-codes', { operatorCode: 'company-test-code' })).status, 200);
-  check((await request(user, 'GET', '/api/settings/registration-codes')).body.data, { operatorCode: 'company-test-code' });
+  check((await request(user, 'GET', '/api/settings/registration-codes')).body.data, { operatorCode: 'company-test-code', initialCodeInUse: false });
   check((await request(user, 'PUT', '/api/settings/registration-codes', { adminCode: 'forbidden' })).status, 400);
   await db.globalSetting.create({ data: { key: 'registration.adminCode', value: 'old-admin-code' } });
   const register = (name, code) => request(null, 'POST', '/api/auth/register', { username: name, displayName: name, email: `${name}@example.test`, password: 'test-password', registrationCode: code });
