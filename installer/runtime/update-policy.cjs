@@ -143,7 +143,7 @@ if (require.main === module) {
     verifyDatabase(app, plan);
     const journal = path.join(plan.installed.data, 'install-operation.json');
     const backupRoot = path.join(plan.installed.data, 'backups');
-    const previousFolders = new Set(fs.readdirSync(backupRoot));
+    const previousFolders = new Set(fs.existsSync(backupRoot) ? fs.readdirSync(backupRoot) : []);
     const started = new Date().toISOString();
     writeJson(journal, { installationId: plan.installed.installationId, fromVersion: plan.installed.version, targetVersion: metadata.version, stage: 'preparing', at: started });
     try {
