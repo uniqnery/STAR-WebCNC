@@ -31,7 +31,7 @@
 2. 데스크톱의 설치형 버전·데이터/설정·템플릿 백업을 먼저 확보한다. 회사 가입코드·직원 계정·실적은 설치 DB에 남기고 개발용으로 초기화/복사하지 않는다.
 3. Git, 검증 기준 Node24.11.0, .NET8 SDK, Codex를 준비한다. 설치 EXE를 제작할 때는 Inno Setup과 빌드 도구도 준비한다. 도구 버전/WSL/Docker 상태는 해당 데스크톱에서 실제 확인한다.
 4. 설치 폴더와 다른 경로(예: C:\Star-WebCNC)에 `git clone https://github.com/uniqnery/STAR-WebCNC.git C:\Star-WebCNC`로 받는다. GitHub가 안 되면 별도 개발 이전 폴더의 STAR-WebCNC.git.bundle로 clone하고 origin을 위 GitHub 주소로 바꾼다. node_modules/dist/publish는 복사하지 않고 `npm ci`로 새로 설치한다.
-5. `output/development-transfer/20261204/transfer-location.json`이 안내하는 프로젝트 밖 로컬 이전 폴더의 transfer-manifest.json을 확인한다. hq-only의 본사 인증 파일은 개발 폴더의 원래 docs/private·installer 경로에, development-env의 새 개발용 설정은 해당 packages/server/.env·packages/web/.env.local·docker/.env.development.local에 복사한다. 이 폴더는 설치/업데이트 배포본이 아니며 인증정보가 있으므로 본사 개발 PC에만 옮긴다. 실제 기존 .env는 재사용하지 않고 새 비밀값·개발 포트로 준비한다. Git 추적 템플릿2개는 소스에 포함되지만 회사 추가 템플릿/서버 DB는 별도로 확인한다. untracked-auxiliary의 미등록 연구/UI 보조 파일은 별도 보관하고 검토 없이 소스 루트에 합치지 않는다.
+5. `output/development-transfer/20261204/transfer-location.json`이 안내하는 프로젝트 밖 로컬 이전 폴더의 transfer-manifest.json을 확인한다. hq-only에서 승인된 본사 인증 원본을 검증해 개발 저장소의 docs/private/installation-key.txt에 배치한다. 검증값만 installer의 Git 제외 경로에 두고 이후에는 지정 원본을 직접 참조한다. development-env의 새 개발용 설정은 해당 packages/server/.env·packages/web/.env.local·docker/.env.development.local에 배치한다. 이 폴더는 설치/업데이트 배포본이 아니며 인증정보가 있으므로 본사 개발 PC에만 옮긴다. 실제 기존 .env는 재사용하지 않고 새 비밀값·개발 포트로 준비한다. Git 추적 템플릿2개는 소스에 포함되지만 회사 추가 템플릿/서버 DB는 별도로 확인한다. untracked-auxiliary의 미등록 연구/UI 보조 파일은 별도 보관하고 검토 없이 소스 루트에 합치지 않는다.
 6. 과거 배포 EXE·변경내역·메타데이터·검증값은 release-archive/output/releases에서 개발 폴더 output/releases에 복원한다. 준비된3~8 보관본을 유지하고 기존 버전을 덮어쓰지 않는다. 개발 HEAD가 배포 소스보다 앞서 있어도 제품버전8 EXE를 새로 만들면 안 되며 다음 배포는 새 버전과 확정 커밋을 사용한다.
 7. 개발 주소는 `http://localhost:5173`, API는 로컬3000, DB/Redis/MQTT는127.0.0.1의17401/17402/17403을 사용한다. 먼저 설치형 실제 포트와 다른 프로그램 점유를 확인하고 충돌 시 설치형을 중지하지 말고 개발 설정을 조정한다. 개발 Docker 프로젝트/네트워크/볼륨은 stp-development로 별도이고 자동 재시작하지 않는다. 쿠키는 포트만으로 분리되지 않으므로 설치형 기본127.0.0.1과 개발 localhost를 구분한다. 설치형도localhost를 사용한다면 개발은 별도 브라우저 프로필을 사용한다.
 8. 준비된 개발 env 파일을 확인한 다음 아래 명령으로 개발 서비스와 DB만 준비한다. initialize-development-db는 DB 주소/이름/사용자·Redis/MQTT 포트·로컬HOST·설치 런타임/템플릿 경로를 확인해 다른 대상이면 쓰기 전에 중단한다. 데이터 손실 강제 옵션·demo seed·운영 DB 복원은 실행하지 않는다. 각 도구의 성공을 확인한 뒤 다음 단계로 간다.
@@ -60,6 +60,27 @@ npm -w @star-webcnc/web run dev -- --host 127.0.0.1
 9. 개발 DB의 첫 본사 계정은 별도 본사 인증으로 개설한다. 이 단계가 설치형 계정이나 업체 가입코드를 바꾸지 않는다. 개발 자동 시작/설비 Agent는 초기에는 켜지 않는다. 실제 CNC 시험이 필요할 때 해당 설비는 개발·설치 환경 중 한 Agent만 연결하도록 시험 시간과 대상을 정한다. 설치형과 개발용이 같은 설비를 동시에 제어하지 않는다.
 10. 데스크톱에서 빌드·검사·로그인·파일/설정 분리 및 설치형의 직원 접속 유지를 확인한 뒤 개발 거점 전환 완료로 기록한다. 이후 개발→자체 시험→확정 커밋→새 버전 통합 EXE→설치형 업데이트 시험→직원 공유 순서다. 이 PC의 원본은 전환 검증 전 삭제하지 않는다.
 
+**대상 데스크톱 구축 결과 — C:\Star-WebCNC (2026-12-04)**
+
+- GitHub master 5951d87을 별도 체크아웃에 복제했다. 개발 전용 도구는 output/dev-tools에 Node 24.11.0, npm 11.6.1, .NET SDK 8.0.428로 준비했다. npm ci와 서버·Web 빌드 성공. 기존 패키지 deprecated, Browserslist 데이터 및 번들 크기 경고가 있었다.
+- 신규 비밀값을 Git 제외 설정 파일에 생성했다. stp-development의 별도 네트워크와 네 개 볼륨, 127.0.0.1:17401–17403에서 개발 DB·Redis·MQTT를 기동했다. initialize-development-db.cjs로 개발 DB만 준비했고 tools/development-isolation.test.cjs 4/4 통과. 개발 서버 작업 경로는 packages/server이며 기본 파일·템플릿은 개발 체크아웃을 사용한다.
+- localhost:5173 웹/localhost:3000 API 기동, 가입 HTTP 201, 로그인 및 인증 API HTTP 200을 일반 USER 시험 계정으로 확인했다. 개발 호스트만 세션 쿠키를 받았고 설치형 127.0.0.1에는 전송되지 않음을 HTTP 클라이언트로 확인했다. 설치형 2.0.0.6의 로컬 웹과 /health 모두 HTTP 200이며 설치형 Docker 자원과 기존 Agent 3개 실행을 확인했다. 개발 Agent와 start-all은 실행하지 않았다.
+- 재기동 시 각 터미널에서 개발용 Node 폴더 output/dev-tools/node-v24.11.0-win-x64를 PATH 앞에 추가한 뒤 위 Compose 및 서버/Web 명령을 사용한다. 이미 준비된 DB에는 초기화 명령을 반복할 필요가 없다. 실행 로그는 output/dev-runtime에 있다. 설치형의 기존 백업 폴더 존재만 확인했으며 새 백업 생성 및 복원 검증은 이번에 수행하지 않았다.
+- 본사 이전 자료와 과거 EXE 3~8의 실제 보관 파일은 이 체크아웃에서 확인되지 않았다. HQ 가입용 installer/hq-registration.sha256과 통합 EXE 빌드용 docs/private/installation-key.txt 및 installer/install-key.sha256은 승인된 본사 이전 자료에서 확인한다. 브라우저 로그인 UI, HQ 가입, 직원 외부 접속, 실제 CNC·카메라, EXE 생성·신규 설치·이전 버전 업데이트는 미검증이다. 새 배포본 생성과 운영 업데이트 전 기존 EXE/검증 기록 확보, 설치형 백업 및 복원 점검을 진행한다.
+
+
+- 개발 모바일 확인은 Tailscale Serve의 비공개 HTTPS 8443을 사용한다. 개발 웹으로 API·WebSocket을 같은 주소에서 프록시하며 개발 쿠키 이름은 로컬 env에서 분리한다. HTTPS 웹·가입·로그인·갱신·인증 WebSocket과 기존 직원용 HTTPS 응답 및 443/10000 경로 보존을 데스크톱에서 확인했다. 휴대폰 실기기 접속은 별도 확인한다. 중지 시 개발 경로에만 tailscale serve --https=8443 off를 실행한다.
+
+#### 본사 인증파일 관리 및 검증
+
+- 정식 원본 경로는 개발 저장소의 docs/private/installation-key.txt이다. 빌드·배포·개발 이전에 같은 원본을 직접 참조하며 output/release-source-* 또는 임시 폴더에 원문을 복사하는 절차를 두지 않는다. 승인된 개발 PC 이전 시에는 수신 파일을 검증해 지정 원본 경로에 배치한다. 다른 사본을 자동 선택하거나 누락된 원본을 임의 재생성하지 않는다.
+- 참조 변경이 필요하면 tools/build-installer.cjs, tools/hq-registration.cjs, tools/verify-install-key.cjs, tools/verify-installer.cjs의 입력 경로와 검증 흐름을 확인한다. 변경 범위와 검증 방법을 브리핑한 뒤 승인받아 수정한다. 원문·설치 키·가입 코드를 채팅/로그/명령 출력에 표시하지 않으며 GitHub와 설치·업데이트 EXE에 포함하지 않는다. 기존 사본은 경로와 원본 일치 여부만 확인하며 승인 없이 삭제하거나 덮어쓰지 않는다.
+- 릴리스 확인은 원본의 설치 키 및 본사 가입 코드가 각각 기존 검증값과 일치하는지, Git 제외/미추적 상태인지 확인하는 것으로 시작한다. 새 EXE를 생성하면 실제 EXE 추출물을 대상으로 비공개 파일과 키·코드 원문이 제외됐는지 확인하고, 검사 결과와 미검증 항목을 버전별 기록에 남긴다.
+- 2026-12-04 새 개발 PC에서 수신본과 지정 원본이 바이트 단위로 일치함을 확인했다. 설치 키 검증, 기존 본사 가입 검증 함수, Git 제외/미추적 검사 모두 통과했다. 수신본은 보존했다. 이 체크아웃의 공개 배포 EXE와 추출 페이로드가 없어 실제 산출물 제외 검사는 미실시다. 당시 도구는 실행 소스 루트를 기준으로 원본을 찾았다. 이 단계에서는 도구 및 EXE를 수정하지 않았다.
+- 후속 승인으로 빌드·설치 시험·실제 EXE 추출 검증 도구가 한 원본을 공유하도록 수정했다. 별도 클린 빌드 폴더에서는 PowerShell에서 $env:STP_HQ_SOURCE_ROOT = 'C:\Star-WebCNC'를 설정한다. 지정 경로는 절대 경로이며 원본과 두 검증값을 읽기 전용으로 참조한다. 누락하거나 불일치하면 중단한다. 원본 저장소 자체에서 실행할 때는 변수 없이 해당 저장소 경로를 사용한다.
+- 원본 검사 명령은 node tools/verify-install-key.cjs --credentials-only이고, 페이로드 또는 실제 EXE 추출물을 별도로 검사할 때는 node tools/verify-install-key.cjs "<추출 폴더>"를 사용한다. verify-extracted-release.cjs도 런타임 시험 전에 추출물을 검사한다. 비공개 파일과 두 인증 원문의 UTF-8/UTF-16LE 노출 차단, 블록 경계 및 잘못된 검증값 차단을 합성 자료로 검증했고, 실제 원본의 두 검증값과 Git 제외 상태도 다시 확인했다. 분리 회귀 검사와 합쳐 5개 통과했다.
+- 이번 작업은 인증 참조 및 검사 도구 변경이다. 실제 신규 EXE 생성·추출 검사·설치 또는 직원용 업데이트는 미실시다.
+
 #### 2026-12-04 2.0.0.8 EXE 구성·PMC 재기동·신규/4·5·6·7 업데이트 검증 완료
 - 파일: output/releases/2.0.0.8/SmartThinkingPro-2.0.0.8.exe, 226,435,823 bytes, SHA256 3be1be651854b55914bb9b3434338266964bbc76d7c5a0170a8c12f7da2ec6d4. 확정 소스 fcbba1a482253549a7898716788ac4e595d556fd의 깨끗한 output/release-source-2.0.0.8에서 새 전체 빌드했고 containsUncommittedChanges=false·빌드 후 tracked tree clean 확인.7 EXE SHA7511e6661efa1b69c3eea08894a52aa2ba9c4b2e8e059274dfafb982e748ad2b 그대로 보존했다.
 - 구성 검증: 실제 EXE 추출4,530개 구성 해시 전부 일치. Inno 공통 스트림의 product.json/node.exe/update-policy.cjs3개는 같은 EXE의 {tmp} 파일과 같은 SHA임을 확인해 {app} 경로를 재구성했다. 이전 빌드와 파일을 섞지 않았다. 메타데이터·구성·검증·변경내역·SHA는 같은 버전 폴더에 보관한다. 빌드는 Node24.11.0/Inno6.7.4이며 기존 번들/FOCAS nullable/의존성 deprecated 경고는 유지한다.
@@ -75,6 +96,15 @@ npm -w @star-webcnc/web run dev -- --host 127.0.0.1
 - 안전/영향: pmcMessages가 배열이며 항목의 id/pmcAddr/message가 문자열인지 확인한 뒤 upsert한다. 잘못된 타입/null/object는 해당 템플릿 전체 저장 전에 차단한다. 기존 편집 화면의 빈 입력 행은 허용하며 새 주소 범위/내용 제한이나 CNC 쓰기는 추가하지 않는다. 가져오기 외 다른 필드의 기본값·기존 UUID/카운터 수집키·Agent/FOCAS·DB 모델/스키마·권한/가입·카메라·네트워크·자동 시작 정책은 바꾸지 않는다. 파일이 명시한 메시지를 DB에 반영하므로 배포 전 프로그램/DB/템플릿 원본 백업을 유지한다. 실제 고객 파일/DB를 직접 수정하지 않았다.
 - 예방 검사: 새 필드 체크리스트에 이 파일의 create/update·export와 왕복 검사를 명시했다. packages/server/tests/templateSync.test.ts의13개에서 원본5개 가져오기·갱신/모든 내보낸 필드의 새DB 왕복·반복 기동·생략/명시적[] 구분·잘못된 타입 차단·다른 필수 필드 검사·빈 입력 행 호환을 검사했다. 서버 빌드·전체49개 파일/491개 회귀·배포/아이콘 Node7개 통과. tools/verify-template-messages.cjs의 실제 분리 Postgres+임시 폴더5개 시나리오 통과(output/pmc_import_verify_89b0f02f0ef2f7297fc6/result.json). tools/verify-extracted-release.cjs에8 이상 실제 설치 프로그램 재기동 후5개 반영/구형 생략 보존/변경된 회사 코드 보존을 추가한다. 운영DB/실설비/MQTT에는 접속하지 않는 시험이다.
 - 배포/복구: 기존7 EXE는 덮어쓰지 않고8의 확정 커밋에서 전체 빌드한다. 7에서 복사해 둔 템플릿 파일은8 서버 재기동 때 반영될 수 있으며 실제 파일/DB 확인은 현장에서 한다. 이미 빈 목록으로 저장해 원본 JSON 자체에서도 메시지가 지워진 경우, 이번 수정만으로 원래 메시지를 복원할 수 없어 원본/백업을 사용한다. 코드 변경 전 사본은 agent-runtime/startup/rollback-pmc-template-import-20261204에 보존했다. 신규 설치·지원 이전 버전 업데이트·메시지 반영 및 백업 복원 결과는8 검증결과.json에 구분한다. 현재 데스크톱에는 아직 미적용이다.
+
+<!-- release-notes:2.0.0.9 -->
+## 2.0.0.9 변경 내역
+- 직전 릴리스 2.0.0.8 이후 변경 및 현재 직원용 2.0.0.6 이후의 누적 개선을 포함한다. 단일 EXE가 신규·업데이트·복구를 제공한다.
+- 모바일 Monitoring의 NC 화면 표시와 간격을 Scheduler·Remote Panel 기준으로 맞췄다. 전용 카메라 탭을 유지한다. 개발용 Tailscale 프록시와 쿠키 변경은 포함하지 않는다.
+- 빌드용 본사 인증 원본은 지정 위치에서 직접 검증한다. 설치 EXE와 Git에 인증파일 원문을 포함하지 않는다. 제품의 설치 및 본사 가입 검증값은 기존 값으로 유지한다.
+- 기존 업체 계정·가입코드·설비·이력·템플릿·외부 접속·카메라 설정을 보존하는 업데이트다. 초기 업체 가입코드 변경은 신규 및 기존 미변경 초기 상태에만 적용되는 소스 정책을 따른다.
+- 생성 뒤 실제 EXE의 구성·인증자료 제외와 분리 신규·2.0.0.6 업데이트, 백업 복원을 확인한다. 적용 및 미검증 결과는 STARTUP.md와 배포 검증 기록에 적는다. 문제 발생 시 업데이트 전 검증된 백업과 이전 릴리스로 복원한다.
+<!-- /release-notes -->
 
 <!-- release-notes:2.0.0.8 -->
 ## 2.0.0.8 변경 내역
@@ -317,6 +347,11 @@ npm -w @star-webcnc/web run dev -- --host 127.0.0.1
 - 복원 검증: 같은 정지된 시험 설치에서 변경 전 프로그램 파일을 실제 복원해 모든 원본 해시가 일치하고 새 web-push 폴더가 제거됐으며 DB 파일 전체 트리 해시가 전후 같았다(`.../rollback-result.json`). 되돌리기는 support/execute.cjs에 설치 폴더·복구 자료 폴더·--rollback·표시된 백업 폴더를 전달한다. 예: `"<설치폴더>\runtime\node.exe" "<복구자료>\support\execute.cjs" "<설치폴더>" "<복구자료>" --rollback "<백업폴더>"`. 후속 수정이 있으면 덮어쓰지 않고 중단하며, 이전 프로그램으로 돌아가면 의존성 누락 문제도 재발할 수 있다. DB/볼륨 복원은 이번 변경에 필요하지 않다.
 - 시험 중 구분: 최초 복구 의존성 다운로드는 제한 환경 DNS 오류로 실패했고 허용된 네트워크에서 다시 준비했다. 초기 분리 시험의 Windows NODE_OPTIONS 경로 인용과 Agent CNC-online/heartbeat 기준은 시험 도구 문제로 보완했다. 최종 시험은 위 결과 파일 기준으로 판단한다. Agent MQTT 연결은 실제 로그와 구독 완료로 확인했으며 CNC가 없는 상황의 status 미발행/미온라인을 기동 실패와 혼동하지 않는다.
 - 남은 검증/다음 설치본: 신규 데스크톱의 실제 복구 실행·사용자 로그인·로그 폴더/바탕화면 클릭·실제 CNC·실제 브라우저 알림 수신·Windows 재부팅은 미검증이다. VAPID 설정/HTTPS·구독 준비 없이 알림 수신을 보장하지 않는다. 현재 원본은 미커밋이며 새 정식 EXE는 생성하지 않았다. 다음 버전은 확정 커밋·새 버전·깨끗한 전체 빌드에서 위 도구/의존성을 함께 포함해야 한다. 실제 새 EXE로 신규 설치와 Test 3에서 업데이트를 각각 검증해야 하며, 앞선 템플릿 UUID DB 변경에 대한 검증된 변환 없이는 기존 Test 3 업데이트를 허용하지 않는다. 이번 수리 ZIP은 그 DB 변경을 포함하지 않아 이를 대신하지 않는다. 원본 변경 전 백업은 `agent-runtime/startup/rollback-installer-startup-20261202-093057`이며 기존 대시보드/모바일 등 미커밋 작업은 보존했다.
+
+#### 2026-12-04 모바일 Monitoring NC 표시 통일 — 개발 웹 적용 / EXE 미포함
+- 기존 Monitoring의 독립 글자 배율, 여백, 탭 순서와 3:2 가로 분할을 제거하고 Scheduler의 NC 모니터 배치를 적용했다. 전용 CSS는 모바일 카메라 패널 크기만 관리한다. Remote Panel·Scheduler 소스와 공통 NC 컴포넌트, 데이터·API·Agent·카메라 전송은 수정하지 않았다.
+- Web 빌드 통과. 격리 Chrome에서 모의 설비로 세로 390×844, 가로 844×390, PC 1280×900을 비교했다. 세 화면의 NC 본문 글자 크기와 프로그램 높이가 모두 같았고, Monitoring의 NC 너비는 각 조건에서 Scheduler와 같았다. Remote Panel의 가로 너비는 기존 열 간격 차이로 4px 넓었다. 세로 카메라 탭 전환을 확인했다. 모바일 실기기 및 실시간 설비·카메라 재생은 미검증이다.
+- 수정 소스는 Monitoring.tsx와 Monitoring.mobile.css이며 변경 전 사본은 output/dev-runtime/monitoring-layout-*에 보존했다. 필요 시 두 파일만 복원한다.
 
 #### 2026-12-01 모바일 모니터링 가로 크기 정리 — 개발 Web 반영, EXE 미포함
 

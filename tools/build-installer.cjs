@@ -12,11 +12,9 @@ const release = path.join(payload, 'releases', product.version);
 const dependency = path.join(release, 'server');
 const compiler = process.env.INNO_ISCC || path.join(root, 'output', 'installer-tools', 'inno', 'ISCC.exe');
 const logFile = path.join(root, 'output', 'installer-build.log');
-const hqRegistrationCodeHash = fs.readFileSync(path.join(root, 'installer/hq-registration.sha256'), 'utf8').trim();
-if (!/^[a-f0-9]{64}$/.test(hqRegistrationCodeHash)) throw new Error('HQ registration verifier missing or invalid');
-require('./hq-registration.cjs').readPrivateCode(root, hqRegistrationCodeHash);
-const keyHash = fs.readFileSync(path.join(root, 'installer', 'install-key.sha256'), 'utf8').trim();
-if (!/^[a-f0-9]{64}$/.test(keyHash)) throw new Error('Installation key verifier missing or invalid');
+const { readReleaseCredentials, assertPublicPayload } = require('./hq-registration.cjs');
+const credentials = readReleaseCredentials(root);
+const { hqRegistrationCodeHash, keyHash } = credentials;
 function run(file, args, cwd = root, env = process.env) {
   const log = fs.openSync(logFile, 'a');
   try { execFileSync(file, args, { cwd, env, windowsHide: true, stdio: ['ignore', log, log], timeout: 600000 }); }
@@ -88,7 +86,7 @@ function buildPackage() {
   fs.writeFileSync(path.join(payload, 'product.json'), JSON.stringify(metadata, null, 2));
   // License text comes from the exact official Node source tag, not the operating environment.
   run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference='Stop'; Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE' -OutFile '${path.join(payload, 'runtime', 'NODE-LICENSE.txt').replaceAll("'", "''")}'`]);
-  require('./hq-registration.cjs').assertPublicPayload(root, payload, hqRegistrationCodeHash);
+  assertPublicPayload(payload, credentials);
   console.log('Compiling installation EXE...');
   // Each future installation carries the exact program inventory for diagnosis and repair.
   const programFiles = [];

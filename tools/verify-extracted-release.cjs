@@ -1,10 +1,15 @@
 // Verifies a fresh runtime extracted from the actual generated EXE, with isolated ports/data.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{createRequire}=require('node:module'),{execFileSync,spawn}=require('node:child_process');
 const {waitTestDatabase}=require('./wait-test-database.cjs');
+const {readReleaseCredentials,assertPublicPayload}=require('./hq-registration.cjs');
 const root=path.resolve(__dirname,'..'),payload=path.resolve(process.argv[2]),folder=path.join(root,'output/exe-install-smoke',crypto.randomUUID()),app=path.join(folder,'Program With Spaces'),data=path.join(folder,'Data With Spaces');let settings,child,active=false;const checks=[];
 const cli=args=>execFileSync(path.join(app,'runtime/node.exe'),[path.join(app,'runtime/manage.cjs'),...args],{windowsHide:true,stdio:'pipe',timeout:240000});
 async function main(){
- fs.mkdirSync(folder,{recursive:true});fs.cpSync(payload,app,{recursive:true});const product=JSON.parse(fs.readFileSync(path.join(app,'product.json')));
+ const credentials=readReleaseCredentials(root),product=JSON.parse(fs.readFileSync(path.join(payload,'product.json')));
+ assert.match(product.hqRegistrationCodeHash || '', /^[a-f0-9]{64}$/, 'EXTRACTED_HQ_VERIFIER_MISSING');
+ const filesScanned=assertPublicPayload(payload,credentials,product.hqRegistrationCodeHash);
+ checks.push('actual EXE extraction excludes private files and credential plaintext ('+filesScanned+' files)');
+ fs.mkdirSync(folder,{recursive:true});fs.cpSync(payload,app,{recursive:true});
  cli(['initialize',data]);settings=JSON.parse(fs.readFileSync(path.join(data,'installation.json')));settings.ports=await require(path.join(app,'runtime/deployment.cjs')).selectPorts(17700,10);fs.writeFileSync(path.join(data,'installation.json'),JSON.stringify(settings));cli(['initialize',data]);
  const fd=fs.openSync(path.join(folder,'daemon.log'),'a');child=spawn(path.join(app,'runtime/node.exe'),[path.join(app,'runtime/manage.cjs'),'run'],{cwd:app,windowsHide:true,stdio:['ignore',fd,fd]});child.unref();fs.closeSync(fd);active=true;
  const base=`http://127.0.0.1:${settings.ports.web}`;let ready=false;
@@ -14,7 +19,7 @@ async function main(){
  assert.equal(fs.readdirSync(path.join(data,'templates')).length,0);checks.push('initial customer accounts/machines/templates/history empty');
  for(const page of ['/','/settings','/login'])assert.equal((await fetch(base+page)).status,200);
  const username='exe_'+crypto.randomBytes(4).toString('hex'),password=crypto.randomBytes(20).toString('hex'),post=(route,body)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- const register=await post('/api/auth/register',{username,displayName:'실제 EXE 검증',password,registrationCode:require('./hq-registration.cjs').readPrivateCode(root,product.hqRegistrationCodeHash)});assert.equal(register.status,201);assert.equal((await register.json()).data.role,'HQ_ENGINEER');
+ const register=await post('/api/auth/register',{username,displayName:'실제 EXE 검증',password,registrationCode:credentials.code});assert.equal(register.status,201);assert.equal((await register.json()).data.role,'HQ_ENGINEER');
  const login=await post('/api/auth/login',{username,password});assert.equal(login.status,200);assert((await login.json()).data.accessToken);checks.push('12-character HQ registration and login succeed; web/login/settings served');
 
  const sessionCookie=login.headers.get('set-cookie')?.split(';')[0];assert(sessionCookie);

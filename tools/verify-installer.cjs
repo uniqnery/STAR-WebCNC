@@ -1,6 +1,7 @@
 // Disposable installation-test instance. Does not read the development .env or contact CNCs.
 const fs = require('node:fs'), path = require('node:path'), { spawn, execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
+const { readReleaseCredentials, assertPublicPayload } = require('./hq-registration.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const product = require('../installer/product.json');
 const root = path.resolve(__dirname, '..'), fixture = path.join(root, 'output', 'installation-smoke', 'fixture-' + product.version);
@@ -25,8 +26,8 @@ async function ready() {
 async function main() {
   const packagedHash = require(path.join(payload, 'product.json')).hqRegistrationCodeHash;
   if (!/^[a-f0-9]{64}$/.test(packagedHash || '')) throw new Error('HQ_REGISTRATION_VERIFIER_MISSING');
-  require('./hq-registration.cjs').readPrivateCode(root, packagedHash);
-  require('./hq-registration.cjs').assertPublicPayload(root, payload, packagedHash);
+  const credentials = readReleaseCredentials(root);
+  assertPublicPayload(payload, credentials, packagedHash);
   require('./verify-runtime-dependencies.cjs').auditPayload(path.join(payload, 'releases', product.version, 'server'));
   if (fs.existsSync(fixture) && !process.argv.includes('--resume')) throw new Error('Disposable fixture already exists; preserve its results or explicitly resume');
   fs.mkdirSync(fixture, { recursive: true });
@@ -49,7 +50,7 @@ async function main() {
   const html = await (await fetch(base + '/login')).text(); if (!html.includes('<div id="root"')) throw new Error('STATIC_WEB_MISSING'); checks.push('built web app served by packaged server');
   const username = 'install_test_' + randomBytes(4).toString('hex'), password = randomBytes(24).toString('hex');
   const post = (route, body) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const registration = await post('/api/auth/register', { username, displayName: '설치 시험', password, registrationCode: require('./hq-registration.cjs').readPrivateCode(root, require(path.join(app, 'product.json')).hqRegistrationCodeHash) });
+  const registration = await post('/api/auth/register', { username, displayName: '설치 시험', password, registrationCode: credentials.code });
   if (registration.status !== 201) throw new Error('ISOLATED_REGISTRATION_FAILED'); checks.push('HQ registration with separately held 12-character credential');
   let login = await post('/api/auth/login', { username, password, rememberMe: true });
   const result = await login.json(); if (!result.success || !result.data.accessToken) throw new Error('ISOLATED_LOGIN_FAILED');
@@ -139,7 +140,7 @@ async function main() {
   cli(['initialize', data]); start(); await ready();
   let wrongResetBlocked = false; try { cli(['reset', 'wrong-id']); } catch { wrongResetBlocked = true; }
   if (!wrongResetBlocked || !fs.existsSync(data)) throw new Error('RESET_CONFIRMATION_NOT_ENFORCED');
-  fs.writeFileSync(path.join(data, 'install-auth.ini'), '[Installation]\nKeyHash=' + fs.readFileSync(path.join(root, 'installer/install-key.sha256'), 'utf8').trim() + '\n');
+  fs.writeFileSync(path.join(data, 'install-auth.ini'), '[Installation]\nKeyHash=' + readReleaseCredentials(root).keyHash + '\n');
   // Simulate a broken generated file: cleanup must use independently checked ownership labels.
   fs.writeFileSync(path.join(data, 'compose.json'), '{damaged-test-file');
   const resetResult = JSON.parse(cli(['reset', oldId])); active = false;
