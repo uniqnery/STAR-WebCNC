@@ -59,19 +59,26 @@ function assess(app, metadata, dataDirectory, requestedMode = 'auto') {
   if (requestedMode === 'repair' && plan.installed.version !== metadata.version) throw Error('REPAIR_REQUIRES_SAME_VERSION');
   if (dataDirectory && path.resolve(dataDirectory).toLowerCase() !== path.resolve(data).toLowerCase()) throw Error('UPDATE_DATA_DIRECTORY_MISMATCH');
   let action = plan.installed.version === metadata.version ? 'repair' : 'update';
+  const installedMetadataFile = path.join(app, 'product.json');
+  const installedMetadata = fs.existsSync(installedMetadataFile) ? json(installedMetadataFile) : {};
+  const entries = plan.installed.version === metadata.version ? metadata.programFiles : installedMetadata.programFiles;
+  const integrity = inspectFiles(app, entries);
   const journal = path.join(data, 'install-operation.json');
   if (fs.existsSync(journal)) {
     const previous = json(journal);
     if (previous.installationId !== plan.installed.installationId) throw Error('UPDATE_JOURNAL_IDENTITY_MISMATCH');
     if (previous.stage !== 'healthy') {
-      if (previous.targetVersion !== metadata.version) throw Error('UPDATE_PREVIOUS_OPERATION_INCOMPLETE');
+      if (previous.targetVersion !== metadata.version) {
+        const untouched = previous.stage === 'preparing' && previous.fromVersion === plan.installed.version &&
+          versionPattern.test(previous.targetVersion) && compareVersions(metadata.version, previous.targetVersion) > 0 &&
+          !fs.existsSync(path.join(app, 'releases', previous.targetVersion)) && integrity.available &&
+          integrity.checked > 0 && integrity.changed.length === 0;
+        if (!untouched) throw Error('UPDATE_PREVIOUS_OPERATION_INCOMPLETE');
+      }
       action = 'retry';
     }
   }
-  const installedMetadataFile = path.join(app, 'product.json');
-  const installedMetadata = fs.existsSync(installedMetadataFile) ? json(installedMetadataFile) : {};
-  const entries = plan.installed.version === metadata.version ? metadata.programFiles : installedMetadata.programFiles;
-  return { ...plan, action, targetVersion: metadata.version, integrity: inspectFiles(app, entries) };
+  return { ...plan, action, targetVersion: metadata.version, integrity };
 }
 function verifyDatabase(app, plan) {
   const settings = json(path.join(plan.installed.data, 'installation.json'));
@@ -89,6 +96,38 @@ function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2)); fs.renameSync(file + '.tmp', file);
 }
+function verifyBackupArchive(installationId, dump) {
+  if (!/^[a-f0-9]{16}$/.test(installationId)) throw Error('UPDATE_BACKUP_IDENTITY_INVALID');
+  const stat = fs.lstatSync(dump);
+  if (!stat.isFile() || stat.size < 100) throw Error('DATABASE_BACKUP_EMPTY');
+  const input = fs.openSync(dump, 'r');
+  try {
+    // Consume the whole stream before decoding. pg_restore --list reads only the archive TOC.
+    const script = 'set -eu; f=$(mktemp); trap \'rm -f "$f"\' EXIT; cat > "$f"; pg_restore --file=/dev/null "$f"';
+    execFileSync('docker.exe', ['exec', '-i', 'smartthinkingpro-' + installationId + '-database-1', 'sh', '-c', script],
+      { stdio: [input, 'ignore', 'pipe'], windowsHide: true, timeout: 600000 });
+  } catch {
+    throw Error('DATABASE_BACKUP_INVALID');
+  } finally { fs.closeSync(input); }
+}
+
+function finishLegacyBackup(error, backupRoot, previousFolders, installed, started, validate = verifyBackupArchive) {
+  if (error.status !== 1 || !/Smart Thinking Pro: write (?:EOF|EPIPE)\. Check installation logs\./.test(String(error.stderr || ''))) throw error;
+  const fresh = fs.readdirSync(backupRoot, { withFileTypes: true }).filter(entry => entry.isDirectory() &&
+    !previousFolders.has(entry.name) && /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/.test(entry.name));
+  if (fresh.length !== 1) throw Error('UPDATE_LEGACY_BACKUP_NOT_UNIQUE');
+  const folder = path.join(backupRoot, fresh[0].name);
+  const settings = json(path.join(folder, 'installation.json'));
+  const dump = path.join(folder, 'database.dump');
+  const complete = path.join(folder, 'complete.json');
+  if (settings.id !== installed.installationId || Date.parse(started) > fs.statSync(dump).mtimeMs ||
+      fs.existsSync(complete) || !fs.existsSync(path.join(folder, 'schema.json')) ||
+      !fs.statSync(path.join(folder, 'templates')).isDirectory() || !fs.statSync(path.join(folder, 'files')).isDirectory())
+    throw Error('UPDATE_LEGACY_BACKUP_NOT_VERIFIABLE');
+  validate(installed.installationId, dump);
+  writeJson(complete, { version: installed.version, at: new Date().toISOString() });
+}
+
 function describe(plan) {
   const labels = { install: '신규 설치', reinstall: '보존 데이터 재설치 · 기동 시 DB 확인 필요', update: '기존 데이터 보존 업데이트', repair: '동일 버전 복구 설치', retry: '이전 설치 중단 후 재점검' };
   return `${labels[plan.action]}\n현재 버전: ${plan.installed?.version || '설치 기록 없음'}\n대상 버전: ${plan.targetVersion}\nDB 구조 변환: ${plan.migration ? '검증된 변환 적용 필요' : '없음'}\n프로그램 파일 검사: ${plan.integrity?.available ? `${plan.integrity.checked}개 확인 · 누락/변경 ${plan.integrity.changed.length}개` : '이전 설치의 검증 목록 없음 또는 신규 설치'}\n기존 설치는 백업 및 실제 DB 구조 확인 후 교체합니다.\n완료 여부는 프로그램 기동 후 Health Check로 확인합니다.`;
@@ -103,9 +142,17 @@ if (require.main === module) {
     if (inspect || !plan.installed) process.exit(0);
     verifyDatabase(app, plan);
     const journal = path.join(plan.installed.data, 'install-operation.json');
-    writeJson(journal, { installationId: plan.installed.installationId, fromVersion: plan.installed.version, targetVersion: metadata.version, stage: 'preparing', at: new Date().toISOString() });
-    // The old manager still enforces version ordering and takes a complete DB/files backup.
-    execFileSync(path.join(app, 'runtime/node.exe'), [path.join(app, 'runtime/manage.cjs'), 'prepare', metadata.version, plan.schema], { cwd: app, windowsHide: true, stdio: 'pipe', timeout: 240000 });
+    const backupRoot = path.join(plan.installed.data, 'backups');
+    const previousFolders = new Set(fs.readdirSync(backupRoot));
+    const started = new Date().toISOString();
+    writeJson(journal, { installationId: plan.installed.installationId, fromVersion: plan.installed.version, targetVersion: metadata.version, stage: 'preparing', at: started });
+    try {
+      execFileSync(path.join(app, 'runtime/node.exe'), [path.join(app, 'runtime/manage.cjs'), 'prepare', metadata.version, plan.schema],
+        { cwd: app, windowsHide: true, stdio: 'pipe', timeout: 900000 });
+    } catch (error) {
+      finishLegacyBackup(error, backupRoot, previousFolders, plan.installed, started);
+      console.log('Legacy backup was independently verified before file replacement.');
+    }
     // Older managers already create a validated data backup; the new manager also includes program files.
     const folders = fs.readdirSync(path.join(plan.installed.data, 'backups')).sort().reverse();
     const folder = folders.find(name => {
@@ -134,4 +181,4 @@ if (require.main === module) {
     console.error(code); process.exitCode = 1;
   }
 }
-module.exports = { updatePlan, assess, compareVersions, verifyDatabase, describe, inspectFiles };
+module.exports = { updatePlan, assess, compareVersions, verifyDatabase, describe, inspectFiles, verifyBackupArchive, finishLegacyBackup };

@@ -195,13 +195,7 @@ async function backup(i) {
       proc.on('error', reject); const output = pipeline(proc.stdout, fs.createWriteStream(path.join(folder, 'database.dump')));
       proc.on('exit', code => code === 0 ? output.then(resolve, reject) : reject(new Error('DATABASE_BACKUP_FAILED')));
     });
-    const dump = path.join(folder, 'database.dump');
-    if (fs.statSync(dump).size < 100) throw new Error('DATABASE_BACKUP_EMPTY');
-    await new Promise((resolve, reject) => {
-      const check = spawn('docker.exe', ['compose', '-p', i.project, '-f', path.join(i.data, 'compose.json'), 'exec', '-T', 'database', 'pg_restore', '--list'], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
-      check.on('error', reject); check.on('exit', code => code === 0 ? resolve() : reject(new Error('DATABASE_BACKUP_INVALID')));
-      pipeline(fs.createReadStream(dump), check.stdin).catch(reject);
-    });
+    require('./update-policy.cjs').verifyBackupArchive(i.settings.id, path.join(folder, 'database.dump'));
   }
   writeJson(path.join(folder, 'complete.json'), { version: readJson(installFile).version, at: new Date().toISOString() });
   console.log('Backup completed.');
