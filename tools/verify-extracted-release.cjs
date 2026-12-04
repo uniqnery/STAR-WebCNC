@@ -46,6 +46,21 @@ async function main(){
  assert.equal(fs.readFileSync(path.join(data,'network/cloudflare-token'),'utf8'),fake);assert(!fs.readFileSync(path.join(data,'installation.json'),'utf8').includes(fake));
  const auditDb=new(dep('@prisma/client').PrismaClient)({datasources:{db:{url:`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`}},log:[]});try{const audit=await auditDb.auditLog.findFirst({where:{action:'installation.configure'},orderBy:{createdAt:'desc'}});assert(audit);assert(!JSON.stringify(audit.params).includes(fake));assert.equal(audit.params.cloudflareTokenUpdated,true);}finally{await auditDb.$disconnect();}
  checks.push('HQ token save works in actual packaged API; credential absent from response/settings/audit and no tunnel published');
+ if(require(path.join(app,'runtime/update-policy.cjs')).compareVersions(product.version,'2.0.0.8')>=0){
+  const templateId='PMC-FILE-IMPORT-PROBE',messages=Array.from({length:5},(_,n)=>({id:'probe-'+n,pmcAddr:'R1.'+n,message:'파일 메시지 '+n}));
+  const fixtureTemplate={templateId,version:'1',name:'isolated PMC import',description:'',cncType:'FANUC',seriesName:'probe',systemInfo:{},axisConfig:{},pmcMap:{},interlockConfig:{},interlockModules:{},remoteControlInterlock:{},virtualPanel:{},panelLayout:[],topBarInterlock:{},offsetConfig:null,counterConfig:null,toolLifeConfig:null,schedulerConfig:{},pmcMessages:messages,capabilities:{},extraPmcAddrs:[]};
+  const file=path.join(data,'templates',templateId+'.json');fs.writeFileSync(file,JSON.stringify(fixtureTemplate));
+  async function restart(){cli(['stop']);active=false;if(child&&child.exitCode===null)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('PMC_STOP_TIMEOUT')),15000);child.once('exit',()=>{clearTimeout(timer);resolve();});});const log=fs.openSync(path.join(folder,'restart.log'),'a');child=spawn(path.join(app,'runtime/node.exe'),[path.join(app,'runtime/manage.cjs'),'run'],{cwd:app,windowsHide:true,stdio:['ignore',log,log]});child.unref();fs.closeSync(log);active=true;for(let n=0;n<150;n++){try{const h=await(await fetch(base+'/health',{signal:AbortSignal.timeout(1500)})).json();if(h.status==='ok'&&h.installationId===settings.id&&h.services.redis&&h.services.mqtt)return;}catch{}await new Promise(r=>setTimeout(r,1000));}throw Error('PMC_RESTART_TIMEOUT');}
+  await restart();
+  const probeDb=new(dep('@prisma/client').PrismaClient)({datasources:{db:{url:`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`}},log:[]});
+  try{
+   let saved=await probeDb.template.findUnique({where:{templateId}});assert.deepEqual(saved.pmcMessages,messages);
+   const id=saved.id;delete fixtureTemplate.pmcMessages;fs.writeFileSync(file,JSON.stringify(fixtureTemplate));await restart();
+   saved=await probeDb.template.findUnique({where:{templateId}});assert.equal(saved.id,id);assert.deepEqual(saved.pmcMessages,messages);
+   const code=await probeDb.globalSetting.findUnique({where:{key:'registration.operatorCode'}});assert.notEqual(code.value,initial);
+   checks.push('packaged server restart imports 5 PMC file messages; legacy omitted field preserves messages/UUID and changed company code survives restart');
+  }finally{await probeDb.$disconnect();}
+ }
  assert(!Object.hasOwn(settings,'hqRegistrationCode'));assert(!fs.readFileSync(path.join(data,'initial-registration.txt'),'utf8').includes('installation-specific code:'));
  const report={success:true,version:product.version,sourceCommit:product.sourceCommit,checks,fromActualExe:true,windowsWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }

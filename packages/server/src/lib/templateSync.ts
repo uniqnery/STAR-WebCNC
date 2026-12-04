@@ -10,6 +10,7 @@
 //   3. prisma/schema.prisma + migrate dev + generate
 //   4. routes/templates.ts (GET select, PUT jsonFields)
 //   5. Agent TemplateModel.cs
+//   6. 이 파일의 import(create/update)·export 및 templateSync 왕복 회귀 검사
 
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -50,7 +51,7 @@ type TemplateFileData = {
   counterConfig: unknown;
   toolLifeConfig: unknown;
   schedulerConfig: unknown;
-  pmcMessages: unknown;
+  pmcMessages?: unknown; // 구형 파일에서는 생략 가능; 기존 DB 값은 보존
   capabilities: unknown;
   extraPmcAddrs?: unknown;
 };
@@ -90,8 +91,14 @@ async function syncTemplateFiles(): Promise<void> {
           continue;
         }
 
-        // 필수 필드 + extraPmcAddrs 형식 검증
-        validateTemplateFields(data as Record<string, unknown>, file);
+        // Only file import supports legacy omission. An explicit [] still means clear.
+        const hasMessages = Object.hasOwn(data, 'pmcMessages');
+        validateTemplateFields({ ...data, ...(hasMessages ? {} : { pmcMessages: [] }) }, file);
+        if (hasMessages && (!Array.isArray(data.pmcMessages) || data.pmcMessages.some(entry =>
+          !entry || typeof entry !== 'object' || Array.isArray(entry)
+          || typeof entry.id !== 'string' || typeof entry.pmcAddr !== 'string' || typeof entry.message !== 'string'))) {
+          throw new Error(`[TemplateValidation] ${file}: pmcMessages must be an array of { id, pmcAddr, message } strings`);
+        }
 
         await prisma.template.upsert({
           where: { templateId: data.templateId },
@@ -114,6 +121,7 @@ async function syncTemplateFiles(): Promise<void> {
             counterConfig:         (data.counterConfig ?? Prisma.JsonNull) as Prisma.InputJsonValue,
             toolLifeConfig:        (data.toolLifeConfig ?? Prisma.JsonNull) as Prisma.InputJsonValue,
             schedulerConfig:       (data.schedulerConfig ?? {}) as Prisma.InputJsonValue,
+            ...(hasMessages ? { pmcMessages: data.pmcMessages as Prisma.InputJsonValue } : {}),
             capabilities:          (data.capabilities ?? {}) as Prisma.InputJsonValue,
             extraPmcAddrs:         (data.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
             isActive:              true,
@@ -138,6 +146,7 @@ async function syncTemplateFiles(): Promise<void> {
             counterConfig:         (data.counterConfig ?? Prisma.JsonNull) as Prisma.InputJsonValue,
             toolLifeConfig:        (data.toolLifeConfig ?? Prisma.JsonNull) as Prisma.InputJsonValue,
             schedulerConfig:       (data.schedulerConfig ?? {}) as Prisma.InputJsonValue,
+            pmcMessages:           (hasMessages ? data.pmcMessages : []) as Prisma.InputJsonValue,
             capabilities:          (data.capabilities ?? {}) as Prisma.InputJsonValue,
             extraPmcAddrs:         (data.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
             isActive:              true,
