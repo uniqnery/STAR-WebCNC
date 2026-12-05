@@ -5,13 +5,13 @@
   #error BuildOutput is required
 #endif
 #ifndef ProductVersion
-  #define ProductVersion "2.0.0.10"
+  #define ProductVersion "2.0.0.11"
 #endif
 #ifndef ProductDisplayName
-  #define ProductDisplayName "Smart Thinking Pro 2.0.0.10"
+  #define ProductDisplayName "Smart Thinking Pro 2.0.0.11"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "SmartThinkingPro-2.0.0.10"
+  #define InstallerBaseName "SmartThinkingPro-2.0.0.11"
 #endif
 #ifndef InstallKeyHash
   #error InstallKeyHash is required; plaintext keys must never be passed to the compiler
@@ -80,6 +80,7 @@ var
   KeyPage: TInputQueryWizardPage;
   InspectionPage: TWizardPage;
   InspectionText: TNewStaticText;
+  InspectionProgress: TOutputMarqueeProgressWizardPage;
   ExistingRoot: String;
   ExistingData: String;
   ResultCode: Integer;
@@ -139,6 +140,7 @@ begin
   InspectionText.Width := InspectionPage.SurfaceWidth;
   InspectionText.Height := InspectionPage.SurfaceHeight;
   InspectionText.Caption := '데이터 저장 폴더를 선택하면 점검 결과가 표시됩니다.';
+  InspectionProgress := CreateOutputMarqueeProgressPage('설치 환경 점검 중', '설치 환경을 확인하고 있습니다. 잠시 기다려 주세요.');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -149,6 +151,7 @@ end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var Uninstaller, Arguments, ReportPath: String; ReportText: AnsiString;
+  ShowProgress, InspectionSucceeded: Boolean;
 begin
   Result := True;
   if (CurPageID = MaintenancePage.ID) and (MaintenancePage.SelectedValueIndex > 0) and not FileExists(ExistingRoot + '\install.json') then begin
@@ -172,12 +175,20 @@ begin
       MsgBox('기존 데이터 폴더를 유지하세요. 데이터 이전은 별도 절차가 필요합니다.', mbError, MB_OK); Result := False;
     end;
     if not Result then exit;
-    ExtractTemporaryFile('node.exe');
-    ExtractTemporaryFile('update-policy.cjs');
-    ExtractTemporaryFile('product.json');
-    ReportPath := ExpandConstant('{tmp}\installation-inspection.txt');
-    Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" --inspect "' + WizardDirValue + '" "' + ExpandConstant('{tmp}\product.json') + '" "' + ReportPath + '" "' + DataDirectory('') + '" ' + RequestedMode;
-    if (not Exec(ExpandConstant('{tmp}\node.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then begin
+    ShowProgress := not WizardSilent;
+    if ShowProgress then InspectionProgress.Show;
+    try
+      if ShowProgress then InspectionProgress.Animate;
+      ExtractTemporaryFile('node.exe');
+      ExtractTemporaryFile('update-policy.cjs');
+      ExtractTemporaryFile('product.json');
+      ReportPath := ExpandConstant('{tmp}\installation-inspection.txt');
+      Arguments := '"' + ExpandConstant('{tmp}\update-policy.cjs') + '" --inspect "' + WizardDirValue + '" "' + ExpandConstant('{tmp}\product.json') + '" "' + ReportPath + '" "' + DataDirectory('') + '" ' + RequestedMode;
+      InspectionSucceeded := Exec(ExpandConstant('{tmp}\node.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+    finally
+      if ShowProgress then InspectionProgress.Hide;
+    end;
+    if not InspectionSucceeded then begin
       ReportText := '설치 상태 점검에 실패했습니다. 기존 파일은 교체하지 않았습니다.';
       LoadStringFromFile(ReportPath, ReportText);
       MsgBox(UTF8Decode(ReportText), mbError, MB_OK); Result := False; exit;

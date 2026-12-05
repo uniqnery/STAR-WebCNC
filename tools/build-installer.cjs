@@ -41,6 +41,8 @@ function buildPackage() {
   }
   fs.mkdirSync(path.join(root, 'output'), { recursive: true });
   fs.writeFileSync(logFile, 'Smart Thinking Pro installation-test build\n');
+  console.log('Checking installer backup and interrupted-update regressions...');
+  run(process.execPath, ['--test', 'tools/update-backup.test.cjs']);
   if (fs.existsSync(build)) throw new Error('Build directory already exists. Preserve the previous artifact and choose a clean output/installer-build directory.');
   fs.mkdirSync(dependency, { recursive: true });
   console.log('Building API and static web app...');

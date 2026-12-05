@@ -2,8 +2,7 @@ import { Router, text } from 'express';
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { once } from 'node:events';
 import { authenticate } from '../middleware/auth';
 import { prisma } from '../lib/prisma';
 import { cameraSource, legacyCameraId, type CameraSource } from '../lib/cameraSources';
@@ -70,17 +69,51 @@ router.post('/:id/hls/session', authenticate, enabled, (req, res) => {
 router.get('/:id/hls/:asset', mediaCookie, authenticate, enabled, async (req, res) => {
   if (!hlsAsset.test(req.params.asset)) return res.sendStatus(404);
   const abort = new AbortController();
-  res.once('close', () => abort.abort());
+  const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]);
+  const onClose = () => abort.abort();
+  res.once('close', onClose);
   try {
-    const url = new URL(`http://127.0.0.1:${process.env.CAMERA_HLS_PORT || 8888}/${(res.locals.cameraSource as CameraSource).path}/${req.params.asset}`);
+    const url = new URL('http://127.0.0.1:' + (process.env.CAMERA_HLS_PORT || 8888) + '/' +
+      (res.locals.cameraSource as CameraSource).path + '/' + req.params.asset);
     for (const key of ['session', '_HLS_msn', '_HLS_part', '_HLS_skip']) if (typeof req.query[key] === 'string') url.searchParams.set(key, req.query[key] as string);
-    const upstream = await fetch(url, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) });
-    if (!upstream.ok || !upstream.body) { await upstream.body?.cancel(); return res.sendStatus(502); }
+    const upstream = await fetch(url, { signal });
+    if (!upstream.ok || !upstream.body) {
+      await upstream.body?.cancel();
+      if (!res.destroyed) res.sendStatus(502);
+      return;
+    }
     const contentType = upstream.headers.get('content-type');
     if (contentType) res.setHeader('Content-Type', contentType);
-    // Forward parts as they arrive instead of waiting for a complete response buffer.
-    await pipeline(Readable.fromWeb(upstream.body as never), res);
-  } catch { if (!res.destroyed && !res.headersSent) res.sendStatus(502); }
+    // Read the fetch body directly so a rejected read stays in this request.
+    const reader = upstream.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!res.write(value)) await once(res, 'drain', { signal });
+      }
+      res.end();
+    } finally {
+      reader.releaseLock();
+    }
+  } catch (error) {
+    if (abort.signal.aborted || res.destroyed) return;
+    console.warn('[Camera HLS] asset request failed', {
+      at: new Date().toISOString(),
+      cameraId: req.params.id,
+      asset: req.params.asset,
+      reason: error instanceof Error ? error.name : 'UnknownError',
+    });
+    if (res.headersSent) res.destroy();
+    else {
+      res.removeHeader('Content-Type');
+      res.sendStatus(502);
+    }
+  } finally {
+    res.off('close', onClose);
+    // Release the upstream socket on partial responses and downstream write failures.
+    abort.abort();
+  }
 });
 router.post('/:id/rtc', authenticate, enabled, text({ type: 'application/sdp', limit: '128kb' }), async (req, res) => {
   if (mediaSettings().mode !== 'webrtc') return res.sendStatus(404);

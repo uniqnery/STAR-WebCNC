@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import express from 'express';
+import { once } from 'node:events';
+import { WebSocket, WebSocketServer } from 'ws';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 const mock = vi.hoisted(() => ({ account: vi.fn(), settings: vi.fn(), mode: 'webrtc', turnUrl: 'turns:camera.example.test:10000?transport=tcp' }));
@@ -50,4 +52,72 @@ it('deletes only the session owned by the requesting account', async () => {
 it('rejects disabled cameras and unsafe HLS asset paths', async () => {
   expect((await request('/hls/private.env')).status).toBe(404);
   mock.settings.mockResolvedValue({ value: '[]' }); expect((await request('/playback')).status).toBe(404);
+});
+
+it('returns a camera-only error when the upstream times out before sending any media bytes', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+    start(controller) { setTimeout(() => controller.error(new DOMException('upstream timeout', 'TimeoutError')), 35); },
+  }), { headers: { 'Content-Type': 'video/mp4' } })));
+  expect((await request('/hls/part.m4s')).status).toBe(502);
+  expect((await request('/playback')).status).toBe(200);
+});
+
+it('ends only the failed HLS response when a timeout follows a streamed chunk', async () => {
+  let timeOut = () => {};
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2, 3]));
+      timeOut = () => controller.error(new DOMException('upstream timeout', 'TimeoutError'));
+    },
+  }), { headers: { 'Content-Type': 'video/mp4' } })));
+  const wsServer = new WebSocketServer({ server, path: '/camera-test-ws' });
+  wsServer.on('connection', connection => connection.on('message', message => connection.send(message)));
+  const socket = new WebSocket(base.replace(/^http(.*)\/camera\/[^/]+$/, 'ws$1/camera-test-ws'));
+  try {
+    await once(socket, 'open');
+    const response = await request('/hls/part.m4s');
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    expect((await reader.read()).value).toEqual(new Uint8Array([1, 2, 3]));
+    timeOut();
+    await expect(reader.read()).rejects.toThrow();
+    expect((await request('/playback')).status).toBe(200);
+    const echo = once(socket, 'message');
+    socket.send('still-open');
+    expect(String((await echo)[0])).toBe('still-open');
+  } finally {
+    socket.terminate();
+    await new Promise<void>(resolve => wsServer.close(() => resolve()));
+  }
+});
+
+it('forwards the HLS query and all media bytes on success', async () => {
+  const upstream = vi.fn(async (_url: URL) => new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'video/mp4' } }));
+  vi.stubGlobal('fetch', upstream);
+  const response = await request('/hls/part.m4s?_HLS_msn=7&_HLS_part=2&unexpected=ignore');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toBe('video/mp4');
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+  const url = new URL(String(upstream.mock.calls[0][0]));
+  expect([...url.searchParams.entries()]).toEqual([['_HLS_msn', '7'], ['_HLS_part', '2']]);
+});
+
+it('cancels the upstream when the viewing client disconnects', async () => {
+  let sawAbort: () => void = () => {};
+  const aborted = new Promise<void>(resolve => { sawAbort = resolve; });
+  vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1]));
+      init.signal!.addEventListener('abort', () => {
+        controller.error(init.signal!.reason);
+        sawAbort();
+      }, { once: true });
+    },
+  }))));
+  const client = new AbortController();
+  const response = await request('/hls/part.m4s', { signal: client.signal });
+  await response.body!.getReader().read();
+  client.abort();
+  await aborted;
+  expect((await request('/playback')).status).toBe(200);
 });

@@ -6,6 +6,8 @@ const root=path.resolve(__dirname,'..'), payload=path.resolve(process.env.STP_NE
 const baseline=path.resolve(process.env.STP_TEST3_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const product=JSON.parse(fs.readFileSync(path.join(payload,'product.json'))),baselineProduct=JSON.parse(fs.readFileSync(path.join(baseline,'product.json')));
 if(product.version===baselineProduct.version)throw Error('UPDATE_VERIFICATION_REQUIRES_DIFFERENT_BASELINE_VERSION');
+const {compareVersions}=require(path.join(payload,'runtime/update-policy.cjs'));
+const exerciseLegacyBackupPipe=baselineProduct.version==='2.0.0.6' && compareVersions(product.version,'2.0.0.10')>=0;
 const baselineHash=crypto.createHash('sha256').update(fs.readFileSync(path.join(baseline,'releases',baselineProduct.version,'schema.sql'))).digest('hex');
 const folder=path.join(root,'output/update-smoke',crypto.randomUUID()),app=path.join(folder,'Program With Spaces'),data=path.join(folder,'Data With Spaces');
 const checks=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));let settings,daemon,active=false;
@@ -25,7 +27,7 @@ function start(){const fd=fs.openSync(path.join(folder,'daemon.log'),'a');daemon
 async function ready(){for(let n=0;n<120;n++){let state;try{state=JSON.parse(fs.readFileSync(path.join(data,'status.json')));}catch{}if(state?.stage==='failed')throw Error('UPDATED_SERVER_FAILED: '+state.message);try{const r=await fetch(`http://127.0.0.1:${settings.ports.web}/health`,{signal:AbortSignal.timeout(1500)}),h=await r.json();if(r.ok&&h.installationId===settings.id&&h.services.redis&&h.services.mqtt)return;}catch{}await sleep(1000);}throw Error('UPDATED_SERVER_TIMEOUT');}
 async function main(){
  fs.mkdirSync(folder,{recursive:true});fs.cpSync(baseline,app,{recursive:true});cli(['initialize',data]);settings=JSON.parse(fs.readFileSync(path.join(data,'installation.json')));if(process.env.STP_TEST_PORT_BASE){settings.ports=await require(path.join(app,'runtime/deployment.cjs')).selectPorts(Number(process.env.STP_TEST_PORT_BASE),10);fs.writeFileSync(path.join(data,'installation.json'),JSON.stringify(settings));cli(['initialize',data]);}start();
- for(let n=0;!fs.existsSync(path.join(data,'schema.json'));n++){if(n>100)throw Error('OLD_SCHEMA_TIMEOUT');await sleep(1000);}
+ for(let n=0;!fs.existsSync(path.join(data,'schema.json'));n++){if(n>(exerciseLegacyBackupPipe?180:100))throw Error('OLD_SCHEMA_TIMEOUT');await sleep(1000);}
  await ready();
  // Version 6 records initial-install completion after schema creation and health readiness.
  // Do not simulate an interrupted baseline install by stopping at the schema marker alone.
@@ -51,13 +53,29 @@ async function main(){
   production=await oldDb.productionLog.create({data:{machineId:machine.id,programNo:'O1234',startTime:new Date(),endTime:new Date(),cycleTime:6,partsCount:7,status:'completed',productionName:'유지할 생산품'}});
   if(require(path.join(payload,'runtime/update-policy.cjs')).compareVersions(product.version,'2.0.0.8')>=0)
    pmcProbe=await oldDb.template.create({data:{templateId:'PMC-UPDATE-IMPORT-PROBE',version:'1',name:'isolated PMC upgrade probe',cncType:'FANUC',seriesName:'probe'}});
+  if(exerciseLegacyBackupPipe){
+   // Force a custom-format dump larger than the pipe buffer using only disposable, synthetic rows.
+   for(let batch=0;batch<8;batch++){
+    const rows=Array.from({length:100},(_,index)=>({key:'test.backup.'+(batch*100+index),value:crypto.randomBytes(2048).toString('hex')}));
+    await oldDb.globalSetting.createMany({data:rows});
+   }
+  }
  }finally{await oldDb.$disconnect();}
  fs.writeFileSync(path.join(data,'files','retain.txt'),'existing-customer-file');fs.writeFileSync(path.join(data,'templates','keep.json'),JSON.stringify({preserve:true}));
  const probeMessages=Array.from({length:5},(_,n)=>({id:'upgrade-'+n,pmcAddr:'R1.'+n,message:'PMC upgrade message '+n}));
  if(pmcProbe)fs.writeFileSync(path.join(data,'templates','pmc-probe.json'),JSON.stringify({...pmcProbe,pmcMessages:probeMessages}));
+ if(exerciseLegacyBackupPipe){
+  const interrupted={installationId:settings.id,fromVersion:baselineProduct.version,targetVersion:'2.0.0.9',stage:'preparing',at:new Date().toISOString()};
+  fs.writeFileSync(path.join(data,'install-operation.json'),JSON.stringify(interrupted));
+ }
  const containersBefore=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();
  // Execute the exact preflight script and metadata embedded into the new EXE.
- execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',timeout:600000});checks.push(baselineProduct.version+' preflight and complete pre-update backup');
+ const preflight=execFileSync(path.join(payload,'runtime/node.exe'),[path.join(payload,'runtime/update-policy.cjs'),app,path.join(payload,'product.json')],{windowsHide:true,stdio:'pipe',encoding:'utf8',timeout:900000});
+ if(exerciseLegacyBackupPipe){
+  assert(preflight.includes('Legacy backup was independently verified before file replacement.'),'LEGACY_PIPE_RECOVERY_NOT_EXERCISED');
+  checks.push('interrupted 2.0.0.9 journal and large legacy backup pipe failure recovered before replacement');
+ }
+ checks.push(baselineProduct.version+' preflight and complete pre-update backup');
  fs.cpSync(payload,app,{recursive:true});cli(['initialize',data]);start();await ready();checks.push(baselineHash===product.schemaHash?'new server ready with unchanged database schema':'new server ready after the verified schema migration');
  const newDep=createRequire(path.join(app,'releases',product.version,'server/package.json')),db=new(newDep('@prisma/client').PrismaClient)({datasources:{db:{url}},log:[]});
  try{
@@ -92,6 +110,6 @@ async function main(){
  checks.push('actual pg_restore into an independent database restores complete pre-update schema and original data');
  const containersAfter=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).sort();assert.deepEqual(containersAfter,containersBefore);
  const current=docker(['ps','--format','{{.ID}}']).split(/\s+/);assert(original.every(id=>current.includes(id)));checks.push('existing development containers and fixture container IDs unchanged');
- const report={success:true,version:product.version,previousVersion:baselineProduct.version,sourceCommit:product.sourceCommit,checks,actualExeWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+ const report={success:true,version:product.version,previousVersion:baselineProduct.version,sourceCommit:product.sourceCommit,legacyBackupPipeVerified:exerciseLegacyBackupPipe,checks,actualExeWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }
 main().catch(e=>{fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,'failure.json'),JSON.stringify({checks,error:String(e.message).slice(0,1500)},null,2));console.error('Update verification failed; see '+path.join(folder,'failure.json'));process.exitCode=1;}).finally(()=>{if(active){try{cli(['stop']);}catch{daemon?.kill();}}if(settings){const ids=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).filter(Boolean);if(ids.length)docker(['stop','--time','20',...ids]);}});
