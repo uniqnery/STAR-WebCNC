@@ -4,7 +4,8 @@ import { create } from 'zustand';
 import { fileApi } from '../lib/api';
 
 // ── 설정값 ──
-export const TRANSFER_HISTORY_MAX = 100; // 전송 이력 최대 보관 개수 (FIFO)
+export const TRANSFER_HISTORY_MAX = 100; // 파일 작업 이력의 최신 표시 개수
+let fileHistoryRequest = 0;
 
 // ── 논리 경로 타입 ──
 export type LogicalRootType = 'SCHEDULER_REPO' | 'TRANSFER_SHARE' | 'CNC_LOCAL';
@@ -29,6 +30,7 @@ export type ConflictPolicy = 'OVERWRITE' | 'RENAME' | 'SKIP';
 
 export interface TransferJob {
   id: string;
+  machineId: string;
   fileName: string;
   direction: TransferDirection;
   status: 'PENDING' | 'TRANSFERRING' | 'DONE' | 'ERROR';
@@ -102,7 +104,7 @@ interface FileState {
   setSelectedCncFiles: (names: string[]) => void;
   uploadToShare: (fileName: string, size: number) => void;
   deleteFromShare: (fileNames: string[], machineId?: string) => Promise<void>;
-  loadFileHistory: (machineId: string) => Promise<void>;
+  loadFileHistory: () => Promise<void>;
   upsertFileHistory: (item: FileOperationHistoryItem) => void;
   startTransfer: (direction: TransferDirection, fileNames: string[], machineId: string, userName: string, path?: number, targetProgramNos?: Record<string, string>, forceOverwrite?: boolean) => void;
   completeTransfer: (jobId: string) => void;
@@ -154,26 +156,35 @@ export const useFileStore = create<FileState>((set, get) => ({
   },
 
   
-  loadFileHistory: async (machineId) => {
-    if (!machineId) return;
+  loadFileHistory: async () => {
+    const request = ++fileHistoryRequest;
+    const original = get().fileHistory;
     set({ fileHistoryLoading: true });
     try {
-      const res = await fileApi.getFileHistory(machineId, TRANSFER_HISTORY_MAX);
+      const res = await fileApi.getFileHistory(TRANSFER_HISTORY_MAX);
+      if (request !== fileHistoryRequest) return;
+      if (!res.success) throw new Error(res.error?.message ?? '파일 작업 이력 조회 실패');
       const data = res.data as { items?: FileOperationHistoryItem[] } | FileOperationHistoryItem[] | undefined;
       const items = Array.isArray(data) ? data : data?.items ?? [];
-      set((state) => ({
-        // A history request may have started before the completion event arrived.
-        fileHistory: items.map((item) => {
-          const current = state.fileHistory.find((entry) => entry.id === item.id);
-          return item.status === 'PENDING' && current && current.status !== 'PENDING' ? current : item;
-        }),
-        fileHistoryLoading: false,
-      }));
+      set(state => {
+        const merged = new Map(items.map(item => [item.id, item]));
+        const previous = new Set(original);
+        for (const item of state.fileHistory) {
+          const fromServer = merged.get(item.id);
+          if ((!previous.has(item) && !fromServer) || (fromServer?.status === 'PENDING' && item.status !== 'PENDING')) {
+            merged.set(item.id, item);
+          }
+        }
+        return {
+          fileHistory: [...merged.values()].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)).slice(0, TRANSFER_HISTORY_MAX),
+          fileHistoryLoading: false,
+        };
+      });
       return;
     } catch (err) {
       console.error('loadFileHistory failed:', err);
     }
-    set({ fileHistoryLoading: false });
+    if (request === fileHistoryRequest) set({ fileHistoryLoading: false });
   },
 
   upsertFileHistory: (item) => {
@@ -213,14 +224,14 @@ export const useFileStore = create<FileState>((set, get) => ({
     const response = await fileApi.uploadRepoFile(machineId, file);
     if (!response.success) throw new Error(response.error?.message ?? '파일 업로드 실패');
     await get().loadRepoFiles(machineId, pathKey);
-    void get().loadFileHistory(machineId);
+    void get().loadFileHistory();
   },
 
   deleteFromRepo: async (machineId, pathKey, fileNames) => {
     const response = await fileApi.deleteFiles('SCHEDULER_REPO', machineId, fileNames, pathKey);
     if (!response.success) throw new Error(response.error?.message ?? '파일 삭제 실패');
     await get().loadRepoFiles(machineId, pathKey);
-    void get().loadFileHistory(machineId);
+    void get().loadFileHistory();
   },
 
   // ── 트랜스퍼 액션 ──
@@ -309,7 +320,7 @@ export const useFileStore = create<FileState>((set, get) => ({
     }));
     try {
       await fileApi.deleteFiles('TRANSFER_SHARE', machineId, fileNames);
-      if (machineId) void get().loadFileHistory(machineId);
+      void get().loadFileHistory();
     } catch (err) {
       console.error('[fileStore] deleteFromShare failed:', err);
     }
@@ -320,6 +331,7 @@ export const useFileStore = create<FileState>((set, get) => ({
     const jobs: TransferJob[] = fileNames.map((fileName) => ({
       id: `transfer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       fileName,
+      machineId,
       direction,
       status: 'PENDING' as const,
       progress: 0,
@@ -345,7 +357,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       .transfer(machineId, direction, fileNames, 'OVERWRITE', path, targetProgramNos, forceOverwrite)
       .then((res) => {
         if (res.success) {
-          void get().loadFileHistory(machineId);
+          void get().loadFileHistory();
           if (direction === 'PC_TO_CNC') {
             // PC→CNC: 서버가 명령을 접수하면 진행 중으로 유지하고 Agent 결과 이벤트에서 완료 처리
             set((state) => ({
@@ -468,7 +480,7 @@ export const useFileStore = create<FileState>((set, get) => ({
       const root = viewer.sourceRoot;
       const machineId = viewer.machineId || '';
       await fileApi.writeFile(root, machineId, viewer.fileName, viewer.content, viewer.pathKey);
-      if (machineId) void get().loadFileHistory(machineId);
+      void get().loadFileHistory();
     } catch { /* ignore — content already in state */ }
     set((state) => ({
       viewer: { ...state.viewer, dirty: false },

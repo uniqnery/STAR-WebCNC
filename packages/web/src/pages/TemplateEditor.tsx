@@ -49,11 +49,11 @@ function PmcAddressField({ label, description, value, onChange }: {
   if (value === null) {
     return (
       <div className="flex items-center gap-3 py-1.5">
-        <span className="w-36 text-xs text-gray-400 truncate" title={description}>{label}</span>
+        <span className="w-36 text-xs text-slate-600 truncate" title={description}>{label}</span>
         <span className="text-xs text-gray-600 italic">미설정</span>
         <button
           onClick={() => onChange({ type: 'R', address: 0, bit: 0, dataType: 'bit' })}
-          className="px-2 py-0.5 text-[10px] bg-gray-700 text-gray-300 rounded hover:bg-gray-600"
+          className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded hover:bg-slate-100"
         >+ 설정</button>
         {description && <span className="text-[10px] text-gray-600 truncate">{description}</span>}
       </div>
@@ -62,11 +62,11 @@ function PmcAddressField({ label, description, value, onChange }: {
 
   return (
     <div className="flex items-center gap-2 py-1.5">
-      <span className="w-36 text-xs text-gray-300 truncate" title={description}>{label}</span>
+      <span className="w-36 text-xs text-slate-700 truncate" title={description}>{label}</span>
       <select
         value={value.type}
         onChange={e => onChange({ ...value, type: e.target.value as PmcAddress['type'] })}
-        className="w-14 px-1 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white"
+        className="w-14 px-1 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900"
       >
         {PMC_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
       </select>
@@ -74,7 +74,7 @@ function PmcAddressField({ label, description, value, onChange }: {
         type="number"
         value={value.address}
         onChange={e => onChange({ ...value, address: Number(e.target.value) })}
-        className="w-20 px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white font-mono [appearance:textfield]"
+        className="w-20 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900 font-mono [appearance:textfield]"
         placeholder="주소"
       />
       <span className="text-gray-500 text-xs">.</span>
@@ -85,18 +85,18 @@ function PmcAddressField({ label, description, value, onChange }: {
         value={value.bit}
         onChange={e => onChange({ ...value, bit: Number(e.target.value) })}
         disabled={value.dataType !== 'bit'}
-        className="w-10 px-1 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white font-mono disabled:opacity-40 [appearance:textfield]"
+        className="w-10 px-1 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900 font-mono disabled:opacity-40 [appearance:textfield]"
       />
       <select
         value={value.dataType}
         onChange={e => onChange({ ...value, dataType: e.target.value as PmcAddress['dataType'] })}
-        className="w-16 px-1 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white"
+        className="w-16 px-1 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900"
       >
         {DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
       </select>
       <button
         onClick={() => onChange(null)}
-        className="px-1.5 py-0.5 text-[10px] text-red-400 hover:text-red-300"
+        className="px-1.5 py-0.5 text-[10px] text-red-700 hover:text-red-300"
         title="제거"
       >x</button>
     </div>
@@ -111,16 +111,16 @@ function CollapsibleSection({ title, expanded, onToggle, children }: {
   children: ReactNode;
 }) {
   return (
-    <div className="mb-3 bg-gray-800 rounded-lg overflow-hidden">
+    <div className="mb-3 bg-white rounded-lg overflow-hidden">
       <button
         onClick={onToggle}
-        className="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold text-gray-200 hover:bg-gray-750"
+        className="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-slate-100"
       >
         <span className="text-[10px] text-gray-500">{expanded ? '▼' : '▶'}</span>
         {title}
       </button>
       {expanded && (
-        <div className="px-4 pb-4 border-t border-gray-700">
+        <div className="px-4 pb-4 border-t border-slate-200">
           {children}
         </div>
       )}
@@ -135,13 +135,13 @@ function TextInput({ label, value, onChange, placeholder, mono, wide }: {
 }) {
   return (
     <div className={wide ? 'col-span-2' : ''}>
-      <label className="block text-xs font-medium text-gray-400 mb-1">{label}</label>
+      <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
       <input
         type="text"
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`w-full px-3 py-2 text-sm bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 ${mono ? 'font-mono' : ''}`}
+        className={`w-full px-3 py-2 text-sm bg-slate-100 border border-slate-300 rounded-lg text-white placeholder-gray-500 ${mono ? 'font-mono' : ''}`}
       />
     </div>
   );
@@ -153,14 +153,14 @@ function NumberInput({ label, value, onChange, min, max }: {
 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-gray-400 mb-1">{label}</label>
+      <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
       <input
         type="number"
         value={value}
         onChange={e => onChange(Number(e.target.value))}
         min={min}
         max={max}
-        className="w-full px-3 py-2 text-sm bg-gray-700 border border-gray-600 rounded-lg text-white font-mono [appearance:textfield]"
+        className="w-full px-3 py-2 text-sm bg-slate-100 border border-slate-300 rounded-lg text-slate-900 font-mono [appearance:textfield]"
       />
     </div>
   );
@@ -173,12 +173,12 @@ function Toggle({ label, value, onChange, description }: {
   return (
     <div className="flex items-center justify-between py-1.5">
       <div>
-        <span className="text-sm text-gray-200">{label}</span>
+        <span className="text-sm text-slate-800">{label}</span>
         {description && <p className="text-[10px] text-gray-500">{description}</p>}
       </div>
       <button
         onClick={() => onChange(!value)}
-        className={`relative w-10 h-5 rounded-full transition-colors ${value ? 'bg-blue-600' : 'bg-gray-600'}`}
+        className={`relative w-10 h-5 rounded-full transition-colors ${value ? 'bg-blue-600' : 'bg-slate-200'}`}
       >
         <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${value ? 'translate-x-5' : ''}`} />
       </button>
@@ -202,12 +202,12 @@ function TagInput({ label, tags, onChange, placeholder }: {
 
   return (
     <div>
-      <label className="block text-xs font-medium text-gray-400 mb-1">{label}</label>
-      <div className="flex flex-wrap items-center gap-1 p-2 bg-gray-700 border border-gray-600 rounded-lg min-h-[36px]">
+      <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
+      <div className="flex flex-wrap items-center gap-1 p-2 bg-slate-100 border border-slate-300 rounded-lg min-h-[36px]">
         {tags.map(tag => (
-          <span key={tag} className="flex items-center gap-1 px-2 py-0.5 text-xs bg-gray-600 text-gray-200 rounded">
+          <span key={tag} className="flex items-center gap-1 px-2 py-0.5 text-xs bg-slate-200 text-slate-800 rounded">
             {tag}
-            <button onClick={() => onChange(tags.filter(t => t !== tag))} className="text-gray-400 hover:text-red-400">x</button>
+            <button onClick={() => onChange(tags.filter(t => t !== tag))} className="text-slate-600 hover:text-red-400">x</button>
           </span>
         ))}
         <input
@@ -217,7 +217,7 @@ function TagInput({ label, tags, onChange, placeholder }: {
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }}
           onBlur={addTag}
           placeholder={tags.length === 0 ? placeholder : ''}
-          className="flex-1 min-w-[60px] bg-transparent text-sm text-white outline-none placeholder-gray-500"
+          className="flex-1 min-w-[60px] bg-transparent text-sm text-slate-900 outline-none placeholder-gray-500"
         />
       </div>
     </div>
@@ -246,11 +246,11 @@ function SectionSystemInfo({ data, update }: { data: CncTemplate; update: (path:
   return (
     <div className="grid grid-cols-2 gap-4 pt-3">
       <div>
-        <label className="block text-xs font-medium text-gray-400 mb-1">CNC 제조사</label>
+        <label className="block text-xs font-medium text-slate-600 mb-1">CNC 제조사</label>
         <select
           value={si.cncType}
           onChange={e => update('systemInfo.cncType', e.target.value)}
-          className="w-full px-3 py-2 text-sm bg-gray-700 border border-gray-600 rounded-lg text-white"
+          className="w-full px-3 py-2 text-sm bg-slate-100 border border-slate-300 rounded-lg text-slate-900"
         >
           <option value="FANUC">FANUC</option>
           <option value="MITSUBISHI">MITSUBISHI</option>
@@ -259,6 +259,7 @@ function SectionSystemInfo({ data, update }: { data: CncTemplate; update: (path:
       </div>
       <TextInput label="컨트롤러 시리즈" value={si.seriesName} onChange={v => update('systemInfo.seriesName', v)} placeholder="0i-TF" />
       <TextInput label="장비 모델명" value={si.modelName} onChange={v => update('systemInfo.modelName', v)} placeholder="SB-20R2" />
+      <TextInput label="장비 사진 주소" value={si.photoUrl ?? ''} onChange={value => update('systemInfo.photoUrl', value)} placeholder="https://… 또는 /images/…" />
       <NumberInput label="계통 수 (Path)" value={si.maxPaths} onChange={v => update('systemInfo.maxPaths', v)} min={1} max={3} />
       <div className="col-span-2">
         <TagInput label="장착 옵션" tags={si.supportedOptions} onChange={v => update('systemInfo.supportedOptions', v)} placeholder="예: PMC-SA1 (Enter로 추가)" />
@@ -273,8 +274,8 @@ function SectionAxisConfig({ data, update }: { data: CncTemplate; update: (path:
   const maxPaths = data.systemInfo.maxPaths;
 
   const renderPath = (pathKey: string, cfg: typeof ac.path1, label: string, disabled?: boolean) => (
-    <div key={pathKey} className={`p-3 bg-gray-750 rounded-lg ${disabled ? 'opacity-40' : ''}`}>
-      <h4 className="text-xs font-semibold text-gray-300 mb-2">{label}</h4>
+    <div key={pathKey} className={`p-3 bg-slate-100 rounded-lg ${disabled ? 'opacity-40' : ''}`}>
+      <h4 className="text-xs font-semibold text-slate-700 mb-2">{label}</h4>
       {disabled ? (
         <p className="text-xs text-gray-500 italic">이 계통은 사용하지 않습니다 (maxPaths={maxPaths})</p>
       ) : (
@@ -338,11 +339,11 @@ function SectionPmcMap({ data, update }: { data: CncTemplate; update: (path: str
 
   const renderGroup = (groupKey: string, title: string, fields: [string, string][], obj: Record<string, PmcAddress | null>) => (
     <div key={groupKey} className="mb-2">
-      <button onClick={() => toggleSub(groupKey)} className="flex items-center gap-2 text-xs font-semibold text-gray-400 py-1.5 hover:text-gray-300">
+      <button onClick={() => toggleSub(groupKey)} className="flex items-center gap-2 text-xs font-semibold text-slate-600 py-1.5 hover:text-gray-300">
         <span className="text-[9px]">{sub[groupKey] ? '▼' : '▶'}</span> {title}
       </button>
       {sub[groupKey] && (
-        <div className="ml-2 border-l border-gray-700 pl-3">
+        <div className="ml-2 border-l border-slate-200 pl-3">
           {fields.map(([key, desc]) => (
             <PmcAddressField
               key={key}
@@ -377,17 +378,17 @@ function SectionSchedulerConfig({ data, update }: { data: CncTemplate; update: (
     <div className="space-y-4 pt-3">
       {/* COUNT / PRESET / CYCLE TIME */}
       <div>
-        <p className="text-xs text-gray-400 font-semibold mb-2 uppercase tracking-wide">카운트 / 프리셋 / 사이클타임</p>
+        <p className="text-xs text-slate-600 font-semibold mb-2 uppercase tracking-wide">카운트 / 프리셋 / 사이클타임</p>
         <div className="grid grid-cols-2 gap-4">
           {/* COUNT */}
-          <div className="col-span-2 grid grid-cols-2 gap-2 bg-gray-900/40 rounded p-3">
-            <p className="col-span-2 text-xs text-blue-400 font-medium mb-1">COUNT (현재 생산 수량)</p>
+          <div className="col-span-2 grid grid-cols-2 gap-2 bg-[var(--operator-canvas)]/40 rounded p-3">
+            <p className="col-span-2 text-xs text-blue-700 font-medium mb-1">COUNT (현재 생산 수량)</p>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-300 w-20 shrink-0">변수 타입</span>
+              <span className="text-xs text-slate-700 w-20 shrink-0">변수 타입</span>
               <select
                 value={cd.countVarType}
                 onChange={e => update('schedulerConfig.countDisplay.countVarType', e.target.value)}
-                className="flex-1 px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white"
+                className="flex-1 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900"
               >
                 <option value="macro">커스텀 변수 (#)</option>
                 <option value="pcode">P코드 (cnc_rdpmacro)</option>
@@ -396,14 +397,14 @@ function SectionSchedulerConfig({ data, update }: { data: CncTemplate; update: (
             <NumberInput label="변수 번호 (#)" value={cd.countMacroNo} onChange={v => update('schedulerConfig.countDisplay.countMacroNo', v)} />
           </div>
           {/* PRESET */}
-          <div className="col-span-2 grid grid-cols-2 gap-2 bg-gray-900/40 rounded p-3">
-            <p className="col-span-2 text-xs text-green-400 font-medium mb-1">PRESET (목표 수량)</p>
+          <div className="col-span-2 grid grid-cols-2 gap-2 bg-[var(--operator-canvas)]/40 rounded p-3">
+            <p className="col-span-2 text-xs text-green-800 font-medium mb-1">PRESET (목표 수량)</p>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-300 w-20 shrink-0">변수 타입</span>
+              <span className="text-xs text-slate-700 w-20 shrink-0">변수 타입</span>
               <select
                 value={cd.presetVarType}
                 onChange={e => update('schedulerConfig.countDisplay.presetVarType', e.target.value)}
-                className="flex-1 px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white"
+                className="flex-1 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900"
               >
                 <option value="macro">커스텀 변수 (#)</option>
                 <option value="pcode">P코드 (cnc_rdpmacro)</option>
@@ -412,11 +413,11 @@ function SectionSchedulerConfig({ data, update }: { data: CncTemplate; update: (
             <NumberInput label="변수 번호 (#)" value={cd.presetMacroNo} onChange={v => update('schedulerConfig.countDisplay.presetMacroNo', v)} />
           </div>
           {/* MACHINE COUNTER ENABLE */}
-          <div className="col-span-2 grid grid-cols-2 gap-2 bg-gray-900/40 rounded p-3">
-            <p className="col-span-2 text-xs text-yellow-400 font-medium mb-1">설비 자체 카운터 ON/OFF</p>
+          <div className="col-span-2 grid grid-cols-2 gap-2 bg-[var(--operator-canvas)]/40 rounded p-3">
+            <p className="col-span-2 text-xs text-amber-800 font-medium mb-1">설비 자체 카운터 ON/OFF</p>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-300 w-20 shrink-0">변수 타입</span>
-              <select value={cd.counterEnableVarType} onChange={e => update('schedulerConfig.countDisplay.counterEnableVarType', e.target.value)} className="flex-1 px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white">
+              <span className="text-xs text-slate-700 w-20 shrink-0">변수 타입</span>
+              <select value={cd.counterEnableVarType} onChange={e => update('schedulerConfig.countDisplay.counterEnableVarType', e.target.value)} className="flex-1 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900">
                 <option value="macro">커스텀 변수 (#)</option>
                 <option value="pcode">P코드 (cnc_rdpmacro)</option>
               </select>
@@ -426,16 +427,16 @@ function SectionSchedulerConfig({ data, update }: { data: CncTemplate; update: (
             <NumberInput label="OFF 값" value={cd.counterEnableOffValue} onChange={v => update('schedulerConfig.countDisplay.counterEnableOffValue', v)} />
           </div>
           {/* CYCLE TIME */}
-          <div className="col-span-2 grid grid-cols-2 gap-2 bg-gray-900/40 rounded p-3">
-            <p className="col-span-2 text-xs text-yellow-400 font-medium mb-1">CYCLE TIME (PMC D 어드레스)</p>
+          <div className="col-span-2 grid grid-cols-2 gap-2 bg-[var(--operator-canvas)]/40 rounded p-3">
+            <p className="col-span-2 text-xs text-amber-800 font-medium mb-1">CYCLE TIME (PMC D 어드레스)</p>
             <TextInput label="8비트 초 주소" value={cd.cycleTimeHmsStartAddr ?? ''} onChange={v => update('schedulerConfig.countDisplay.cycleTimeHmsStartAddr', v)} placeholder="D97" mono />
             {!cd.cycleTimeHmsStartAddr?.trim() && <TextInput label="PMC 주소" value={cd.cycleTimeAddr} onChange={v => update('schedulerConfig.countDisplay.cycleTimeAddr', v)} placeholder="D96" mono />}
             {!cd.cycleTimeHmsStartAddr?.trim() && <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-300 w-20 shrink-0">배수 (ms)</span>
+              <span className="text-xs text-slate-700 w-20 shrink-0">배수 (ms)</span>
               <select
                 value={cd.cycleTimeMultiplier}
                 onChange={e => update('schedulerConfig.countDisplay.cycleTimeMultiplier', Number(e.target.value))}
-                className="flex-1 px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded text-white"
+                className="flex-1 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900"
               >
                 <option value={4}>×4 ms (파라미터 11930=4ms)</option>
                 <option value={8}>×8 ms (파라미터 11930=8ms)</option>
@@ -447,12 +448,12 @@ function SectionSchedulerConfig({ data, update }: { data: CncTemplate; update: (
 
       {/* 스케줄러 신호 */}
       <div>
-        <p className="text-xs text-gray-400 font-semibold mb-2 uppercase tracking-wide">스케줄러 신호</p>
+        <p className="text-xs text-slate-600 font-semibold mb-2 uppercase tracking-wide">스케줄러 신호</p>
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
             <TextInput label="사이클 스타트 출력 *필수" value={sc.cycleStartAddr ?? ''} onChange={v => update('schedulerConfig.cycleStartAddr', v)} placeholder="R6105.4" mono />
             {!sc.cycleStartAddr && (
-              <p className="mt-1 text-xs text-red-400">미설정 시 스케줄러 START가 거부됩니다.</p>
+              <p className="mt-1 text-xs text-red-700">미설정 시 스케줄러 START가 거부됩니다.</p>
             )}
           </div>
           <TextInput label="M20 감지 주소" value={sc.m20Addr} onChange={v => update('schedulerConfig.m20Addr', v)} placeholder="R6002.4" mono />
@@ -540,7 +541,7 @@ function ToolPathTab({
       {/* ── 컬럼 정의 ── */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <h4 className="text-xs font-semibold text-gray-300">
+          <h4 className="text-xs font-semibold text-slate-700">
             컬럼 정의
             <span className="text-gray-500 font-normal ml-1.5 text-[10px]">변수 종류·번호 구조를 먼저 정의하세요</span>
           </h4>
@@ -559,16 +560,16 @@ function ToolPathTab({
                 기본 추가 (PRESET+COUNT)
               </button>
             )}
-            <button onClick={addCol} className="text-xs text-blue-400 hover:text-blue-300">+ 컬럼 추가</button>
+            <button onClick={addCol} className="text-xs text-blue-700 hover:text-blue-300">+ 컬럼 추가</button>
           </div>
         </div>
         {cols.length === 0 ? (
           <p className="text-xs text-gray-600 italic">컬럼이 없으면 공구별 변수 번호를 입력할 수 없습니다. 먼저 컬럼을 추가하세요.</p>
         ) : (
-          <div className="border border-gray-700 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
             <table className="w-full text-xs">
               <thead>
-                <tr className="bg-gray-800 border-b border-gray-700 text-[10px] text-gray-400">
+                <tr className="bg-white border-b border-slate-200 text-[10px] text-slate-600">
                   <th className="px-2 py-2 text-left w-24">Key</th>
                   <th className="px-2 py-2 text-left w-28">표시명</th>
                   <th className="px-2 py-2 text-left w-36">변수 종류</th>
@@ -580,14 +581,14 @@ function ToolPathTab({
               </thead>
               <tbody>
                 {cols.map((col, i) => (
-                  <tr key={i} className="border-b border-gray-800 last:border-0 hover:bg-gray-800/40">
+                  <tr key={i} className="border-b border-slate-200 last:border-0 hover:bg-slate-100/40">
                     <td className="px-2 py-1.5">
                       <input value={col.key} onChange={e => updateCol(i, { key: e.target.value })}
-                        className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white font-mono text-xs focus:border-blue-500 focus:outline-none" placeholder="preset" />
+                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 font-mono text-xs focus:border-blue-500 focus:outline-none" placeholder="preset" />
                     </td>
                     <td className="px-2 py-1.5">
                       <input value={col.label} onChange={e => updateCol(i, { label: e.target.value })}
-                        className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white text-xs focus:border-blue-500 focus:outline-none" placeholder="PRESET" />
+                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 text-xs focus:border-blue-500 focus:outline-none" placeholder="PRESET" />
                     </td>
                     <td className="px-2 py-1.5">
                       <select value={col.varType} onChange={e => {
@@ -595,7 +596,7 @@ function ToolPathTab({
                         // macro/pcode는 cnc_rdmacro → dataType 불필요, ddata만 byte/word/dword 선택
                         updateCol(i, { varType: vt, dataType: vt === 'ddata' ? (col.dataType ?? 'word') : undefined });
                       }}
-                        className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white text-xs focus:border-blue-500 focus:outline-none">
+                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 text-xs focus:border-blue-500 focus:outline-none">
                         {VAR_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </select>
                     </td>
@@ -604,7 +605,7 @@ function ToolPathTab({
                         <select
                           value={col.dataType ?? 'word'}
                           onChange={e => updateCol(i, { dataType: e.target.value as ToolLifeColumn['dataType'] })}
-                          className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white text-xs focus:border-blue-500 focus:outline-none"
+                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 text-xs focus:border-blue-500 focus:outline-none"
                         >
                           <option value="byte">byte (1)</option>
                           <option value="word">word (2)</option>
@@ -616,13 +617,13 @@ function ToolPathTab({
                     </td>
                     <td className="px-2 py-1.5 text-center">
                       <button onClick={() => updateCol(i, { readonly: !col.readonly })}
-                        className={`relative w-8 h-4 rounded-full transition-colors ${col.readonly ? 'bg-blue-600' : 'bg-gray-600'}`}>
+                        className={`relative w-8 h-4 rounded-full transition-colors ${col.readonly ? 'bg-blue-600' : 'bg-slate-200'}`}>
                         <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${col.readonly ? 'translate-x-4' : 'translate-x-0.5'}`} />
                       </button>
                     </td>
                     <td className="px-2 py-1.5">
                       <input value={col.unit ?? ''} onChange={e => updateCol(i, { unit: e.target.value || undefined })}
-                        className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white text-xs focus:border-blue-500 focus:outline-none" placeholder="회" />
+                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 text-xs focus:border-blue-500 focus:outline-none" placeholder="회" />
                     </td>
                     <td className="px-2 py-1.5 text-center">
                       <button onClick={() => removeCol(i)} className="text-red-500/60 hover:text-red-400 text-xs">✕</button>
@@ -638,13 +639,13 @@ function ToolPathTab({
       {/* ── 공구 목록 ── */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <h4 className="text-xs font-semibold text-gray-300">
+          <h4 className="text-xs font-semibold text-slate-700">
             공구 목록
             <span className="text-gray-600 font-normal ml-1">({entries.filter(e => !e.isSeparator).length}개)</span>
           </h4>
           <div className="flex gap-2">
-            <button onClick={addSeparator} className="text-xs text-gray-400 hover:text-gray-200 border border-gray-600 px-2 py-0.5 rounded">+ 구분선</button>
-            <button onClick={addEntry} className="text-xs text-blue-400 hover:text-blue-300">+ 공구 추가</button>
+            <button onClick={addSeparator} className="text-xs text-slate-600 hover:text-gray-200 border border-slate-300 px-2 py-0.5 rounded">+ 구분선</button>
+            <button onClick={addEntry} className="text-xs text-blue-700 hover:text-blue-300">+ 공구 추가</button>
           </div>
         </div>
 
@@ -653,16 +654,16 @@ function ToolPathTab({
             ⚠ 위 <span className="font-semibold">컬럼 정의</span>에서 PRESET, COUNT 등의 컬럼을 먼저 추가해야<br />공구별 변수 번호를 입력할 수 있습니다.
           </div>
         ) : entries.length === 0 ? (
-          <div className="border border-dashed border-gray-700 rounded-lg p-6 text-center text-gray-600 text-xs">
+          <div className="border border-dashed border-slate-200 rounded-lg p-6 text-center text-gray-600 text-xs">
             공구를 추가하세요
             <br />
-            <button onClick={addEntry} className="mt-2 text-blue-400 hover:text-blue-300 underline">+ 공구 추가</button>
+            <button onClick={addEntry} className="mt-2 text-blue-700 hover:text-blue-300 underline">+ 공구 추가</button>
           </div>
         ) : (
-          <div className="border border-gray-700 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
             <table className="w-full text-xs">
               <thead>
-                <tr className="bg-gray-800 border-b border-gray-700 text-[10px] text-gray-400">
+                <tr className="bg-white border-b border-slate-200 text-[10px] text-slate-600">
                   <th className="px-2 py-2 text-left w-24">공구번호</th>
                   {cols.map(c => {
                     const prefix = VAR_TYPE_OPTIONS.find(o => o.value === c.varType)?.prefix ?? '#';
@@ -680,14 +681,14 @@ function ToolPathTab({
                 {entries.map((entry, i) => {
                   if (entry.isSeparator) {
                     return (
-                      <tr key={entry.id} className="border-b border-gray-800 last:border-0 bg-gray-900/40">
+                      <tr key={entry.id} className="border-b border-slate-200 last:border-0 bg-[var(--operator-canvas)]/40">
                         <td colSpan={cols.length + 1} className="px-3 py-1">
-                          <div className="border-t border-dashed border-gray-700 w-full" />
+                          <div className="border-t border-dashed border-slate-200 w-full" />
                         </td>
                         <td className="px-2 py-1 text-center">
                           <div className="flex items-center justify-center gap-0.5">
-                            <button onClick={() => moveEntry(i, -1)} disabled={i === 0} className="px-1 text-gray-500 hover:text-white disabled:opacity-30">▲</button>
-                            <button onClick={() => moveEntry(i, 1)} disabled={i === entries.length - 1} className="px-1 text-gray-500 hover:text-white disabled:opacity-30">▼</button>
+                            <button onClick={() => moveEntry(i, -1)} disabled={i === 0} className="px-1 text-gray-500 hover:text-slate-900 disabled:opacity-30">▲</button>
+                            <button onClick={() => moveEntry(i, 1)} disabled={i === entries.length - 1} className="px-1 text-gray-500 hover:text-slate-900 disabled:opacity-30">▼</button>
                           </div>
                         </td>
                         <td className="px-2 py-1 text-center">
@@ -697,13 +698,13 @@ function ToolPathTab({
                     );
                   }
                   return (
-                    <tr key={entry.id} className="border-b border-gray-800 last:border-0 hover:bg-gray-800/40">
+                    <tr key={entry.id} className="border-b border-slate-200 last:border-0 hover:bg-slate-100/40">
                       <td className="px-2 py-1.5">
                         <input
                           value={entry.toolNo}
                           onChange={e => updateEntry(i, { toolNo: e.target.value })}
                           placeholder="T0101"
-                          className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white font-mono text-xs focus:border-blue-500 focus:outline-none"
+                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 font-mono text-xs focus:border-blue-500 focus:outline-none"
                         />
                       </td>
                       {cols.map(col => (
@@ -712,14 +713,14 @@ function ToolPathTab({
                             type="number"
                             value={entry.varNos[col.key] ?? 0}
                             onChange={e => updateVarNo(i, col.key, Number(e.target.value))}
-                            className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-white font-mono text-xs text-right focus:border-blue-500 focus:outline-none [appearance:textfield]"
+                            className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-slate-900 font-mono text-xs text-right focus:border-blue-500 focus:outline-none [appearance:textfield]"
                           />
                         </td>
                       ))}
                       <td className="px-2 py-1.5 text-center">
                         <div className="flex items-center justify-center gap-0.5">
-                          <button onClick={() => moveEntry(i, -1)} disabled={i === 0} className="px-1 text-gray-500 hover:text-white disabled:opacity-30">▲</button>
-                          <button onClick={() => moveEntry(i, 1)} disabled={i === entries.length - 1} className="px-1 text-gray-500 hover:text-white disabled:opacity-30">▼</button>
+                          <button onClick={() => moveEntry(i, -1)} disabled={i === 0} className="px-1 text-gray-500 hover:text-slate-900 disabled:opacity-30">▲</button>
+                          <button onClick={() => moveEntry(i, 1)} disabled={i === entries.length - 1} className="px-1 text-gray-500 hover:text-slate-900 disabled:opacity-30">▼</button>
                         </div>
                       </td>
                       <td className="px-2 py-1.5 text-center">
@@ -730,8 +731,8 @@ function ToolPathTab({
                 })}
               </tbody>
             </table>
-            <div className="px-3 py-1.5 bg-gray-800/50 border-t border-gray-700 flex justify-between items-center">
-              <button onClick={addEntry} className="text-xs text-blue-400 hover:text-blue-300">+ 공구 추가</button>
+            <div className="px-3 py-1.5 bg-white/50 border-t border-slate-200 flex justify-between items-center">
+              <button onClick={addEntry} className="text-xs text-blue-700 hover:text-blue-300">+ 공구 추가</button>
               <button onClick={addSeparator} className="text-xs text-gray-500 hover:text-gray-300">+ 구분선</button>
             </div>
           </div>
@@ -756,7 +757,7 @@ function SectionToolLifeConfig({ data, update }: { data: CncTemplate; update: (p
       <div className="flex gap-1">
         {([1, 2] as const).map(pn => (
           <button key={pn} onClick={() => setActivePath(pn)}
-            className={`px-3 py-1 text-xs font-semibold rounded transition-colors ${activePath === pn ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'}`}>
+            className={`px-3 py-1 text-xs font-semibold rounded transition-colors ${activePath === pn ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-100'}`}>
             PATH{pn}
             <span className="ml-1.5 text-[10px] opacity-60">
               {paths.find(p => p.pathNo === pn)?.entries?.filter(e => !e.isSeparator).length ?? 0}공구
@@ -792,28 +793,28 @@ function SectionPmcMessages({ data, update }: { data: CncTemplate; update: (path
 
   return (
     <div className="pt-3 space-y-2">
-      <p className="text-[11px] text-gray-400">
+      <p className="text-[11px] text-slate-600">
         PMC 비트가 1(ON)이 되면 해당 메시지를 알람/메시지 영역에 표시합니다.
       </p>
       {entries.length === 0 && (
         <div className="text-[11px] text-gray-600 py-2">등록된 메시지 없음</div>
       )}
       {entries.map((entry, idx) => (
-        <div key={entry.id} className="flex items-center gap-2 bg-gray-800 rounded px-2 py-1.5">
+        <div key={entry.id} className="flex items-center gap-2 bg-white rounded px-2 py-1.5">
           <span className="text-[10px] text-gray-500 w-5 text-right shrink-0">{idx + 1}</span>
           <input
             type="text"
             value={entry.pmcAddr}
             onChange={e => updateEntry(entry.id, 'pmcAddr', e.target.value)}
             placeholder="PMC 주소 (예: A209.5)"
-            className="w-28 shrink-0 bg-gray-700 border border-gray-600 rounded px-2 py-0.5 text-xs text-white font-mono placeholder-gray-600 focus:outline-none focus:border-blue-500"
+            className="w-28 shrink-0 bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-900 font-mono placeholder-slate-500 focus:outline-none focus:border-blue-500"
           />
           <input
             type="text"
             value={entry.message}
             onChange={e => updateEntry(entry.id, 'message', e.target.value)}
             placeholder="표시할 메시지 내용"
-            className="flex-1 bg-gray-700 border border-gray-600 rounded px-2 py-0.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500"
+            className="flex-1 bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-900 placeholder-slate-500 focus:outline-none focus:border-blue-500"
           />
           <button
             onClick={() => removeEntry(entry.id)}
@@ -825,7 +826,7 @@ function SectionPmcMessages({ data, update }: { data: CncTemplate; update: (path
       ))}
       <button
         onClick={addEntry}
-        className="mt-1 px-3 py-1 text-xs bg-gray-700 hover:bg-gray-600 text-gray-300 rounded border border-gray-600 transition-colors"
+        className="mt-1 px-3 py-1 text-xs bg-slate-100 hover:bg-slate-100 text-slate-700 rounded border border-slate-300 transition-colors"
       >
         + 메시지 추가
       </button>
@@ -969,7 +970,7 @@ export function TemplateEditor() {
   if (!canAccess) {
     return (
       <div className="p-6">
-        <div className="bg-red-900/20 text-red-400 p-4 rounded-lg text-sm">
+        <div className="bg-red-50 text-red-700 p-4 rounded-lg text-sm">
           본사 엔지니어 전용 페이지입니다. 접근 권한이 없습니다.
         </div>
       </div>
@@ -977,11 +978,11 @@ export function TemplateEditor() {
   }
 
   return (
-    <div className="flex h-full bg-gray-900 text-gray-100">
+    <div className="flex h-full bg-[var(--operator-canvas)] text-slate-900">
       {/* ── Left Panel: Template List ── */}
-      <div className="w-64 bg-gray-800 border-r border-gray-700 flex flex-col flex-shrink-0">
-        <div className="p-3 border-b border-gray-700">
-          <h2 className="text-sm font-bold text-gray-200">Template Editor</h2>
+      <div className="w-64 bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
+        <div className="p-3 border-b border-slate-200">
+          <h2 className="text-sm font-bold text-slate-800">Template Editor</h2>
           <p className="text-[10px] text-gray-500 mt-0.5">장비 템플릿 관리</p>
         </div>
 
@@ -997,7 +998,7 @@ export function TemplateEditor() {
               className={`w-full text-left p-2 rounded-lg text-xs transition-colors ${
                 tpl.id === selectedTemplateId
                   ? 'bg-blue-600 text-white'
-                  : 'text-gray-300 hover:bg-gray-700'
+                  : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
               <div className="font-semibold truncate">{tpl.name || '(이름 없음)'}</div>
@@ -1011,12 +1012,12 @@ export function TemplateEditor() {
         </div>
 
         {/* Action buttons */}
-        <div className="p-2 border-t border-gray-700 space-y-1">
+        <div className="p-2 border-t border-slate-200 space-y-1">
           <button
             onClick={() => createTemplate()}
             className="w-full px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >+ 신규 템플릿</button>
-          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 cursor-pointer">
+          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
             <span>↑</span> 템플릿 불러오기
             <input
               type="file"
@@ -1039,13 +1040,13 @@ export function TemplateEditor() {
             <button
               onClick={() => selectedTemplateId && duplicateTemplate(selectedTemplateId)}
               disabled={!selectedTemplateId}
-              className="flex-1 px-2 py-1.5 text-xs bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 disabled:opacity-40"
+              className="flex-1 px-2 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-100 disabled:opacity-40"
             >복제</button>
             <button
               onClick={handleDelete}
               disabled={!selectedTemplateId}
               className={`flex-1 px-2 py-1.5 text-xs rounded-lg disabled:opacity-40 ${
-                deleteConfirm ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                deleteConfirm ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-100'
               }`}
             >{deleteConfirm ? '확인 삭제' : '삭제'}</button>
           </div>
@@ -1055,14 +1056,14 @@ export function TemplateEditor() {
       {/* ── Right Panel: Form Editor ── */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700 bg-gray-850 flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-gray-850 flex-shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-gray-200">{formData?.name || '템플릿 선택'}</span>
+            <span className="text-sm font-semibold text-slate-800">{formData?.name || '템플릿 선택'}</span>
             {isDirty && <span className="w-2 h-2 rounded-full bg-orange-400" title="저장하지 않은 변경사항" />}
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={handleImport} className="px-3 py-1.5 text-xs bg-gray-700 text-gray-300 rounded hover:bg-gray-600">Import</button>
-            <button onClick={handleExport} disabled={!selectedTemplateId} className="px-3 py-1.5 text-xs bg-gray-700 text-gray-300 rounded hover:bg-gray-600 disabled:opacity-40">Export</button>
+            <button onClick={handleImport} className="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-100">Import</button>
+            <button onClick={handleExport} disabled={!selectedTemplateId} className="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-100 disabled:opacity-40">Export</button>
             <button onClick={handleSave} disabled={!isDirty} className="px-4 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed">
               저장
             </button>

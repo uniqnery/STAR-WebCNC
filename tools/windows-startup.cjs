@@ -1,190 +1,158 @@
-// Local Windows startup coordinator. Logs contain component names, never connection strings.
+// Windows logon coordinator for the staff web on loopback:5180.
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
-const { createRequire } = require('node:module');
 const { createHash } = require('node:crypto');
+const { parseEnv } = require('node:util');
 
 const exec = promisify(execFile);
 const root = path.resolve(__dirname, '..');
 const runtime = path.join(root, 'agent-runtime', 'startup');
 const enabledFile = path.join(runtime, 'enabled');
-const reportFile = path.join(runtime, 'status.json');
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-const serverDir = path.join(root, 'packages', 'server');
-const serverRequire = createRequire(path.join(serverDir, 'package.json'));
+const server = path.join(root, 'packages', 'server');
+const web = path.join(root, 'packages', 'web');
+const staff = path.join(root, 'output', 'staff-development', '20261206164908');
+const publicWeb = path.join(staff, 'public-web');
+const envFile = path.join(server, '.env');
+const supervisor = path.join(staff, 'staff-agents.cjs');
+const windows = process.env.SystemRoot || 'C:\\Windows';
+const powershell = path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const installStartup = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'SmartThinkingPro', 'runtime', 'startup.ps1');
+const dockerRoots = [
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'DockerDesktop'),
+  process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Docker', 'Docker'),
+].filter(Boolean);
+const dockerDesktop = dockerRoots.map(dir => path.join(dir, 'Docker Desktop.exe')).find(file => fs.existsSync(file));
+const dockerCli = dockerRoots.map(dir => path.join(dir, 'resources', 'bin', 'docker.exe')).find(file => fs.existsSync(file));
 const pending = new Map();
-let prisma;
-let dockerLaunched = false;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function log(message) {
   fs.appendFileSync(path.join(runtime, 'startup.log'), `${new Date().toISOString()} ${message}\n`);
 }
 
-async function command(file, args, options = {}) {
-  return (await exec(file, args, { cwd: root, windowsHide: true, timeout: 20000, ...options })).stdout.trim();
+async function command(file, args, timeout = 20000) {
+  return (await exec(file, args, { cwd: root, windowsHide: true, timeout })).stdout.trim();
 }
 
 function listening(port) {
   return new Promise(resolve => {
     const socket = net.connect({ port, host: '127.0.0.1' });
-    const finish = value => { socket.destroy(); resolve(value); };
+    const finish = result => { socket.destroy(); resolve(result); };
     socket.once('connect', () => finish(true));
     socket.once('error', () => finish(false));
     socket.setTimeout(1000, () => finish(false));
   });
 }
 
-async function json(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
-  if (!response.ok) throw new Error('ENDPOINT_UNAVAILABLE');
-  return response.json();
-}
-
-function launch(key, file, args, cwd, env = process.env) {
-  // A process can still be starting when the next check runs. On Windows,
-  // detached console children may open Windows Terminal despite windowsHide.
-  if (Date.now() - (pending.get(key) ?? 0) < 30000) return;
-  const logFile = path.join(runtime, `${key}.log`);
-  const output = fs.openSync(logFile, 'a');
-  const child = spawn(file, args, { cwd, env, windowsHide: true, detached: false, stdio: ['ignore', output, output] });
-  child.on('error', () => log(`${key}: launch failed`));
-  child.unref();
-  fs.closeSync(output);
-  pending.set(key, Date.now());
-  log(`${key}: start requested`);
-}
-
-async function dockerReady() {
+function launch(key, file, args, cwd, env = process.env, retryMs = 30000) {
+  if (Date.now() - (pending.get(key) ?? 0) < retryMs) return;
+  const output = fs.openSync(path.join(runtime, `${key}.log`), 'a');
   try {
-    await command('docker.exe', ['info', '--format', '{{.ServerVersion}}']);
-    return true;
-  } catch {
-    if (!dockerLaunched) {
-      const executable = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Docker', 'Docker', 'Docker Desktop.exe');
-      if (!fs.existsSync(executable)) throw new Error('DOCKER_NOT_INSTALLED');
-      launch('docker', executable, [], path.dirname(executable));
-      dockerLaunched = true;
-    }
-    return false;
+    const child = spawn(file, args, { cwd, env, windowsHide: true, stdio: ['ignore', output, output] });
+    child.on('error', () => log(`${key}: launch failed`));
+    child.unref();
+    pending.set(key, Date.now());
+    log(`${key}: start requested`);
+  } finally { fs.closeSync(output); }
+}
+
+function checkPaths() {
+  if (!dockerDesktop || !dockerCli) throw new Error('DOCKER_NOT_INSTALLED');
+  if (![envFile, supervisor, path.join(publicWeb, 'index.html')].every(file => fs.existsSync(file))) {
+    throw new Error('STAFF_FILES_MISSING');
   }
-}
-
-async function ensureContainers() {
-  for (const [service, name] of [['postgres', 'star-webcnc-db'], ['redis', 'star-webcnc-redis'], ['mqtt', 'star-webcnc-mqtt']]) {
-    let running;
-    try {
-      running = await command('docker.exe', ['inspect', '--format', '{{.State.Running}}', name]);
-    } catch {
-      // Creation is explicit, using the application's existing Compose configuration.
-      await command('docker.exe', ['compose', '--env-file', path.join(serverDir, '.env'), '-f', path.join(root, 'docker', 'docker-compose.yml'), 'up', '-d', service], { timeout: 120000 });
-      continue;
-    }
-    if (running !== 'true') await command('docker.exe', ['start', name]);
+  const config = parseEnv(fs.readFileSync(envFile, 'utf8'));
+  const expected = [
+    ['DATABASE_URL', '17401', '/stp_staff_20261206164908'],
+    ['REDIS_URL', '17402'],
+    ['MQTT_BROKER_URL', '17403'],
+  ];
+  for (const [key, port, database] of expected) {
+    const url = URL.parse(config[key] ?? '');
+    if (!url || !['127.0.0.1', 'localhost'].includes(url.hostname) || url.port !== port
+      || (database && url.pathname !== database)) throw new Error('STAFF_CONFIG_MISMATCH');
   }
+  if ((config.PORT || '3000') !== '3000') throw new Error('STAFF_CONFIG_MISMATCH');
+  return { ...process.env, ...config, NODE_ENV: 'development' };
 }
 
-async function machines() {
-  if (!prisma) {
-    const envFile = path.join(serverDir, '.env');
-    if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
-    const { PrismaClient } = serverRequire('@prisma/client');
-    prisma = new PrismaClient({ log: [] });
+async function installedAutostart() {
+  if (!fs.existsSync(installStartup)) return false;
+  const result = await command(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', installStartup, '-Action', 'Status']);
+  const status = JSON.parse(result);
+  if (typeof status.enabled !== 'boolean') throw new Error('INSTALL_STARTUP_STATUS_UNKNOWN');
+  return status.enabled;
+}
+
+async function agentState() {
+  const script = String.raw`
+    $agents = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      $_.Name -eq 'StarWebCNC.Agent.exe' -or
+      ($_.Name -eq 'dotnet.exe' -and $_.CommandLine -match 'StarWebCNC[.]Agent[.]dll')
+    })
+    $staff = @($agents | Where-Object {
+      $_.CommandLine -match '--Agent:Mqtt:ClientId=stp-staff-development-20261206164908-(MC-00[123])(?=["\s]|$)'
+    })
+    $ids = @($staff | ForEach-Object {
+      if ($_.CommandLine -match '--Agent:MachineId=(MC-00[123])(?=["\s]|$)') { $Matches[1] }
+    })
+    [pscustomobject]@{ other = $agents.Count - $staff.Count; ids = $ids } | ConvertTo-Json -Compress`;
+  return JSON.parse(await command(powershell, ['-NoProfile', '-NonInteractive', '-Command', script]));
+}
+
+async function cycle(env) {
+  try { await command(dockerCli, ['info', '--format', '{{.ServerVersion}}']); }
+  catch {
+    launch('docker', dockerDesktop, [], path.dirname(dockerDesktop), process.env, 120000);
+    return { stage: 'waiting', component: 'docker' };
   }
-  return prisma.machine.findMany({
-    where: { isActive: true },
-    select: { machineId: true, ipAddress: true, port: true, templateId: true },
-  });
-}
 
-async function runningAgents() {
-  // Read only this product's process arguments and return the machine IDs.
-  const script = `@(Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" | Where-Object { $_.CommandLine -match 'StarWebCNC[.]Agent[.]dll' } | ForEach-Object { if ($_.CommandLine -match '--Agent:MachineId=(MC-[0-9]+)(?=["\\s]|$)') { $Matches[1] } }) | ConvertTo-Json -Compress`;
-  const text = await command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
-  const parsed = text ? JSON.parse(text) : [];
-  return new Set(Array.isArray(parsed) ? parsed : [parsed]);
-}
-
-async function ensureAgents(configured) {
-  const running = await runningAgents();
-  for (const machine of configured) {
-    if (!/^MC-\d+$/.test(machine.machineId)) throw new Error('INVALID_MACHINE_ID');
-    if (running.has(machine.machineId)) continue;
-    const local = path.join(root, 'agent-runtime', machine.machineId, 'publish');
-    const publish = fs.existsSync(path.join(local, 'active')) ? local : path.join(serverDir, '..', 'agent', 'StarWebCNC.Agent', 'publish');
-    const dll = path.join(publish, 'StarWebCNC.Agent.dll');
-    if (!fs.existsSync(dll)) throw new Error('AGENT_BUILD_MISSING');
-    const args = [dll,
-      `--Agent:AgentId=AGENT-${machine.machineId.slice(3)}`,
-      `--Agent:MachineId=${machine.machineId}`, `--Agent:TemplateId=${machine.templateId ?? ''}`,
-      `--Agent:Cnc:IpAddress=${machine.ipAddress}`, `--Agent:Cnc:Port=${machine.port ?? 8193}`,
-      '--Agent:Mqtt:Host=localhost', '--Agent:Mqtt:Port=1883', '--Agent:Server:BaseUrl=http://localhost:3000',
-    ];
-    launch(machine.machineId, 'dotnet.exe', args, publish, {
-      ...process.env, DOTNET_ENVIRONMENT: 'Production',
-      Logging__EventLog__LogLevel__Default: 'None', Logging__EventLog__LogLevel__StarWebCNC_Agent: 'None',
-    });
+  for (const [service, port] of [['database', 17401], ['redis', 17402], ['mqtt', 17403]]) {
+    if (await listening(port)) continue;
+    await command(dockerCli, ['compose', '--env-file', path.join(root, 'docker', '.env.development.local'),
+      '-f', path.join(root, 'docker', 'docker-compose.development.yml'), '-p', 'stp-development', 'start', service], 60000);
+    if (!await listening(port)) return { stage: 'waiting', component: service };
   }
-  return configured.every(m => running.has(m.machineId));
-}
 
-async function ensureCamera() {
-  const compose = path.join(root, 'docker', 'docker-compose.camera-pilot.yml');
-  if (!fs.existsSync(compose)) return;
-  const row = await prisma.globalSetting.findUnique({ where: { key: 'camera.configs' } });
-  const cameras = typeof row?.value === 'string' ? JSON.parse(row.value) : row?.value;
-  const { cameraSources } = require(path.join(serverDir, 'dist/lib/cameraSources.js'));
-  const camera = Array.isArray(cameras) ? cameraSources(cameras).find(source => source.path === 'camera60')?.camera : undefined;
-  if (!camera) return;
-  const name = 'star-webcnc-camera-pilot-media-1';
-  let exists = true;
-  let running;
-  try { running = await command('docker.exe', ['inspect', '--format', '{{.State.Running}}', name]); }
-  catch { exists = false; }
-  if (!exists) {
-    const credentials = camera.username ? `${encodeURIComponent(camera.username)}:${encodeURIComponent(camera.password)}@` : '';
-    const source = `rtsp://${credentials}${camera.ipAddress}:${camera.rtspPort}${camera.streamPath}`;
-    await command('docker.exe', ['compose', '-p', 'star-webcnc-camera-pilot', '-f', compose, 'up', '-d'], {
-      timeout: 120000, env: { ...process.env, CAMERA_PILOT_RTSP_URL: source },
-    });
-  } else if (running !== 'true') await command('docker.exe', ['start', name]);
-  const transport = path.join(root, 'agent-runtime', 'camera', 'transport.json');
-  if (fs.existsSync(transport) && JSON.parse(fs.readFileSync(transport, 'utf8')).mode === 'webrtc') {
-    try { await command(process.execPath, [path.join(root, 'tools', 'camera-transport.cjs'), 'ensure']); }
-    catch { log('Camera relay unavailable; HLS fallback remains enabled'); }
-  }
-}
-
-async function cycle() {
-  if (!await dockerReady()) return { stage: 'waiting', message: 'Docker 기동 대기 중' };
-  await ensureContainers();
-  const configured = await machines();
   if (!await listening(3000)) {
-    launch('api', process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), 'src/index.ts'], serverDir, {
-      ...process.env, NODE_ENV: 'development', DATA_DIR: 'C:\\StarWebCNC-Data',
-      PROGRAM_REPOSITORY_ROOT: 'C:\\StarWebCNC-Data\\program-repository',
-    });
-    return { stage: 'waiting', message: 'API 서버 기동 대기 중' };
+    launch('api', process.execPath, ['--import', 'tsx', 'src/index.ts'], server, env);
+    return { stage: 'waiting', component: 'api' };
   }
-  const health = await json('http://127.0.0.1:3000/health');
-  if (health.status !== 'ok' || !health.services?.mqtt || !health.services?.redis) {
-    return { stage: 'waiting', message: 'MQTT·Redis 연결 대기 중' };
+  const response = await fetch('http://127.0.0.1:3000/health', { signal: AbortSignal.timeout(3000) });
+  const health = await response.json();
+  if (!response.ok || health.status !== 'ok' || health.installationId || !health.services?.mqtt || !health.services?.redis) {
+    return { stage: 'waiting', component: 'api-health' };
   }
-  if (!await listening(5173)) {
-    launch('web', process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')], path.join(root, 'packages', 'web'));
+
+  if (!await listening(5180)) {
+    launch('web', process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+      'preview', '--host', '127.0.0.1', '--port', '5180', '--strictPort', '--outDir', publicWeb], web);
+    return { stage: 'waiting', component: 'web-5180' };
   }
-  const agentsReady = await ensureAgents(configured);
-  await ensureCamera();
-  if (!agentsReady || !await listening(5173)) return { stage: 'waiting', message: '웹앱·Agent 기동 대기 중' };
-  return { stage: 'ready', message: '웹앱·API·Agent 기동 확인', agentCount: configured.length };
+  const landing = await fetch('http://127.0.0.1:5180/', { signal: AbortSignal.timeout(3000) });
+  const expected = fs.readFileSync(path.join(publicWeb, 'index.html'), 'utf8');
+  const entry = expected.match(/src="([^"]+\.js)"/)?.[1];
+  if (!landing.ok || !entry || !(await landing.text()).includes(entry)) return { stage: 'blocked', component: 'web-5180' };
+
+  const state = await agentState();
+  if (state.other || await installedAutostart() || await listening(17300)) {
+    if (state.ids.length) await command(process.execPath, [supervisor, 'stop']);
+    return { stage: 'blocked', component: 'agent', code: 'OTHER_AGENT_OR_INSTALL_ACTIVE' };
+  }
+  if (state.ids.length === 3 && new Set(state.ids).size === 3) {
+    return { stage: 'ready', port: 5180, agentCount: 3 };
+  }
+  if (new Set(state.ids).size !== state.ids.length) return { stage: 'blocked', component: 'agent', code: 'DUPLICATE_STAFF_AGENTS' };
+  launch('staff-agents', process.execPath, [supervisor], staff, env);
+  return { stage: 'waiting', component: 'staff-agents', agentCount: state.ids.length };
 }
 
 async function main() {
-  if (process.platform !== 'win32') throw new Error('WINDOWS_REQUIRED');
   fs.mkdirSync(runtime, { recursive: true });
-  // Windows releases the named pipe even if the coordinator crashes.
+  const env = checkPaths();
   const lock = net.createServer();
   const suffix = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 10);
   await new Promise((resolve, reject) => {
@@ -195,27 +163,36 @@ async function main() {
     let previous = '';
     while (fs.existsSync(enabledFile)) {
       let report;
-      try { report = await cycle(); }
+      try { report = await cycle(env); }
       catch (error) {
-        const code = /^[A-Z_]+$/.test(error.message) ? error.message : 'STARTUP_DEPENDENCY_UNAVAILABLE';
-        report = { stage: 'waiting', message: '구성 요소 준비 대기 중', code };
+        const code = /^[A-Z_]+$/.test(error.message) ? error.message : 'STAFF_DEPENDENCY_UNAVAILABLE';
+        report = { stage: 'waiting', code };
       }
       const text = JSON.stringify(report);
-      if (previous !== text) { log(text); previous = text; }
-      fs.writeFileSync(reportFile, JSON.stringify({ ...report, checkedAt: new Date().toISOString() }));
+      if (text !== previous) { log(text); previous = text; }
+      fs.writeFileSync(path.join(runtime, 'status.json'), JSON.stringify({ ...report, checkedAt: new Date().toISOString() }));
       await sleep(15000);
     }
-  } finally {
-    lock.close();
-    await prisma?.$disconnect();
-  }
+  } finally { lock.close(); }
 }
 
-if (require.main === module) {
-  main().catch(error => {
-    if (error.code === 'EADDRINUSE') return;
-    fs.mkdirSync(runtime, { recursive: true });
-    log('Startup coordinator stopped unexpectedly');
-    process.exitCode = 1;
-  });
+async function check() {
+  checkPaths();
+  console.log(JSON.stringify({
+    nodeVersion: process.version,
+    dockerDesktop,
+    dockerCli,
+    staffWeb: 5180,
+    installedAutostart: await installedAutostart(),
+    agents: await agentState(),
+  }));
 }
+
+const action = process.argv[2] === '--check-paths' ? check : main;
+action().catch(error => {
+  if (error.code === 'EADDRINUSE') return;
+  const code = /^[A-Z_]+$/.test(error.message) ? error.message : 'STAFF_STARTUP_CHECK_FAILED';
+  if (action === main) log(code);
+  else console.error(code);
+  process.exitCode = 1;
+});

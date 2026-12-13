@@ -1,3 +1,5 @@
+import { getRunningSchedulerRow, getSchedulerEditor, ownsSchedulerEdit, releaseSchedulerEdit, renewSchedulerEdit, serializeSchedulerEdit, startSchedulerEdit, withSchedulerEdit } from '../lib/schedulerEdit';
+import { remoteInterlockFailure } from '../lib/remoteInterlock';
 // Scheduler Routes — SchedulerRow 기반 API
 // Agent가 count authority를 보유하고 Server는 보고값을 동기화한다.
 
@@ -102,6 +104,36 @@ async function publishQueueUpdate(
 
 // ─── GET /rows?machineId= ────────────────────────────────────────────────────
 
+const editMachineFromBody = (req: Request) => typeof req.body?.machineId === 'string' ? req.body.machineId : undefined;
+const editMachineFromQuery = (req: Request) => typeof req.query.machineId === 'string' ? req.query.machineId : undefined;
+const editMachineFromRow = async (req: Request) =>
+  (await prisma.schedulerRow.findUnique({ where: { id: req.params.id }, select: { machine: { select: { machineId: true } } } }))?.machine.machineId;
+
+router.post('/edit-session', requireRole('ADMIN', 'HQ_ENGINEER'), async (req, res, next) => {
+  try {
+    const machineId = editMachineFromBody(req);
+    if (!machineId || !await getMachineByMachineId(machineId)) {
+      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '편집할 설비를 찾을 수 없습니다.' } });
+    }
+    const action = req.body.action;
+    if (!['start', 'renew', 'finish'].includes(action)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_ACTION', message: '유효하지 않은 편집 요청입니다.' } });
+    }
+    return await serializeSchedulerEdit(machineId, async () => {
+      const editor = await getSchedulerEditor(machineId);
+      if (editor && ownsSchedulerEdit(req, editor)) {
+        if (action === 'finish') await releaseSchedulerEdit(machineId);
+        else await renewSchedulerEdit(machineId, editor);
+        return res.json({ success: true });
+      }
+      if (!editor && action === 'finish') return res.json({ success: true });
+      if (!editor && action === 'start' && await startSchedulerEdit(req, machineId)) return res.json({ success: true });
+      return res.status(409).json({ success: false, error: { code: 'SCHEDULER_EDIT_CONFLICT',
+        message: editor ? `${editor.displayName}님이 편집 중입니다.` : '편집 시간이 만료됐습니다. 다시 시작해 주세요.' } });
+    });
+  } catch (error) { next(error); }
+});
+
 router.get('/rows', async (req: Request, res: Response) => {
   try {
     const { machineId } = req.query as { machineId?: string };
@@ -135,7 +167,7 @@ router.get('/rows', async (req: Request, res: Response) => {
 
 // ─── POST /rows ──────────────────────────────────────────────────────────────
 
-router.post('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.post('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromBody, async (req: Request, res: Response) => {
   try {
     const { machineId, mainProgramNo, subProgramNo, preset } = req.body as {
       machineId: string;
@@ -191,11 +223,11 @@ router.post('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, r
     console.error('[Scheduler] POST rows error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '행 추가 실패' } });
   }
-});
+}));
 
 // ─── POST /rows/batch-register ──────────────────────────────────────────────
 
-router.post('/rows/batch-register', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.post('/rows/batch-register', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromBody, async (req: Request, res: Response) => {
   try {
     const { machineId, programNos, subProgramNo, preset } = req.body as {
       machineId?: string;
@@ -307,15 +339,15 @@ router.post('/rows/batch-register', requireRole('ADMIN', 'HQ_ENGINEER'), async (
     console.error('[Scheduler] batch register error:', error);
     return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: error instanceof Error ? error.message : '일괄 등록 실패' } });
   }
-});
+}));
 
 // ─── POST /rows/:id/resync-program ──────────────────────────────────────────
 
-router.post(['/rows/:id/resync-program', '/rows/:id/resync-dnc'], requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.post(['/rows/:id/resync-program', '/rows/:id/resync-dnc'], requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromRow, async (req: Request, res: Response) => {
   try {
     const row = await prisma.schedulerRow.findUnique({ where: { id: req.params.id }, include: { machine: true } });
     if (!row) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '행을 찾을 수 없습니다.' } });
-    if (row.status === 'RUNNING' || row.status === 'PAUSED') {
+    if (row.status === 'RUNNING' || row.status === 'PAUSED' || (await getRunningSchedulerRow(row.machine.machineId, row.machineDbId))?.id === row.id) {
       return res.status(409).json({ success: false, error: { code: 'INVALID_STATUS', message: '현재 실행 중인 행은 재동기화할 수 없습니다.' } });
     }
     const path1 = resolveProgramRepositoryPath1(row.machine.machineId, (row.machine.programTransferConfig ?? {}) as Record<string, unknown>);
@@ -340,11 +372,11 @@ router.post(['/rows/:id/resync-program', '/rows/:id/resync-dnc'], requireRole('A
   } catch (error) {
     return res.status(409).json({ success: false, error: { code: 'PROGRAM_REPOSITORY_INVALID', message: error instanceof Error ? error.message : '재동기화 실패' } });
   }
-});
+}));
 
 // ─── PUT /rows/:id ───────────────────────────────────────────────────────────
 
-router.put('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.put('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromRow, async (req: Request, res: Response) => {
   try {
     const row = await prisma.schedulerRow.findUnique({
       where: { id: req.params.id },
@@ -355,10 +387,14 @@ router.put('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request
     }
 
     // RUNNING은 수정 불가
-    if (row.status === 'RUNNING') {
+    if (row.status === 'RUNNING' || (await getRunningSchedulerRow(row.machine.machineId, row.machineDbId))?.id === row.id) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_STATUS', message: '실행 중인 행은 수정할 수 없습니다' } });
     }
 
+    const expectedUpdatedAt = req.body?.expectedUpdatedAt;
+    if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== row.updatedAt.toISOString()) {
+      return res.status(409).json({ success: false, error: { code: 'SCHEDULER_ROW_CHANGED', message: '행이 변경됐습니다. 행 입력을 취소하고 최신 내용을 확인해 주세요.' } });
+    }
     const { mainProgramNo, subProgramNo, preset, count, productionComment } = req.body as {
       productionComment?: string;
       mainProgramNo?: string;
@@ -367,7 +403,7 @@ router.put('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request
       count?: number;
     };
     const updated = await prisma.schedulerRow.update({
-      where: { id: row.id },
+      where: { id: row.id, ...(expectedUpdatedAt === undefined ? {} : { updatedAt: row.updatedAt }) },
       data: {
         mainProgramNo: mainProgramNo ?? row.mainProgramNo,
         productionComment: typeof productionComment === 'string' ? productionComment.trim().slice(0, 500) : row.productionComment,
@@ -391,14 +427,17 @@ router.put('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request
 
     res.json({ success: true, data: rowToDto(updated, machineId) });
   } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'P2025') {
+      return res.status(409).json({ success: false, error: { code: 'SCHEDULER_ROW_CHANGED', message: '행이 변경됐습니다. 행 입력을 취소하고 최신 내용을 확인해 주세요.' } });
+    }
     console.error('[Scheduler] PUT rows error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '행 수정 실패' } });
   }
-});
+}));
 
 // ─── DELETE /rows/:id ────────────────────────────────────────────────────────
 
-router.delete('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.delete('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromRow, async (req: Request, res: Response) => {
   try {
     const row = await prisma.schedulerRow.findUnique({
       where: { id: req.params.id },
@@ -408,7 +447,7 @@ router.delete('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Requ
       return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '행을 찾을 수 없습니다' } });
     }
 
-    if (row.status === 'RUNNING') {
+    if (row.status === 'RUNNING' || row.status === 'PAUSED' || (await getRunningSchedulerRow(row.machine.machineId, row.machineDbId))?.id === row.id) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_STATUS', message: '실행 중인 행은 삭제할 수 없습니다' } });
     }
 
@@ -428,34 +467,42 @@ router.delete('/rows/:id', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Requ
     console.error('[Scheduler] DELETE rows error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '행 삭제 실패' } });
   }
-});
+}));
 
 // ─── POST /rows/reorder ──────────────────────────────────────────────────────
 
-router.post('/rows/reorder', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.post('/rows/reorder', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromBody, async (req: Request, res: Response) => {
   try {
     const { machineId, orderedIds } = req.body as { machineId: string; orderedIds: string[] };
     if (!machineId || !Array.isArray(orderedIds)) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: '필수 항목 누락' } });
     }
 
+    const machine = await getMachineByMachineId(machineId);
+    if (!machine) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '장비를 찾을 수 없습니다.' } });
+    const state = await redisService.get(REDIS_KEYS.SCHEDULER_STATE(machineId));
+    if (state === 'RUNNING' || state === 'PAUSED') {
+      return res.status(409).json({ success: false, error: { code: 'INVALID_STATE', message: '운전 또는 일시정지 중에는 작업 순서를 바꿀 수 없습니다.' } });
+    }
+    const uniqueIds = [...new Set(orderedIds)];
+    const count = await prisma.schedulerRow.count({ where: { id: { in: uniqueIds }, machineDbId: machine.id } });
+    if (count !== orderedIds.length) return res.status(400).json({ success: false, error: { code: 'INVALID_ROWS', message: '이 설비의 유효한 행을 선택해 주세요.' } });
     // RUNNING 행이 있으면 순서 변경 불가
     const runningRow = await prisma.schedulerRow.findFirst({
-      where: { id: { in: orderedIds }, status: 'RUNNING' },
+      where: { id: { in: orderedIds }, machineDbId: machine.id, status: 'RUNNING' },
     });
     if (runningRow) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_STATUS', message: '실행 중인 행이 있으면 순서 변경할 수 없습니다' } });
     }
 
     // 순서 일괄 업데이트
-    await Promise.all(
+    await prisma.$transaction(
       orderedIds.map((id, index) =>
-        prisma.schedulerRow.update({ where: { id }, data: { order: index + 1 } })
+        prisma.schedulerRow.update({ where: { id, machineDbId: machine.id }, data: { order: index + 1 } })
       )
     );
 
     await syncRedisRows(machineId);
-    const machine = await getMachineByMachineId(machineId);
     if (machine) {
       const allRows = await prisma.schedulerRow.findMany({
         where: { machineDbId: machine.id },
@@ -469,7 +516,7 @@ router.post('/rows/reorder', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Re
     console.error('[Scheduler] reorder error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '순서 변경 실패' } });
   }
-});
+}));
 
 // ─── POST /start?machineId= ──────────────────────────────────────────────────
 
@@ -480,148 +527,151 @@ router.post('/start', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, 
       return res.status(400).json({ success: false, error: { code: 'MISSING_PARAM', message: 'machineId required' } });
     }
 
-    const machine = await getMachineByMachineId(machineId);
-    if (!machine) {
-      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '장비를 찾을 수 없습니다' } });
-    }
+    return await serializeSchedulerEdit(machineId, async () => {
+      const machine = await getMachineByMachineId(machineId);
+      if (!machine) {
+        return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '장비를 찾을 수 없습니다' } });
+      }
 
-    const state = await redisService.get<string>(REDIS_KEYS.SCHEDULER_STATE(machineId)) ?? 'IDLE';
-    if (state !== 'IDLE') {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: `현재 상태(${state})에서는 시작할 수 없습니다` } });
-    }
+      const lock = await redisService.getControlLock(machineId);
+      if (!lock || lock.ownerId !== req.user!.id) {
+        return res.status(403).json({ success: false, error: { code: 'NO_CONTROL_LOCK', message: '제어권이 없습니다' } });
+      }
+      const interlockError = await remoteInterlockFailure(machineId);
+      if (interlockError) return res.status(409).json({ success: false, error: { code: 'INTERLOCK_FAILED', message: interlockError } });
 
-    // PAUSED/CANCELLED 행은 PENDING으로 초기화 + 에러 정보 클리어
-    await prisma.schedulerRow.updateMany({
-      where: { machineDbId: machine.id, status: { in: ['PAUSED', 'CANCELLED'] } },
-      data: { status: 'PENDING', lastError: null, lastErrorCode: null, lastErrorAt: null },
-    });
+      const state = await redisService.get<string>(REDIS_KEYS.SCHEDULER_STATE(machineId)) ?? 'IDLE';
+      if (state !== 'IDLE') {
+        return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: `현재 상태(${state})에서는 시작할 수 없습니다` } });
+      }
 
-    // PENDING 행 존재 확인
-    const pendingRows = await prisma.schedulerRow.findMany({
-      where: { machineDbId: machine.id, status: 'PENDING' },
-      orderBy: { order: 'asc' },
-    });
-    if (pendingRows.length === 0) {
-      return res.status(400).json({ success: false, error: { code: 'NO_PENDING_ROWS', message: '실행할 행이 없습니다' } });
-    }
-    const protectedPendingProgram = pendingRows.flatMap((row) => [row.mainProgramNo, row.subProgramNo]).find((programNo) => programNo && isProgram9000(programNo));
-    if (protectedPendingProgram && await isProgram9000OperationBlocked(machineId, protectedPendingProgram)) {
-      return res.status(423).json({ success: false, error: { code: 'PROGRAM_9000_PROTECTED', message: `${protectedPendingProgram}은 파라미터 3202#4(NE9) 보호 상태이므로 실행할 수 없습니다.` } });
-    }
-
-    // Control Lock 확인
-    const lock = await redisService.getControlLock(machineId);
-    if (!lock || lock.ownerId !== req.user!.id) {
-      return res.status(403).json({ success: false, error: { code: 'NO_CONTROL_LOCK', message: '제어권이 없습니다' } });
-    }
-
-    // 전체 큐 동기화 후 MQTT START 명령
-    const allRows = await prisma.schedulerRow.findMany({
-      where: { machineDbId: machine.id },
-      orderBy: { order: 'asc' },
-    });
-    const rowDtos = allRows.map(r => rowToDto(r, machineId));
-
-    // 프로그램 파일전송 설정 — START payload에 포함 (Agent가 API 조회 없이 사용)
-    const programTransferConfig = (machine.programTransferConfig ?? {}) as Record<string, unknown>;
-    // 하위호환: 구버전 executionMode → mainMode fallback
-    const normalizeMode = (value: unknown) => value === 'dnc' ? 'transfer' : value === 'transfer' ? 'transfer' : 'memory';
-    const mainMode = normalizeMode(programTransferConfig.mainMode ?? programTransferConfig.executionMode);
-    const subMode  = normalizeMode(programTransferConfig.subMode);
-    const transferConfig = {
-      mainTempProgramNo: Number(programTransferConfig.mainTempProgramNo ?? 7777),
-      mainParkingProgramNo: Number(programTransferConfig.mainParkingProgramNo ?? 7776),
-      subTempProgramNo: Number(programTransferConfig.subTempProgramNo ?? 7775),
-      subParkingProgramNo: Number(programTransferConfig.subParkingProgramNo ?? 7774),
-    };
-    const pathConfigs = [
-      { enabled: mainMode === 'transfer', temp: transferConfig.mainTempProgramNo, parking: transferConfig.mainParkingProgramNo, label: '메인' },
-      { enabled: subMode === 'transfer', temp: transferConfig.subTempProgramNo, parking: transferConfig.subParkingProgramNo, label: '서브' },
-    ];
-    const invalidTransferConfig = pathConfigs.find(({ enabled, temp, parking }) =>
-      enabled && (!Number.isInteger(temp) || !Number.isInteger(parking) || temp < 1 || temp > 7999 || parking < 1 || parking > 7999 || temp === parking)
-    );
-    if (invalidTransferConfig) {
-      return res.status(400).json({
-        success: false,
-        error: { code: 'TRANSFER_CONFIG_INVALID', message: `${invalidTransferConfig.label} 임시·대피 프로그램 번호는 서로 다른 O0001~O7999여야 합니다.` },
+      // PAUSED/CANCELLED 행은 PENDING으로 초기화 + 에러 정보 클리어
+      await prisma.schedulerRow.updateMany({
+        where: { machineDbId: machine.id, status: { in: ['PAUSED', 'CANCELLED'] } },
+        data: { status: 'PENDING', lastError: null, lastErrorCode: null, lastErrorAt: null },
       });
-    }
-    const path1 = resolveProgramRepositoryPath1(machineId, programTransferConfig);
-    let transferPrograms: Awaited<ReturnType<typeof buildProgramTransferManifest>>[] = [];
-    if (mainMode === 'transfer' || subMode === 'transfer') {
-      try {
-        transferPrograms = (await Promise.all(pendingRows.map(async (row) => {
-          const manifests = [];
-          if (mainMode === 'transfer') manifests.push(await buildProgramTransferManifest(path1, row.id, row.mainProgramNo, 1));
-          if (subMode === 'transfer' && row.subProgramNo) manifests.push(await buildProgramTransferManifest(path1, row.id, row.subProgramNo, 2));
-          return manifests;
-        }))).flat();
-        const metadata = await prisma.programRepositoryFile.findMany({
-          where: { machineDbId: machine.id, programNo: { in: transferPrograms.filter((program) => program.path === 1).map((program) => program.programNo) } },
-        });
-        const metadataByProgram = new Map(metadata.map((program) => [program.programNo, program]));
-        const manifestByRow = new Map(transferPrograms.filter((program) => program.path === 1).map((program) => [program.rowId, program]));
-        const changedRow = pendingRows.find((row) => {
-          const manifest = manifestByRow.get(row.id);
-          return Boolean(row.mainProgramSha256 && manifest && row.mainProgramSha256 !== manifest.sha256);
-        });
-        if (changedRow) {
-          await prisma.schedulerRow.update({
-            where: { id: changedRow.id },
-            data: {
-              lastErrorCode: 'PROGRAM_REPOSITORY_FILE_MISMATCH',
-              lastError: '등록 이후 프로그램 저장소 파일이 변경되었습니다. 재확인 후 실행하세요.',
-              lastErrorAt: new Date(),
-            },
-          });
-          return res.status(409).json({
-            success: false,
-            error: { code: 'PROGRAM_REPOSITORY_FILE_MISMATCH', message: `${changedRow.mainProgramNo} 프로그램이 등록 이후 변경되었습니다.` },
-          });
-        }
-        await Promise.all(transferPrograms.filter((program) => program.path === 1).map((program) => {
-          const item = metadataByProgram.get(program.programNo);
-          return prisma.schedulerRow.update({
-            where: { id: program.rowId },
-            data: { mainProgramComment: item?.comment ?? '', mainProgramSha256: program.sha256 },
-          });
-        }));
-        for (const row of rowDtos) {
-          const program = transferPrograms.find((item) => item.rowId === row.id && item.path === 1);
-          if (!program) continue;
-          row.mainProgramComment = metadataByProgram.get(program.programNo)?.comment ?? '';
-          row.mainProgramSha256 = program.sha256;
-        }
-      } catch (error) {
+
+      // PENDING 행 존재 확인
+      const pendingRows = await prisma.schedulerRow.findMany({
+        where: { machineDbId: machine.id, status: 'PENDING' },
+        orderBy: { order: 'asc' },
+      });
+      if (pendingRows.length === 0) {
+        return res.status(400).json({ success: false, error: { code: 'NO_PENDING_ROWS', message: '실행할 행이 없습니다' } });
+      }
+      const protectedPendingProgram = pendingRows.flatMap((row) => [row.mainProgramNo, row.subProgramNo]).find((programNo) => programNo && isProgram9000(programNo));
+      if (protectedPendingProgram && await isProgram9000OperationBlocked(machineId, protectedPendingProgram)) {
+        return res.status(423).json({ success: false, error: { code: 'PROGRAM_9000_PROTECTED', message: `${protectedPendingProgram}은 파라미터 3202#4(NE9) 보호 상태이므로 실행할 수 없습니다.` } });
+      }
+
+      // 전체 큐 동기화 후 MQTT START 명령
+      const allRows = await prisma.schedulerRow.findMany({
+        where: { machineDbId: machine.id },
+        orderBy: { order: 'asc' },
+      });
+      const rowDtos = allRows.map(r => rowToDto(r, machineId));
+
+      // 프로그램 파일전송 설정 — START payload에 포함 (Agent가 API 조회 없이 사용)
+      const programTransferConfig = (machine.programTransferConfig ?? {}) as Record<string, unknown>;
+      // 하위호환: 구버전 executionMode → mainMode fallback
+      const normalizeMode = (value: unknown) => value === 'dnc' ? 'transfer' : value === 'transfer' ? 'transfer' : 'memory';
+      const mainMode = normalizeMode(programTransferConfig.mainMode ?? programTransferConfig.executionMode);
+      const subMode  = normalizeMode(programTransferConfig.subMode);
+      const transferConfig = {
+        mainTempProgramNo: Number(programTransferConfig.mainTempProgramNo ?? 7777),
+        mainParkingProgramNo: Number(programTransferConfig.mainParkingProgramNo ?? 7776),
+        subTempProgramNo: Number(programTransferConfig.subTempProgramNo ?? 7775),
+        subParkingProgramNo: Number(programTransferConfig.subParkingProgramNo ?? 7774),
+      };
+      const pathConfigs = [
+        { enabled: mainMode === 'transfer', temp: transferConfig.mainTempProgramNo, parking: transferConfig.mainParkingProgramNo, label: '메인' },
+        { enabled: subMode === 'transfer', temp: transferConfig.subTempProgramNo, parking: transferConfig.subParkingProgramNo, label: '서브' },
+      ];
+      const invalidTransferConfig = pathConfigs.find(({ enabled, temp, parking }) =>
+        enabled && (!Number.isInteger(temp) || !Number.isInteger(parking) || temp < 1 || temp > 7999 || parking < 1 || parking > 7999 || temp === parking)
+      );
+      if (invalidTransferConfig) {
         return res.status(400).json({
           success: false,
-          error: {
-            code: 'PROGRAM_REPOSITORY_INVALID',
-            message: error instanceof Error ? error.message : 'Path1 프로그램 저장소 검증에 실패했습니다.',
-          },
+          error: { code: 'TRANSFER_CONFIG_INVALID', message: `${invalidTransferConfig.label} 임시·대피 프로그램 번호는 서로 다른 O0001~O7999여야 합니다.` },
         });
       }
-    }
+      const path1 = resolveProgramRepositoryPath1(machineId, programTransferConfig);
+      let transferPrograms: Awaited<ReturnType<typeof buildProgramTransferManifest>>[] = [];
+      if (mainMode === 'transfer' || subMode === 'transfer') {
+        try {
+          transferPrograms = (await Promise.all(pendingRows.map(async (row) => {
+            const manifests = [];
+            if (mainMode === 'transfer') manifests.push(await buildProgramTransferManifest(path1, row.id, row.mainProgramNo, 1));
+            if (subMode === 'transfer' && row.subProgramNo) manifests.push(await buildProgramTransferManifest(path1, row.id, row.subProgramNo, 2));
+            return manifests;
+          }))).flat();
+          const metadata = await prisma.programRepositoryFile.findMany({
+            where: { machineDbId: machine.id, programNo: { in: transferPrograms.filter((program) => program.path === 1).map((program) => program.programNo) } },
+          });
+          const metadataByProgram = new Map(metadata.map((program) => [program.programNo, program]));
+          const manifestByRow = new Map(transferPrograms.filter((program) => program.path === 1).map((program) => [program.rowId, program]));
+          const changedRow = pendingRows.find((row) => {
+            const manifest = manifestByRow.get(row.id);
+            return Boolean(row.mainProgramSha256 && manifest && row.mainProgramSha256 !== manifest.sha256);
+          });
+          if (changedRow) {
+            await prisma.schedulerRow.update({
+              where: { id: changedRow.id },
+              data: {
+                lastErrorCode: 'PROGRAM_REPOSITORY_FILE_MISMATCH',
+                lastError: '등록 이후 프로그램 저장소 파일이 변경되었습니다. 재확인 후 실행하세요.',
+                lastErrorAt: new Date(),
+              },
+            });
+            return res.status(409).json({
+              success: false,
+              error: { code: 'PROGRAM_REPOSITORY_FILE_MISMATCH', message: `${changedRow.mainProgramNo} 프로그램이 등록 이후 변경되었습니다.` },
+            });
+          }
+          await Promise.all(transferPrograms.filter((program) => program.path === 1).map((program) => {
+            const item = metadataByProgram.get(program.programNo);
+            return prisma.schedulerRow.update({
+              where: { id: program.rowId },
+              data: { mainProgramComment: item?.comment ?? '', mainProgramSha256: program.sha256 },
+            });
+          }));
+          for (const row of rowDtos) {
+            const program = transferPrograms.find((item) => item.rowId === row.id && item.path === 1);
+            if (!program) continue;
+            row.mainProgramComment = metadataByProgram.get(program.programNo)?.comment ?? '';
+            row.mainProgramSha256 = program.sha256;
+          }
+        } catch (error) {
+          return res.status(400).json({
+            success: false,
+            error: {
+              code: 'PROGRAM_REPOSITORY_INVALID',
+              message: error instanceof Error ? error.message : 'Path1 프로그램 저장소 검증에 실패했습니다.',
+            },
+          });
+        }
+      }
 
-    await redisService.set(REDIS_KEYS.SCHEDULER_ROWS(machineId), rowDtos);
-    await redisService.set(REDIS_KEYS.SCHEDULER_STATE(machineId), 'RUNNING', 86400);
+      await redisService.set(REDIS_KEYS.SCHEDULER_ROWS(machineId), rowDtos);
+      await redisService.set(REDIS_KEYS.SCHEDULER_STATE(machineId), 'RUNNING', 86400);
 
-    await mqttService.publish(TOPICS.SERVER_SCHEDULER(machineId), {
-      timestamp: new Date().toISOString(),
-      type: 'START',
-      rows: rowDtos,
-      mainMode,
-      subMode,
-      transferPrograms,
-      dncPrograms: transferPrograms,
-      transferConfig,
+      await mqttService.publish(TOPICS.SERVER_SCHEDULER(machineId), {
+        timestamp: new Date().toISOString(),
+        type: 'START',
+        rows: rowDtos,
+        mainMode,
+        subMode,
+        transferPrograms,
+        dncPrograms: transferPrograms,
+        transferConfig,
+      });
+
+      wsService.sendSchedulerState(machineId, 'RUNNING');
+      wsService.sendUserActivity(machineId, 'scheduler', { username: req.user!.username, displayName: req.user!.displayName || req.user!.username, role: req.user!.role }, '스케줄러 시작');
+
+      res.json({ success: true });
     });
-
-    wsService.sendSchedulerState(machineId, 'RUNNING');
-    wsService.sendUserActivity(machineId, 'scheduler', { username: req.user!.username, displayName: req.user!.displayName || req.user!.username, role: req.user!.role }, '스케줄러 시작');
-
-    res.json({ success: true });
   } catch (err) {
     console.error('[Scheduler] start error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '시작 실패' } });
@@ -637,27 +687,32 @@ router.post('/resume', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request,
       return res.status(400).json({ success: false, error: { code: 'MISSING_PARAM', message: 'machineId required' } });
     }
 
-    const state = await redisService.get<string>(REDIS_KEYS.SCHEDULER_STATE(machineId)) ?? 'IDLE';
-    if (state !== 'PAUSED') {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: `현재 상태(${state})에서는 재개할 수 없습니다` } });
-    }
+    return await serializeSchedulerEdit(machineId, async () => {
+      const lock = await redisService.getControlLock(machineId);
+      if (!lock || lock.ownerId !== req.user!.id) {
+        return res.status(403).json({ success: false, error: { code: 'NO_CONTROL_LOCK', message: '제어권이 없습니다' } });
+      }
+      const interlockError = await remoteInterlockFailure(machineId);
+      if (interlockError) return res.status(409).json({ success: false, error: { code: 'INTERLOCK_FAILED', message: interlockError } });
 
-    const lock = await redisService.getControlLock(machineId);
-    if (!lock || lock.ownerId !== req.user!.id) {
-      return res.status(403).json({ success: false, error: { code: 'NO_CONTROL_LOCK', message: '제어권이 없습니다' } });
-    }
+      const state = await redisService.get<string>(REDIS_KEYS.SCHEDULER_STATE(machineId)) ?? 'IDLE';
+      if (state !== 'PAUSED') {
+        return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: `현재 상태(${state})에서는 재개할 수 없습니다` } });
+      }
 
-    await redisService.set(REDIS_KEYS.SCHEDULER_STATE(machineId), 'RUNNING', 86400);
 
-    await mqttService.publish(TOPICS.SERVER_SCHEDULER(machineId), {
-      timestamp: new Date().toISOString(),
-      type: 'RESUME',
+      await redisService.set(REDIS_KEYS.SCHEDULER_STATE(machineId), 'RUNNING', 86400);
+
+      await mqttService.publish(TOPICS.SERVER_SCHEDULER(machineId), {
+        timestamp: new Date().toISOString(),
+        type: 'RESUME',
+      });
+
+      wsService.sendSchedulerState(machineId, 'RUNNING');
+      wsService.sendUserActivity(machineId, 'scheduler', { username: req.user!.username, displayName: req.user!.displayName || req.user!.username, role: req.user!.role }, '스케줄러 재개');
+
+      res.json({ success: true });
     });
-
-    wsService.sendSchedulerState(machineId, 'RUNNING');
-    wsService.sendUserActivity(machineId, 'scheduler', { username: req.user!.username, displayName: req.user!.displayName || req.user!.username, role: req.user!.role }, '스케줄러 재개');
-
-    res.json({ success: true });
   } catch (err) {
     console.error('[Scheduler] resume error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '재개 실패' } });
@@ -676,11 +731,6 @@ router.post('/pause', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, 
     const state = await redisService.get<string>(REDIS_KEYS.SCHEDULER_STATE(machineId)) ?? 'IDLE';
     if (state !== 'RUNNING') {
       return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: `현재 상태(${state})에서는 일시정지할 수 없습니다` } });
-    }
-
-    const lock = await redisService.getControlLock(machineId);
-    if (!lock || lock.ownerId !== req.user!.id) {
-      return res.status(403).json({ success: false, error: { code: 'NO_CONTROL_LOCK', message: '제어권이 없습니다' } });
     }
 
     // Server는 상태 변경을 Agent 보고 후에 처리 — 여기서는 Agent에 원사이클 스톱 요청만 전달
@@ -747,7 +797,7 @@ router.post('/cancel', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request,
 // ─── DELETE /rows?machineId= ─────────────────────────────────────────────────
 // 전체 행 삭제 (스케줄러 IDLE 상태로 전환)
 
-router.delete('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.delete('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromQuery, async (req: Request, res: Response) => {
   try {
     const { machineId } = req.query as { machineId?: string };
     if (!machineId) {
@@ -759,7 +809,9 @@ router.delete('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request,
       return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '장비를 찾을 수 없습니다' } });
     }
 
-    const running = await prisma.schedulerRow.findFirst({ where: { machineDbId: machine.id, status: 'RUNNING' } });
+    const state = await redisService.get(REDIS_KEYS.SCHEDULER_STATE(machineId));
+    const running = state === 'RUNNING' || state === 'PAUSED' ||
+      await prisma.schedulerRow.findFirst({ where: { machineDbId: machine.id, status: 'RUNNING' } });
     if (running) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: '실행 중에는 삭제할 수 없습니다' } });
     }
@@ -776,12 +828,12 @@ router.delete('/rows', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request,
     console.error('[Scheduler] clearAll error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '삭제 실패' } });
   }
-});
+}));
 
 // ─── POST /reset?machineId= ──────────────────────────────────────────────────
 // COMPLETED/CANCELLED 행 정리 (큐 초기화)
 
-router.post('/reset', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response) => {
+router.post('/reset', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit(editMachineFromQuery, async (req: Request, res: Response) => {
   try {
     const { machineId } = req.query as { machineId?: string };
     if (!machineId) {
@@ -794,7 +846,9 @@ router.post('/reset', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, 
     }
 
     // RUNNING 행이 있으면 초기화 불가
-    const running = await prisma.schedulerRow.findFirst({ where: { machineDbId: machine.id, status: 'RUNNING' } });
+    const state = await redisService.get(REDIS_KEYS.SCHEDULER_STATE(machineId));
+    const running = state === 'RUNNING' || state === 'PAUSED' ||
+      await prisma.schedulerRow.findFirst({ where: { machineDbId: machine.id, status: 'RUNNING' } });
     if (running) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_STATE', message: '실행 중에는 초기화할 수 없습니다' } });
     }
@@ -818,7 +872,7 @@ router.post('/reset', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, 
     console.error('[Scheduler] reset error:', err);
     res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '초기화 실패' } });
   }
-});
+}));
 
 // ─── Agent 이벤트 처리 함수 (index.ts에서 MQTT 핸들러로 호출) ────────────────
 
@@ -853,7 +907,9 @@ async function renewControlLockForScheduler(machineId: string): Promise<void> {
   try {
     const lock = await redisService.getControlLock(machineId);
     if (lock?.ownerId) {
-      await redisService.extendControlLock(machineId, lock.ownerId, 300);
+      if (await redisService.extendControlLock(machineId, lock.ownerId)) {
+        wsService.notifyControlLockChanged(machineId);
+      }
     }
   } catch (err) {
     console.error('[Scheduler] renewControlLock error:', err);

@@ -20,7 +20,8 @@ interface FileListPanelProps {
   onDoubleClick?: (file: FileEntry) => void;
   onDelete?: (names: string[]) => void;
   onDownload?: (names: string[]) => void;
-  onUpload?: (file: File) => void;
+  onUpload?: (files: File[]) => void;
+  uploadBusy?: boolean;
   lockMessage?: string;
   emptyMessage?: string;
   pathComment?: string;
@@ -61,6 +62,7 @@ export function FileListPanel({
   onDelete,
   onDownload,
   onUpload,
+  uploadBusy = false,
   lockMessage,
   emptyMessage,
   pathComment,
@@ -91,26 +93,24 @@ export function FileListPanel({
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      onUpload?.(file);
-      e.target.value = '';
-    }
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = '';
+    if (files.length && !uploadBusy) onUpload?.(files);
   };
 
   return (
-    <div className={`flex flex-col bg-gray-900 rounded-lg shadow overflow-hidden ${className || ''}`}>
+    <div className={`flex flex-col bg-white rounded-lg shadow overflow-hidden ${className || ''}`}>
       {/* 헤더 - 고정 높이 h-10 */}
-      <div className="flex items-center justify-between px-3 h-10 bg-gray-800 border-b border-gray-700 flex-shrink-0">
+      <div className="flex items-center justify-between px-3 h-10 bg-white border-b border-slate-200 flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-semibold text-white whitespace-nowrap">{title}</span>
+          <span className="text-sm font-semibold text-slate-900 whitespace-nowrap">{title}</span>
           {headerSlot}
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <button
             onClick={onRefresh}
-            className="p-1.5 text-gray-400 hover:text-blue-400 hover:bg-gray-700 rounded transition-colors"
+            className="p-1.5 text-slate-600 hover:text-blue-400 hover:bg-slate-100 rounded transition-colors"
             title="새로고침"
           >
             <RefreshIcon />
@@ -119,14 +119,16 @@ export function FileListPanel({
             <>
               <button
                 onClick={handleUploadClick}
-                className="p-1.5 text-gray-400 hover:text-green-400 hover:bg-gray-700 rounded transition-colors"
-                title="업로드"
+                disabled={uploadBusy}
+                className="p-1.5 text-slate-600 hover:text-green-400 hover:bg-slate-100 rounded transition-colors"
+                title="파일 업로드 (복수 선택 가능)"
               >
                 <UploadIcon />
               </button>
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 accept=".nc,.txt,.prg,.cnc"
                 onChange={handleFileChange}
                 className="hidden"
@@ -136,7 +138,7 @@ export function FileListPanel({
           {onDownload && selectedFiles.length > 0 && (
             <button
               onClick={() => onDownload(selectedFiles)}
-              className="p-1.5 text-gray-400 hover:text-green-400 hover:bg-gray-700 rounded transition-colors"
+              className="p-1.5 text-slate-600 hover:text-green-400 hover:bg-slate-100 rounded transition-colors"
               title="내 PC로 저장"
             >
               <DownloadIcon />
@@ -145,7 +147,7 @@ export function FileListPanel({
           {onDelete && !readOnly && selectedFiles.length > 0 && (
             <button
               onClick={() => onDelete(selectedFiles)}
-              className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-gray-700 rounded transition-colors"
+              className="p-1.5 text-slate-600 hover:text-red-400 hover:bg-slate-100 rounded transition-colors"
               title="삭제"
             >
               <DeleteIcon />
@@ -156,14 +158,14 @@ export function FileListPanel({
 
       {/* 경로 코멘트 */}
       {pathComment && (
-        <div className="px-3 py-1.5 text-xs font-mono text-gray-500 bg-gray-850 border-b border-gray-700 truncate flex-shrink-0">
+        <div className="px-3 py-1.5 text-xs font-mono text-slate-600 bg-slate-50 border-b border-slate-200 truncate flex-shrink-0">
           {pathComment}
         </div>
       )}
 
       {/* 잠금 메시지 */}
       {lockMessage && (
-        <div className="px-3 py-1.5 text-xs text-yellow-400 bg-yellow-900/20 border-b border-yellow-800 flex-shrink-0">
+        <div className="px-3 py-1.5 text-xs text-amber-800 bg-amber-50 border-b border-amber-300 flex-shrink-0">
           {lockMessage}
         </div>
       )}
@@ -173,7 +175,7 @@ export function FileListPanel({
         showComment
           ? selectable ? 'grid-cols-[32px_1fr]' : 'grid-cols-[1fr]'
           : selectable ? 'grid-cols-[32px_1fr_64px_80px]' : 'grid-cols-[1fr_64px_80px]'
-      } px-3 py-1.5 bg-gray-800 text-xs font-medium text-gray-400 border-b border-gray-700 flex-shrink-0`}>
+      } px-3 py-1.5 bg-white text-xs font-medium text-slate-600 border-b border-slate-200 flex-shrink-0`}>
         {selectable && (
           <div className="flex items-center">
             <input
@@ -193,7 +195,7 @@ export function FileListPanel({
 
       {/* 파일 목록 - 남은 공간 전체 사용 + 스크롤 */}
       <div
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white"
         style={{ scrollbarGutter: 'stable' }}
       >
         {isLoading ? (
@@ -218,10 +220,8 @@ export function FileListPanel({
                   showComment
                     ? selectable ? 'grid-cols-[32px_1fr]' : 'grid-cols-[1fr]'
                     : selectable ? 'grid-cols-[32px_1fr_64px_80px]' : 'grid-cols-[1fr_64px_80px]'
-                } px-3 text-sm border-b border-gray-800 transition-colors items-center select-none max-lg:[--file-row-height:22px] ${
-                  isProtected ? 'cursor-not-allowed bg-gray-950/60 opacity-45' : 'cursor-pointer hover:bg-gray-700/50'
-                } ${
-                  isSelected ? 'bg-blue-900/30' : ''
+                } px-3 text-sm border-b border-slate-200 transition-colors items-center select-none max-lg:[--file-row-height:22px] ${
+                  isProtected ? 'cursor-not-allowed bg-slate-50' : isSelected ? 'cursor-pointer bg-blue-50' : 'cursor-pointer hover:bg-slate-50'
                 }`}
                 style={{ height: `var(--file-row-height, ${ROW_HEIGHT_PX}px)` }}
                 onDoubleClick={() => { if (!isProtected) onDoubleClick?.(file); }}
@@ -238,19 +238,28 @@ export function FileListPanel({
                     />
                   </div>
                 )}
-                <div className={`font-mono truncate flex items-center gap-1.5 ${isProtected ? 'text-gray-500' : 'text-white'}`} title={showComment && file.comment ? `${showActualFileName ? file.name : (file.programNo ?? file.name)} (${file.comment})` : file.name}>
+                <div className={`font-mono truncate flex items-center gap-1.5 ${isProtected ? 'text-slate-600' : 'text-[color:var(--operator-ink)]'}`} title={showComment && file.comment ? `${showActualFileName ? file.name : (file.programNo ?? file.name)} (${file.comment})` : file.name}>
                   <FileIcon />
                   <span className="truncate">
                     {showComment ? (showActualFileName ? file.name : (file.programNo ?? file.name.replace(/\.nc$/i, ''))) : file.name}
-                    {showComment && file.comment ? <span className="ml-1.5 text-gray-400">({file.comment})</span> : null}
-                    {isProtected ? <span className="ml-1.5 text-[10px] text-yellow-500">🔒 보호</span> : null}
+                    {showComment && file.comment ? <span className="ml-1.5 text-slate-700">({file.comment})</span> : null}
+                    {isProtected && (
+                      <span className="ml-1.5 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[10px] text-amber-800">
+                        <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                          <path d="M5.25 7V5a2.75 2.75 0 1 1 5.5 0v2" />
+                          <rect x="3.4" y="7" width="9.2" height="6.5" rx="1.7" />
+                          <path d="M8 9.6v1.3" />
+                        </svg>
+                        보호
+                      </span>
+                    )}
                   </span>
                 </div>
                 {!showComment && <>
-                      <div className="text-right text-gray-400">
+                      <div className="text-right text-slate-600">
                         {formatFileSize(file.size)}
                       </div>
-                      <div className="text-right text-gray-400 text-xs">
+                      <div className="text-right text-slate-600 text-xs">
                         {formatDate(file.modifiedAt)}
                       </div>
                     </>}
@@ -261,7 +270,7 @@ export function FileListPanel({
       </div>
 
       {/* 하단 상태바 */}
-      <div className="px-3 py-1 text-xs text-gray-500 border-t border-gray-700 bg-gray-800 flex-shrink-0">
+      <div className="px-3 py-1 text-xs text-gray-500 border-t border-slate-200 bg-white flex-shrink-0">
         {sorted.length}개 파일{selectedFiles.length > 0 && ` (${selectedFiles.length}개 선택)`}
       </div>
     </div>

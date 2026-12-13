@@ -1,13 +1,13 @@
 // RemoteControl Page - 리모트 오퍼레이션 패널
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { AlarmStrip } from '../components/AlarmStrip';
 import {
   useMachineStore,
   useMachineTelemetry,
   useFocasEvents,
   useMachineAlarms,
   useControlLock,
-  type Alarm,
 } from '../stores/machineStore';
 import {
   useTemplateStore,
@@ -210,7 +210,7 @@ export function RemoteControl() {
 
   return (
     <div
-      className="p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:h-[100dvh] max-lg:landscape:flex max-lg:landscape:flex-col max-lg:landscape:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden"
+      className="operator-light remote-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:h-full max-lg:landscape:flex max-lg:landscape:flex-col max-lg:landscape:overflow-hidden max-lg:landscape:space-y-0 max-lg:landscape:gap-1 max-lg:portrait:overflow-x-hidden"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -226,15 +226,15 @@ export function RemoteControl() {
       {selectedMachineId && (
         <>
           {/* 모바일 portrait 탭 바 — PC(lg:) 및 landscape에서 숨김 */}
-          <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-gray-700">
+          <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-slate-200">
             {(['monitor', 'panel'] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setMobileTab(t)}
                 className={`flex-1 py-2 max-lg:landscape:py-1 text-xs max-lg:landscape:text-[10px] font-medium transition-colors ${
                   mobileTab === t
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                    ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]'
+                    : 'bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 {t === 'monitor' ? '모니터' : '패널'}
@@ -245,7 +245,7 @@ export function RemoteControl() {
           {/* PC: lg:grid-cols-2 / 모바일 landscape: grid-cols-2 */}
           <div className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:landscape:gap-1 lg:flex-[4_1_0%] lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
             {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
-            <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+            <div className={`remote-monitor-column flex flex-col gap-2 max-lg:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
               <div className="flex-1 min-h-0 max-lg:portrait:flex-none max-lg:landscape:flex-none lg:flex-none lg:shrink-0">
                 <NCMonitor
                   path1={telemetry?.path1}
@@ -258,17 +258,17 @@ export function RemoteControl() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 max-lg:landscape:h-12 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} /></div>
+              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} /></div>
               {/* NC 탭 바 */}
-              <div className="shrink-0 flex rounded-lg overflow-hidden border border-gray-700 max-lg:landscape:h-7">
+              <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200 max-lg:landscape:h-6">
                 {TABS.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setMonitorTab(tab.id)}
                     className={`flex-1 py-2 max-lg:landscape:py-1 text-xs max-lg:landscape:text-[10px] font-medium transition-colors ${
                       monitorTab === tab.id
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                        ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]'
+                        : 'bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
                     {tab.label}
@@ -283,7 +283,7 @@ export function RemoteControl() {
 
             {/* 우측: 오퍼레이션 패널 */}
             <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex ${mobileTab === 'panel' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
-              <div className="bg-gray-800 text-white rounded-lg shadow p-4 max-lg:p-2 max-lg:landscape:p-1 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none max-lg:portrait:max-h-[38rem] max-lg:portrait:overflow-hidden">
+              <div className="operation-panel bg-gray-800 text-white rounded-lg shadow p-4 max-lg:p-2 max-lg:landscape:p-1 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none max-lg:portrait:max-h-[38rem] max-lg:portrait:overflow-hidden">
                 <OperationPanel
                   groups={panelGroups}
                   lampStates={lampStates}
@@ -427,7 +427,7 @@ function GroupSection({ group, children }: { group: PanelGroup; children: React.
 
   return (
     <div>
-      <div className={`${sizeCls} ${weightCls} ${colorCls} ${alignCls} mb-1 max-lg:landscape:mb-0.5 tracking-widest uppercase`}>
+      <div className={`operation-group-label ${sizeCls} ${weightCls} ${colorCls} ${alignCls} mb-1 max-lg:landscape:mb-0.5 tracking-widest uppercase`}>
 
         {group.name}
       </div>
@@ -464,44 +464,33 @@ function PmcButton({ panelKey, lampOn, warning, disabled, onPressStart, onPressP
     disabled,
   });
 
-  const colorConfig: Record<string, { bg: string; bgPressed: string; border: string; text: string; glow: string }> = {
+  const colorConfig: Record<string, { bg: string; bgPressed: string; text: string }> = {
     green: {
-      bg: 'bg-gradient-to-b from-green-600 to-green-700',
-      bgPressed: 'bg-gradient-to-b from-green-700 to-green-800',
-      border: 'border-green-500/60',
-      text: 'text-green-50',
-      glow: 'shadow-[0_0_12px_rgba(34,197,94,0.3)]',
+      bg: 'bg-gradient-to-b from-[#21804f] to-[#187244]',
+      bgPressed: 'bg-gradient-to-b from-[#187244] to-[#145d38]',
+      text: 'text-white',
     },
     yellow: {
-      bg: 'bg-gradient-to-b from-yellow-600 to-yellow-700',
-      bgPressed: 'bg-gradient-to-b from-yellow-700 to-yellow-800',
-      border: 'border-yellow-500/60',
-      text: 'text-yellow-50',
-      glow: 'shadow-[0_0_12px_rgba(234,179,8,0.3)]',
+      bg: 'bg-gradient-to-b from-[#9a681c] to-[#895a16]',
+      bgPressed: 'bg-gradient-to-b from-[#895a16] to-[#704910]',
+      text: 'text-white',
     },
     red: {
-      bg: 'bg-gradient-to-b from-red-600 to-red-700',
-      bgPressed: 'bg-gradient-to-b from-red-700 to-red-800',
-      border: 'border-red-500/60',
-      text: 'text-red-50',
-      glow: 'shadow-[0_0_12px_rgba(239,68,68,0.3)]',
+      bg: 'bg-gradient-to-b from-[#bf474f] to-[#ad3d45]',
+      bgPressed: 'bg-gradient-to-b from-[#ad3d45] to-[#96333b]',
+      text: 'text-white',
     },
     blue: {
-      bg: 'bg-gradient-to-b from-blue-600 to-blue-700',
-      bgPressed: 'bg-gradient-to-b from-blue-700 to-blue-800',
-      border: 'border-blue-500/60',
-      text: 'text-blue-50',
-      glow: 'shadow-[0_0_12px_rgba(59,130,246,0.3)]',
+      bg: 'bg-gradient-to-b from-[#426eaf] to-[#355c98]',
+      bgPressed: 'bg-gradient-to-b from-[#355c98] to-[#294b82]',
+      text: 'text-white',
     },
     gray: {
-      bg: 'bg-gradient-to-b from-gray-600 to-gray-700',
-      bgPressed: 'bg-gradient-to-b from-gray-700 to-gray-800',
-      border: 'border-gray-500/60',
-      text: 'text-gray-100',
-      glow: '',
+      bg: 'bg-gradient-to-b from-[#596d82] to-[#52667d]',
+      bgPressed: 'bg-gradient-to-b from-[#4d6177] to-[#46596f]',
+      text: 'text-white',
     },
   };
-
   const c = colorConfig[panelKey.color || 'gray'];
 
   const sizeConfig: Record<string, { w: string; h: string; font: string; landscape: string }> = {
@@ -521,24 +510,24 @@ function PmcButton({ panelKey, lampOn, warning, disabled, onPressStart, onPressP
     <button
       {...handlers}
       disabled={disabled}
-      className={`relative ${btnW} ${btnH} ${landscapeSize} rounded-lg max-lg:landscape:rounded-md border transition-all select-none touch-none
+      className={`operation-key relative ${btnW} ${btnH} ${landscapeSize} rounded-lg max-lg:landscape:rounded-md border border-transparent transition-all select-none touch-none
         flex flex-col items-center justify-center shrink-0
-        ${disabled ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer'}
+        ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}
         ${isPressed
-          ? `${c.bgPressed} border-white/30 scale-[0.96] shadow-inner`
-          : `${c.bg} ${c.border} ${!disabled ? c.glow : ''} ${!disabled ? 'hover:brightness-110' : ''} shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_2px_4px_rgba(0,0,0,0.4)]`
+          ? `${c.bgPressed} operation-key-pressed`
+          : `${c.bg} ${!disabled ? 'hover:brightness-105' : ''}`
         }`}
       style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
     >
       {panelKey.hasLamp && (
-        <span className={`absolute top-1.5 right-1.5 max-lg:landscape:top-1 max-lg:landscape:right-1 w-2.5 h-2.5 max-lg:landscape:w-2 max-lg:landscape:h-2 rounded-full border ${
-          lampOn
-            ? 'bg-green-400 border-green-300 shadow-[0_0_8px_rgba(74,222,128,0.8)]'
-            : 'bg-gray-800 border-gray-600'
-        }`} />
+        <span
+          data-lamp={lampOn ? 'on' : 'off'}
+          aria-hidden="true"
+          className="operation-lamp absolute top-1.5 right-1.5 max-lg:landscape:top-1 max-lg:landscape:right-1 w-2.5 h-2.5 max-lg:landscape:w-2 max-lg:landscape:h-2 rounded-full"
+        />
       )}
 
-      <span className={`${c.text} ${fontSize} ${landscapeFont} max-lg:landscape:!leading-[0.9] font-semibold leading-tight text-center drop-shadow-sm`}>
+      <span className={`${c.text} ${fontSize} ${landscapeFont} max-lg:landscape:leading-[1.25] font-semibold leading-tight text-center`}>
         {panelKey.label}
       </span>
 
@@ -582,67 +571,22 @@ function WarningBadge({ text }: { text: string }) {
 
 // ─── 실시간 알람/메시지 스트립 ───
 
-interface AlarmStripProps {
-  alarms: Alarm[];
-  pmcMessages?: PmcMessageEntry[];
-}
-
-function AlarmStrip({ alarms, pmcMessages = [] }: AlarmStripProps) {
-  const hasAlarms = alarms.length > 0;
-  const hasMsgs = pmcMessages.length > 0;
-  const hasAny = hasAlarms || hasMsgs;
-
-  return (
-    <div className={`h-full rounded-lg border px-3 py-2 flex flex-col gap-1 overflow-y-auto transition-colors ${
-      hasAlarms ? 'bg-red-950/40 border-red-700/60' : hasMsgs ? 'bg-yellow-950/30 border-yellow-700/50' : 'bg-gray-900 border-gray-700'
-    }`}>
-      {hasAny ? (
-        <>
-          {alarms.map((a) => (
-            <div key={a.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] font-bold text-red-400 leading-4 tabular-nums">
-                {a.category ? `${a.category}` : 'ALM'} {a.alarmNo}
-              </span>
-              <span className="flex-1 text-[11px] text-red-200 leading-4 truncate">
-                {a.alarmMsg}
-              </span>
-              <span className="shrink-0 text-[10px] text-red-500/70 leading-4 tabular-nums">
-                {new Date(a.occurredAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-            </div>
-          ))}
-          {pmcMessages.map((m) => (
-            <div key={m.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] font-bold text-yellow-500 leading-4">MSG</span>
-              <span className="flex-1 text-[11px] text-yellow-200 leading-4 truncate">
-                {m.message}
-              </span>
-            </div>
-          ))}
-        </>
-      ) : (
-        <span className="text-[11px] text-gray-600 m-auto">알람 없음</span>
-      )}
-    </div>
-  );
-}
-
 // ─── 제어권 미획득 팝업 ───
 
 function ControlLockPopup({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-gray-900 border border-yellow-600 rounded-lg p-6 w-72 shadow-2xl flex flex-col items-center gap-4">
+      <div className="bg-white border border-amber-300 rounded-lg p-6 w-72 shadow-2xl flex flex-col items-center gap-4">
         <svg className="w-10 h-10 text-yellow-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
         </svg>
         <div className="text-center">
-          <div className="text-yellow-400 font-bold text-sm mb-1">제어권 획득이 필요합니다</div>
-          <div className="text-gray-400 text-xs">패널 조작 전 제어권을 먼저 획득하세요.</div>
+          <div className="text-amber-800 font-bold text-sm mb-1">제어권 획득이 필요합니다</div>
+          <div className="text-slate-600 text-xs">패널 조작 전 제어권을 먼저 획득하세요.</div>
         </div>
         <button
           onClick={onClose}
-          className="px-6 py-1.5 text-sm bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg transition-colors font-medium"
+          className="px-6 py-1.5 text-sm bg-amber-800 hover:bg-amber-900 text-white rounded-lg transition-colors font-medium"
         >
           확인
         </button>
@@ -661,11 +605,11 @@ function LongPressOverlay({ circleRef, label }: { circleRef: React.RefObject<SVG
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 pointer-events-none">
       <div className="flex flex-col items-center gap-3">
         <svg width="120" height="120" className="transform -rotate-90">
-          <circle cx="60" cy="60" r={radius} stroke="#374151" strokeWidth="6" fill="none" />
+          <circle cx="60" cy="60" r={radius} stroke="#53647A" strokeWidth="6" fill="none" />
           <circle
             ref={circleRef}
             cx="60" cy="60" r={radius}
-            stroke="#60a5fa"
+            stroke="#B0D9FF"
             strokeWidth="6"
             fill="none"
             strokeLinecap="round"

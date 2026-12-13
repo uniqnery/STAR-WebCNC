@@ -8,7 +8,7 @@ import type { TelemetryData, Machine } from '../../web/src/stores/machineStore';
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('../../web/src/stores/machineStore', () => ({
   useMachineStore: (select?: any) => {
-    const state = { telemetryMap: {}, dailyRunRates: {}, selectMachine: vi.fn() };
+    const state = { telemetryMap: {}, dailyRunRates: {}, activeAlarms: {}, selectMachine: vi.fn() };
     return select ? select(state) : state;
   },
 }));
@@ -49,22 +49,22 @@ describe('dashboard production semantics', () => {
     expect(dashboardDay(Date.parse('2026-12-01T14:59:59Z'))).toBe('2026-12-01');
     expect(dashboardDay(Date.parse('2026-12-01T15:00:00Z'))).toBe('2026-12-02');
   });
-  it('renders counted production independently and preserves Path1/Path2 information', () => {
+  it('renders saved production independently from the current CNC count', () => {
     const html = renderToStaticMarkup(<MachineStatusCard machine={machine} production={dashboardProductionByMachine(data)['MC-001']} />);
     expect(html).toContain('오늘 생산'); expect(html).toContain('128');
     expect(html).toContain('64%'); expect(html).toContain('320'); expect(html).toContain('500');
-    expect(html).toContain('최근 생산 항목'); expect(html).toContain('Path1'); expect(html).toContain('Path2');
-    expect(html).toContain('추정 3개');
+    expect(html).toContain('O4592'); expect(html).toContain('현재 CNC 코멘트');
+    expect(html).toContain('추정·보정 포함');
   });
   it('labels a live-program fallback without presenting it as a completed product', () => {
     const html = renderToStaticMarkup(<MachineStatusCard machine={machine} />);
-    expect(html).toContain('현재 프로그램 · 실적 미확인');
+    expect(html).not.toContain('128');
     expect(html).toContain('현재 CNC 코멘트');
   });
   it('retains last results with a visible refresh warning', () => {
-    const html = renderToStaticMarkup(<DashboardProductionSummary data={data} running={1} total={3} updatedAt={Date.now()} error />);
-    expect(html).toContain('실적 갱신 지연'); expect(html).toContain('128');
-    expect(html).toContain('추정·보정 포함'); expect(html).toContain('2시간 24분');
+    const html = renderToStaticMarkup(<DashboardProductionSummary data={data} stats={{ running: 1, total: 3, idle: 1, alarm: 0, offline: 1 }} updatedAt={Date.now()} error />);
+    expect(html).toContain('갱신 확인 중'); expect(html).toContain('1/3');
+    expect(html).not.toContain('128'); expect(html).toContain('2시간 24분');
   });
   it('renders layout production inside the existing geometry without changing layout settings', () => {
     const layout = { ...useLayoutStore.getState().layout, items: [{ id: 'm', type: 'machine' as const, machineId: 'MC-001', label: '설비', x: 40, y: 40, width: 160, height: 120, rotation: 0 }] };
@@ -78,7 +78,7 @@ describe('dashboard production semantics', () => {
     const css = assets.find(name => name.endsWith('.css'));
     const map = dashboardProductionByMachine(data);
     const machines = [machine, { ...machine, id: 'm2', machineId: 'MC-002', name: '2호기 (SR-20J2B)', realtime: { status: 'offline' as const } }, { ...machine, id: 'm3', machineId: 'MC-003', name: '3호기 (SR-20J2B)', realtime: { ...machine.realtime!, telemetry: { ...machine.realtime!.telemetry!, runState: 2 } } }];
-    const body = renderToStaticMarkup(<div className="p-4 sm:p-6 max-w-7xl mx-auto"><h1 className="text-2xl font-semibold text-white mb-5">대시보드 · 분리 시험</h1><DashboardProductionSummary data={data} running={1} total={3} updatedAt={Date.now()} error={false} /><CardView machines={machines} onSelectMachine={() => {}} productionByMachine={map} /><div className="mt-5 h-[600px]"><FactoryView machines={machines} selectedMachineId="MC-001" onSelectMachine={() => {}} productionByMachine={map} /></div></div>);
+    const body = renderToStaticMarkup(<div className="p-4 sm:p-6 max-w-7xl mx-auto"><h1 className="text-2xl font-semibold text-white mb-5">대시보드 · 분리 시험</h1><DashboardProductionSummary data={data} stats={{ running: 1, total: 3, idle: 1, alarm: 0, offline: 1 }} updatedAt={Date.now()} error={false} /><CardView machines={machines} onSelectMachine={() => {}} productionByMachine={map} /><div className="mt-5 h-[600px]"><FactoryView machines={machines} selectedMachineId="MC-001" onSelectMachine={() => {}} productionByMachine={map} /></div></div>);
     fs.mkdirSync('output/dashboard-production', { recursive: true });
     fs.writeFileSync('output/dashboard-production/preview.html', `<!doctype html><html lang="ko" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/@fs/C:/Star-WebCNC/packages/web/dist/assets/${css}"></head><body class="bg-gray-900">${body}</body></html>`);
   });

@@ -11,6 +11,7 @@ vi.mock('../src/lib/prisma', () => ({ prisma: {
 vi.mock('../src/lib/redis', () => ({ redisService: { getControlLock: mocks.lock, releaseControlLock: mocks.release } }));
 import { authenticate, requireRole } from '../src/middleware/auth';
 import auth from '../src/routes/auth';
+import settings from '../src/routes/settings';
 import { generateAccessToken } from '../src/auth/jwt';
 let server: Server, base: string;
 async function request(path: string, signedRole: UserRole, testRole?: string, role?: string) {
@@ -20,7 +21,7 @@ async function request(path: string, signedRole: UserRole, testRole?: string, ro
     body: role ? JSON.stringify({ role }) : undefined });
 }
 beforeAll(async () => {
-  const app = express(); app.use(express.json()); app.use('/api/auth', auth);
+  const app = express(); app.use(express.json()); app.use('/api/auth', auth); app.use('/api/settings', settings);
   app.get('/probe', authenticate, (req, res) => res.json(req.user));
   app.get('/hq', authenticate, requireRole('HQ_ENGINEER'), (_req, res) => res.json({ ok: true }));
   app.post('/hq', authenticate, requireRole('HQ_ENGINEER'), (_req, res) => res.json({ ok: true }));
@@ -37,6 +38,16 @@ it.each(['USER', 'ADMIN', 'HQ_ENGINEER'])('HQ can test %s while retaining actual
   const response = await request('/probe', 'HQ_ENGINEER', role);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ id: 'hq-test', username: 'engineer', actualRole: 'HQ_ENGINEER', role, testRole: role });
+});
+it('models representative admin without granting real representative credentials', async () => {
+  const profile = await (await request('/probe', 'HQ_ENGINEER', 'REPRESENTATIVE_ADMIN')).json();
+  expect(profile).toMatchObject({ role: 'ADMIN', actualRole: 'HQ_ENGINEER', isRepresentative: true, testRole: 'REPRESENTATIVE_ADMIN' });
+  const transition = await request('/api/auth/role-test', 'HQ_ENGINEER', 'ADMIN', 'REPRESENTATIVE_ADMIN');
+  expect(transition.status).toBe(200);
+  expect((await transition.json()).data).toMatchObject({ role: 'ADMIN', testRole: 'REPRESENTATIVE_ADMIN' });
+  expect((await request('/api/settings/registration-codes', 'HQ_ENGINEER', 'REPRESENTATIVE_ADMIN')).status).toBe(403);
+  expect((await request('/hq', 'HQ_ENGINEER', 'REPRESENTATIVE_ADMIN')).status).toBe(403);
+  expect((await request('/probe', 'ADMIN', 'REPRESENTATIVE_ADMIN')).status).toBe(403);
 });
 it('normal requests verify current DB permissions', async () => {
   expect((await (await request('/probe', 'HQ_ENGINEER')).json()).role).toBe('HQ_ENGINEER');

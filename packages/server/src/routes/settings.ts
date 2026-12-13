@@ -7,7 +7,55 @@ import { getWindowsStartup, setWindowsStartup, WindowsStartupError } from '../li
 import installationRoutes from './installation';
 import { INITIAL_OPERATOR_CODE } from '../auth/companyRegistration';
 
+import { asyncHandler } from '../middleware/error';
+import { CONTROL_LOCK_DURATION_KEY, getControlLockDuration, isControlLockDuration } from '../lib/controlLockSettings';
+
 const router = Router();
+
+const screenThemeKey = (userId: string) => `account.screenTheme.${userId}`;
+
+router.get('/screen-theme', authenticate, asyncHandler(async (req, res) => {
+  const saved = await prisma.globalSetting.findUnique({
+    where: { key: screenThemeKey(req.user!.id) },
+    select: { value: true },
+  });
+  res.json({ success: true, data: { theme: saved?.value === 'dark' ? 'dark' : 'current' } });
+}));
+
+router.put('/screen-theme', authenticate, asyncHandler(async (req, res) => {
+  const theme = req.body?.theme;
+  if (theme !== 'current' && theme !== 'dark') {
+    res.status(400).json({ success: false, error: { code: 'INVALID_THEME', message: '화면 테마를 선택해 주세요.' } });
+    return;
+  }
+  const key = screenThemeKey(req.user!.id);
+  const updatedBy = req.user!.username;
+  await prisma.globalSetting.upsert({
+    where: { key },
+    update: { value: theme, updatedBy },
+    create: { key, value: theme, updatedBy },
+  });
+  res.json({ success: true, data: { theme } });
+}));
+
+router.get('/control-lock-duration', authenticate, asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: { minutes: await getControlLockDuration() } });
+}));
+
+router.put('/control-lock-duration', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), asyncHandler(async (req, res) => {
+  const minutes = req.body?.minutes;
+  if (!isControlLockDuration(minutes)) {
+    res.status(400).json({ success: false, error: { code: 'INVALID_DURATION', message: '제어권 유지 시간은 1·3·5·10분 중 하나여야 합니다.' } });
+    return;
+  }
+  const updatedBy = req.user!.username;
+  await prisma.globalSetting.upsert({
+    where: { key: CONTROL_LOCK_DURATION_KEY },
+    update: { value: minutes, updatedBy },
+    create: { key: CONTROL_LOCK_DURATION_KEY, value: minutes, updatedBy },
+  });
+  res.json({ success: true, data: { minutes } });
+}));
 router.use('/installation', installationRoutes);
 
 router.get('/windows-startup', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (_req, res) => {

@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({ role: 'USER', setupRenders: 0 }));
-vi.mock('../../web/src/stores/authStore', () => ({
+vi.mock('../../web/src/stores/authStore', async importOriginal => ({
+  ...await importOriginal<typeof import('../../web/src/stores/authStore')>(),
   useAuthStore: (selector?: any) => {
     const state = { user: { id: 'self', username: 'login-id', displayName: '사용자 이름', role: fixture.role } };
     return selector ? selector(state) : state;

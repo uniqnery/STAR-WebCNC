@@ -24,7 +24,7 @@ async function lockedActor(tx: Prisma.TransactionClient, actor: NonNullable<Expr
   if (!current?.isActive || !current.isApproved || current.deletedAt || current.mustChangePassword || !['ADMIN', 'HQ_ENGINEER'].includes(current.role))
     throw new UserManagementError(403, '사용자 관리 권한이 없습니다.');
   // Role testing may reduce permissions, never restore the underlying HQ privileges.
-  return { ...current, role: actor.testRole ?? current.role, isRepresentative: actor.testRole ? false : current.isRepresentative };
+  return { ...current, role: actor.testRole ? actor.role : current.role, isRepresentative: actor.testRole ? actor.isRepresentative : current.isRepresentative };
 }
 
 function fail(res: import('express').Response, error: unknown) {

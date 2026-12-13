@@ -8,8 +8,8 @@ body {
     'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR',
     'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
     sans-serif;
-  /* 노치/Dynamic Island 뒤 배경색 */
-  background-color: #111827;
+  background-color: var(--operator-canvas);
+  color: var(--operator-ink);
 }
 
 /* Safe area 패딩 — 노치/Dynamic Island + 하단 홈 인디케이터 */
@@ -49,4 +49,370 @@ body {
 
 .status-indicator.offline {
   @apply bg-status-offline;
+}
+
+/* Light NC surfaces on the machine pages. */
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor,
+:where(html:not(.dark)) .remote-workspace .operation-panel {
+  background-color: white;
+  color: #0f172a;
+  outline: 1px solid #dbe2ea;
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .bg-gray-800 {
+  background-color: #f1f4f8;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .border-gray-700,
+:where(html:not(.dark)) .remote-workspace .operation-panel .border-gray-700 {
+  border-color: #dbe2ea;
+}
+
+:where(html:not(.dark)) .remote-workspace .operation-panel .bg-gray-700 {
+  background-color: #dbe2ea;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .text-white {
+  color: #0f172a;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .text-gray-400 {
+  color: #475569;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .text-cyan-300 {
+  color: #075985;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body :is(.text-green-400, .text-green-300),
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body {
+  color: #166534;
+}
+
+:where(html:not(.dark)) :where(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .text-yellow-300 {
+  color: #854d0e;
+}
+
+/* Panel group labels sit on the light operation card; key and lamp colors are independent. */
+:where(html:not(.dark)) .operation-panel .operation-group-label.text-white { color: #0f172a; }
+:where(html:not(.dark)) .operation-panel .operation-group-label.text-blue-400 { color: #1d4ed8; }
+:where(html:not(.dark)) .operation-panel .operation-group-label.text-green-400 { color: #166534; }
+:where(html:not(.dark)) .operation-panel .operation-group-label.text-yellow-400 { color: #854d0e; }
+:where(html:not(.dark)) .operation-panel .operation-group-label.text-red-400 { color: #b91c1c; }
+
+:where(html:not(.dark)) .operator-light .machine-topbar .shadow,
+:where(html:not(.dark)) .operator-light .focas-event-log {
+  box-shadow: inset 0 0 0 1px #e2e8f0;
+}
+
+:where(html:not(.dark)) .operator-light .nc-entry-bar {
+  background-color: #f1f4f8;
+  border-color: #dbe2ea;
+}
+
+:where(html:not(.dark)) .operator-light .nc-entry-bar input {
+  background-color: white;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+:where(html:not(.dark)) .operator-light .nc-entry-bar input:disabled {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  box-shadow: none;
+  color: #475569;
+  opacity: 1;
+}
+
+:root {
+  --operator-ink: #0c2752;
+  --operator-sidebar: #0c2752;
+  --nc-current-line: #174aa6;
+  --operator-accent: #365f9d;
+  --operator-accent-soft: #e9f0fa;
+  --operator-canvas: #f4f6fb;
+}
+
+.operator-main {
+  background-color: var(--operator-canvas);
+}
+
+/* Navy sampled from the reference processing arrow. */
+.operator-main :is(h1, h2, h3, .operator-light .nc-monitor-body .text-white) {
+  color: var(--operator-ink);
+}
+
+/* Match the dashboard view toggle's height; wrapped controls can grow the row. */
+.operator-main .operator-title-row {
+  min-height: calc(2.75rem + 2px);
+  padding-block: 0;
+}
+
+.operator-main .operator-title-row h1 {
+  color: var(--operator-ink);
+  font-size: 1.625rem;
+  line-height: 1.875rem;
+}
+
+/* Shared NC monitor typography and program highlights. */
+:where(html:not(.dark)) :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .nc-program-code {
+  background-color: #f7f7f7;
+}
+
+:where(html:not(.dark)) :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body :is(.nc-path-label, .nc-coordinate-label) {
+  background-color: var(--operator-accent);
+  color: white;
+}
+
+:where(html:not(.dark)) :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .nc-path-label > span {
+  color: inherit;
+}
+
+/* Keep remote monitor text in the operator palette without changing other views. */
+:where(html:not(.dark)) :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body :is(.text-cyan-300, .text-yellow-300, .text-green-400):not(:is(.nc-coordinate-label, .nc-path-label *)) {
+  color: var(--operator-ink);
+}
+
+:where(html:not(.dark)) :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .nc-program-code > :not(.nc-current-program-line, .text-gray-600) {
+  color: var(--operator-ink);
+  font-weight: 400;
+}
+
+@media screen and (width < 1024px) and (orientation: landscape) {
+  .landscape-menu-toggle {
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    left: max(6px, env(safe-area-inset-left, 0px));
+    width: 44px;
+    height: 44px;
+  }
+
+  .remote-workspace {
+    padding: max(4px, env(safe-area-inset-top, 0px))
+      max(4px, env(safe-area-inset-right, 0px))
+      env(safe-area-inset-bottom, 0px)
+      max(4px, env(safe-area-inset-left, 0px));
+  }
+
+  .remote-workspace .machine-topbar {
+    margin-bottom: 0;
+  }
+
+  .remote-workspace .operator-title-row {
+    min-height: 44px;
+    padding-inline-start: 48px;
+  }
+
+  .remote-workspace .machine-topbar-status {
+    gap: 4px;
+  }
+
+  .remote-workspace .machine-topbar-status > div,
+  .remote-workspace .machine-topbar-status select,
+  .remote-workspace .machine-topbar-interlock {
+    padding-block: 2px;
+  }
+
+  .remote-workspace .remote-monitor-column {
+    overflow-y: auto;
+  }
+
+  :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-program-code {
+    height: clamp(24px, 13dvh, 64px);
+    overflow-y: auto;
+  }
+
+  .remote-workspace .operation-key {
+    height: clamp(25px, 9dvh, 42px);
+  }
+}
+
+/* Match the portrait text size in the remote NC monitor without changing landscape spacing. */
+@media screen and (max-width: 1023px) and (orientation: landscape) {
+  :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body,
+  :is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body [class~="max-lg:text-xs"] {
+    font-size: 7.5px;
+  }
+}
+
+:is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-monitor-body .nc-program-code .nc-current-program-line {
+  color: var(--nc-current-line);
+  font-weight: 700;
+}
+
+:is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-current-program-line::before {
+  content: "\25B6";
+  margin-inline-end: 0.25em;
+  font-size: 0.8em;
+}
+
+:is(.monitoring-workspace, .remote-workspace, .scheduler-workspace) .nc-current-program-line .nc-program-line-marker {
+  display: none;
+}
+
+.operation-panel .operation-lamp {
+  background-color: #90979f;
+  box-shadow: inset 0 1px 2px rgb(12 39 82 / 58%);
+}
+
+.operation-panel .operation-lamp[data-lamp="on"] {
+  background-color: #78f5a8;
+  box-shadow: 0 0 5px 1px rgb(120 245 168 / 38%);
+}
+
+.operation-panel .operation-key {
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 22%), 0 2px 4px rgb(12 39 82 / 24%);
+}
+
+.operation-panel .operation-key-pressed {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: inset 0 2px 3px rgb(12 39 82 / 32%);
+}
+
+.operation-panel .operation-key:focus-visible {
+  outline: 2px solid var(--operator-accent);
+  outline-offset: 2px;
+}
+
+/* Shared surfaces and predictable primary contrast across route families. */
+#root :is(.bg-blue-500, .bg-blue-600) {
+  background-color: var(--operator-accent);
+}
+
+#root :is(.hover\:bg-blue-500, .hover\:bg-blue-600, .hover\:bg-blue-700):hover {
+  background-color: var(--operator-ink);
+}
+
+#root .bg-blue-50 {
+  background-color: var(--operator-accent-soft);
+}
+
+#root :is(.operator-card-shadow, .bg-white.shadow, .bg-white.shadow-lg, .bg-white.shadow-xl, .bg-white.shadow-2xl) {
+  box-shadow: inset 0 0 0 1px #dbe2ea, 0 2px 6px rgb(12 39 82 / 7%);
+}
+
+#root button.bg-blue-600:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 3px rgb(12 39 82 / 22%);
+}
+
+.auth-mark {
+  filter: brightness(0) saturate(100%) invert(13%) sepia(81%) saturate(1207%) hue-rotate(195deg) brightness(91%) contrast(101%);
+}
+
+/* Screen theme based on the Git version's gray-900 canvas and gray-800 panels.
+   Later account, production, and transfer screens share the same surfaces. */
+.dark {
+  color-scheme: dark;
+  --operator-ink: #f3f4f6;
+  --operator-sidebar: #1f2937;
+  --nc-current-line: #67e8f9;
+  --operator-accent: #2563eb;
+  --operator-accent-soft: #263c5f;
+  --operator-canvas: #111827;
+}
+
+.dark #root :is(.hover\:bg-blue-500, .hover\:bg-blue-600, .hover\:bg-blue-700):hover {
+  background-color: #1d4ed8;
+}
+
+.dark .operator-main :is(.bg-white, .bg-slate-50, .bg-gray-50) {
+  background-color: #1f2937;
+}
+
+.dark .operator-main :is(.bg-slate-100, .bg-gray-100, .bg-slate-200, .bg-gray-200),
+.dark .operator-main :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-gray-100):hover {
+  background-color: #374151;
+}
+
+.dark .operator-main :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-gray-200, .border-gray-300) {
+  border-color: #4b5563;
+}
+
+.dark .operator-main :is(.text-slate-900, .text-slate-800, .text-slate-700, .text-gray-900, .text-gray-800, .text-gray-700) {
+  color: #f3f4f6;
+}
+
+.dark .operator-main :is(.text-slate-600, .text-slate-500, .text-gray-600, .text-gray-500) {
+  color: #d1d5db;
+}
+
+.dark .operator-main :is(.text-blue-700, .text-blue-800, .text-sky-800) { color: #93c5fd; }
+.dark .operator-main :is(.text-green-700, .text-green-800, .text-emerald-700) { color: #86efac; }
+.dark .operator-main :is(.text-amber-700, .text-amber-800, .text-yellow-800) { color: #fde68a; }
+.dark .operator-main :is(.text-red-700, .text-red-800, .text-rose-700) { color: #fca5a5; }
+.dark .operator-main :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100) { background-color: #123528; }
+.dark .operator-main :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100) { background-color: #44340e; }
+.dark .operator-main :is(.bg-red-50, .bg-red-100, .bg-rose-50) { background-color: #472228; }
+
+.dark #root :is(.operator-card-shadow, .bg-white.shadow, .bg-white.shadow-lg, .bg-white.shadow-xl, .bg-white.shadow-2xl) {
+  box-shadow: inset 0 0 0 1px #374151, 0 2px 6px rgb(0 0 0 / 25%);
+}
+
+.dark .operator-main :is(.nc-monitor, .nc-program-code) {
+  background-color: #111827;
+}
+
+.dark .operator-main :is(.operation-panel, .nc-entry-bar, .nc-path-label, .nc-coordinate-label) {
+  background-color: #1f2937;
+}
+
+.dark .operator-main .nc-coordinate-label { color: #67e8f9; }
+.dark .operator-main .nc-entry-bar input { color: #f3f4f6; }
+.dark .operator-main .nc-entry-bar input:disabled { color: #9ca3af; }
+
+/* Theme colors shared by the program editor, NC popups and production charts. */
+:root {
+  --program-surface: #f7f7f7;
+  --program-muted: #606a77;
+  --program-command: #0c2752;
+  --program-machine: #345783;
+  --program-speed: #2c625c;
+  --program-tool: #745239;
+  --chart-grid: #e2e8f0;
+  --chart-label: #475569;
+  --chart-tooltip: #fff;
+  --offset-data: #174aa6;
+  --offset-zero: #8b95a5;
+}
+
+.dark {
+  --program-surface: #111827;
+  --program-muted: #9ca3af;
+  --program-command: #bfdbfe;
+  --program-machine: #93c5fd;
+  --program-speed: #a7dace;
+  --program-tool: #e2c6a8;
+  --chart-grid: #374151;
+  --chart-label: #d1d5db;
+  --chart-tooltip: #1f2937;
+  --offset-data: #93c5fd;
+  --offset-zero: #9ca3af;
+}
+
+.program-surface { background-color: var(--program-surface); }
+.program-token-muted { color: var(--program-muted); }
+.program-token-command { color: var(--program-command); }
+.program-token-machine { color: var(--program-machine); }
+.program-token-speed { color: var(--program-speed); }
+.program-token-tool { color: var(--program-tool); }
+.offset-value { color: var(--offset-data); }
+.offset-zero { color: var(--offset-zero); }
+
+.dark .operator-main :is(.bg-white\/30, .bg-white\/50, .bg-white\/60) {
+  background-color: rgb(55 65 81 / 60%);
+}
+
+.dark .operator-main :is(.hover\:bg-gray-50, .hover\:bg-gray-200, .hover\:bg-gray-300,
+  .hover\:bg-slate-100\/20, .hover\:bg-slate-100\/30, .hover\:bg-slate-100\/40, .hover\:bg-slate-100\/50):hover {
+  background-color: #374151;
+}
+
+.dark .operator-main :is(.hover\:text-slate-900, .hover\:text-gray-900, .hover\:text-gray-700):hover {
+  color: #f3f4f6;
+}
+
+.dark .operator-main .border-slate-200\/50,
+.dark .operator-main :is(.divide-slate-100, .divide-slate-200, .divide-gray-200) > :not([hidden]) ~ :not([hidden]) {
+  border-color: #4b5563;
 }

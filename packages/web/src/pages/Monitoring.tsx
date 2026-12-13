@@ -2,9 +2,10 @@
 // 리모트패널과 동일한 레이아웃 비율 적용
 
 import { useState, useRef, useEffect } from 'react';
+import { AlarmStrip } from '../components/AlarmStrip';
 import {
   useMachineStore, useMachineTelemetry, useMachineAlarms,
-  useFocasEvents, type Alarm,
+  useFocasEvents,
 } from '../stores/machineStore';
 import { useTemplateStore, type PmcMessageEntry } from '../stores/templateStore';
 import { useCamerasForMachine, useCameraStore } from '../stores/cameraStore';
@@ -15,42 +16,6 @@ import { MachineTopBar } from '../components/MachineTopBar';
 import './Monitoring.mobile.css';
 
 const MOBILE_PORTRAIT_QUERY = '(width < 1024px) and (orientation: portrait)';
-
-function AlarmStrip({ alarms, pmcMessages = [] }: { alarms: Alarm[]; pmcMessages?: PmcMessageEntry[] }) {
-  const hasAlarms = alarms.length > 0;
-  const hasMsgs   = pmcMessages.length > 0;
-  const hasAny    = hasAlarms || hasMsgs;
-
-  return (
-    <div className={`h-full rounded-lg border px-3 py-2 flex flex-col gap-1 overflow-y-auto transition-colors ${
-      hasAlarms ? 'bg-red-950/40 border-red-700/60' : hasMsgs ? 'bg-yellow-950/30 border-yellow-700/50' : 'bg-gray-900 border-gray-700'
-    }`}>
-      {hasAny ? (
-        <>
-          {alarms.map((a) => (
-            <div key={a.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] font-bold text-red-400 leading-4 tabular-nums">
-                {a.category ? `${a.category}` : 'ALM'} {a.alarmNo}
-              </span>
-              <span className="flex-1 text-[11px] text-red-200 leading-4 truncate">{a.alarmMsg}</span>
-              <span className="shrink-0 text-[10px] text-red-500/70 leading-4 tabular-nums">
-                {new Date(a.occurredAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-            </div>
-          ))}
-          {pmcMessages.map((m) => (
-            <div key={m.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] font-bold text-yellow-500 leading-4">MSG</span>
-              <span className="flex-1 text-[11px] text-yellow-200 leading-4 truncate">{m.message}</span>
-            </div>
-          ))}
-        </>
-      ) : (
-        <p className="text-gray-600 text-xs text-center py-2 my-auto">알람 없음</p>
-      )}
-    </div>
-  );
-}
 
 export function Monitoring() {
   const { selectedMachineId } = useMachineStore();
@@ -95,17 +60,17 @@ export function Monitoring() {
 
   return (
     <div
-      className="p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden"
+      className="operator-light monitoring-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
       <MachineTopBar pageId="monitoring" pageTitle="Monitoring" />
 
       {/* 모바일 portrait 탭 바 — PC/landscape 숨김 */}
-      <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-gray-700">
+      <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-slate-200">
         {MOBILE_TABS.map((t) => (
           <button key={t} onClick={() => setMobileTab(t)}
-            className={`flex-1 py-2 text-xs font-medium transition-colors ${mobileTab === t ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+            className={`flex-1 py-2 text-xs font-medium transition-colors ${mobileTab === t ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
             {t === 'monitor' ? '모니터' : '카메라'}
           </button>
         ))}
@@ -132,11 +97,11 @@ export function Monitoring() {
             <AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} />
           </div>
           {/* NC 탭 바 — 카메라 탭 제외 (우측 패널에 이미 표시) */}
-          <div className="shrink-0 flex rounded-lg overflow-hidden border border-gray-700">
+          <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">
             {TABS.filter((tab) => tab.id !== 'camera').map((tab) => (
               <button key={tab.id} onClick={() => setMonitorTab(tab.id)}
-                className={`flex-1 py-2 text-xs font-medium transition-colors ${
-                  monitorTab === tab.id ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                className={`flex-1 py-2 max-lg:landscape:py-1 text-xs max-lg:landscape:text-[10px] font-medium transition-colors ${
+                  monitorTab === tab.id ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]' : 'bg-white text-slate-600 hover:bg-slate-50'
                 }`}>
                 {tab.label}
               </button>

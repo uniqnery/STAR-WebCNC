@@ -1,17 +1,21 @@
 // CardView Component - 장비별 상세 정보 카드 + Quick Action 팝오버
 
-import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Machine, useMachineStore } from '../stores/machineStore';
+import { compactDuration } from '../lib/popDisplay';
 import { dashboardPrograms } from '../lib/dashboardDisplay';
 import { dashboardCounterProgress, dashboardInteger, type DashboardProduction } from '../lib/dashboardProduction';
 import {
   getStatusFromTelemetry,
-  getStatusColor,
   getStatusText,
   sortMachinesByNumber,
-  formatCycleTime,
 } from '../lib/machineUtils';
+
+const statusHeader = {
+  running: 'bg-[#218052] text-white dark:bg-[#1f684a]',
+  idle: 'bg-[#f1ca5f] text-[#30250e] dark:bg-[#d8af4f]',
+  alarm: 'bg-[#b83d4a] text-white dark:bg-[#9e3341]',
+  offline: 'bg-[#e5eaf0] text-[#39485c] dark:bg-[#384658] dark:text-[#e9eef5]',
+} as const;
 
 interface CardViewProps {
   machines: Machine[];
@@ -20,107 +24,12 @@ interface CardViewProps {
 }
 
 export function CardView({ machines, onSelectMachine, productionByMachine }: CardViewProps) {
-  const sortedMachines = sortMachinesByNumber(machines);
-  const navigate = useNavigate();
-  const { selectMachine } = useMachineStore();
-
-  const [popoverMachineId, setPopoverMachineId] = useState<string | null>(null);
-  const [popoverPos, setPopoverPos] = useState({ top: 0, left: 0 });
-  const popoverRef = useRef<HTMLDivElement>(null);
-
-  // Close popover on outside click
-  useEffect(() => {
-    const handle = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setPopoverMachineId(null);
-      }
-    };
-    if (popoverMachineId) {
-      document.addEventListener('mousedown', handle);
-    }
-    return () => document.removeEventListener('mousedown', handle);
-  }, [popoverMachineId]);
-
-  const handleCardClick = (machine: Machine, e: React.MouseEvent) => {
-    onSelectMachine(machine.machineId);
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setPopoverPos({ top: rect.top + rect.height / 2, left: rect.left + rect.width / 2 });
-    setPopoverMachineId(machine.machineId);
-  };
-
-  const handleAction = (machineId: string, path: string) => {
-    selectMachine(machineId);
-    setPopoverMachineId(null);
-    navigate(path);
-  };
-
-  const popoverMachine = popoverMachineId
-    ? machines.find((m) => m.machineId === popoverMachineId)
-    : null;
-
-  return (
-    <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {sortedMachines.map((machine) => (
-          <MachineStatusCard
-            key={machine.id}
-            machine={machine}
-            production={productionByMachine?.[machine.machineId]}
-            onClick={(e) => handleCardClick(machine, e)}
-          />
-        ))}
-      </div>
-
-      {/* Quick Action Popover */}
-      {popoverMachine && (
-        <div className="fixed inset-0 z-50" onClick={() => setPopoverMachineId(null)}>
-          <div
-            ref={popoverRef}
-            className="absolute bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 w-44 animate-in fade-in zoom-in duration-150"
-            style={{
-              top: popoverPos.top,
-              left: popoverPos.left,
-              transform: 'translate(-50%, -50%)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-3 py-2 text-xs text-gray-500 font-medium border-b border-gray-100 dark:border-gray-700">
-              {popoverMachine.name}
-            </div>
-            <button
-              onClick={() => handleAction(popoverMachine.machineId, '/remote')}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <ActionIcon d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
-              원격 조작반
-            </button>
-            <button
-              onClick={() => handleAction(popoverMachine.machineId, '/scheduler')}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <ActionIcon d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-              스케줄러
-            </button>
-            <button
-              onClick={() => handleAction(popoverMachine.machineId, '/transfer')}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <ActionIcon d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-              파일 전송
-            </button>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-function ActionIcon({ d }: { d: string }) {
-  return (
-    <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
-    </svg>
-  );
+  return <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    {sortMachinesByNumber(machines).map(machine => (
+      <MachineStatusCard key={machine.id} machine={machine} production={productionByMachine?.[machine.machineId]}
+        onClick={() => onSelectMachine(machine.machineId)} />
+    ))}
+  </div>;
 }
 
 export interface MachineStatusCardProps {
@@ -131,139 +40,83 @@ export interface MachineStatusCardProps {
 }
 
 export function MachineStatusCard({ machine, onClick, compact = false, production }: MachineStatusCardProps) {
-  // telemetryMap이 있으면 우선 사용 (WebSocket 실시간), 없으면 초기 API 값
-  const liveData = useMachineStore((s) => s.telemetryMap[machine.machineId]);
-  const daily = useMachineStore((s) => s.dailyRunRates[machine.machineId]);
+  const liveData = useMachineStore(s => s.telemetryMap[machine.machineId]);
+  const daily = useMachineStore(s => s.dailyRunRates[machine.machineId]);
+  const activeAlarms = useMachineStore(s => s.activeAlarms[machine.machineId]);
   const telemetry = liveData ?? machine.realtime?.telemetry;
-  const isOnline = liveData != null || machine.realtime?.status === 'online';
-  const status = getStatusFromTelemetry(telemetry, isOnline);
-  const statusColorClass = getStatusColor(status);
-  const statusTextStr = getStatusText(status);
-  const programs = dashboardPrograms(telemetry);
+  const status = getStatusFromTelemetry(telemetry, liveData != null || machine.realtime?.status === 'online');
+  const program = dashboardPrograms(telemetry).find(item => item.number);
+  const programKey = (number?: string) => number?.trim().toUpperCase().replace(/^O0*/, '');
+  const matchedProduct = program?.number && programKey(program.number) === programKey(production?.recentProgram)
+    ? production?.recentName : undefined;
+  const product = telemetry?.productName?.trim() || program?.comment || matchedProduct;
+  const alarm = activeAlarms?.[0];
+  const alarmCount = activeAlarms?.length ?? 0;
   const progress = dashboardCounterProgress(telemetry);
 
-  // 일일 가동률 색상
-  const getRunRateColor = (rate?: number | null) => {
-    if (rate == null) return 'text-gray-400';
-    if (rate >= 80) return 'text-emerald-500';
-    if (rate >= 50) return 'text-yellow-500';
-    return 'text-rose-500';
-  };
-
   return (
-    <div
-      onClick={onClick}
-      className={`${status === 'idle' ? 'bg-[#D6C777]/10 dark:bg-[#D6C777]/5' : 'bg-white dark:bg-gray-800'} rounded-lg shadow-md overflow-hidden
-                 border border-gray-200 dark:border-gray-700
-                 ${onClick ? 'cursor-pointer hover:shadow-lg transition-shadow' : ''}`}
-    >
-      {/* 상태 표시 바 */}
-      <div className={`h-2 ${statusColorClass}`} />
-
-      {/* 헤더: 호기명 / 장비명 */}
-      <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-lg text-gray-900 dark:text-white">
-              {machine.name}
-            </h3>
-            <p className="text-xs text-gray-500">{machine.machineId}</p>
-          </div>
-          <span className={`px-2 py-1 text-xs font-medium rounded-full ${status === 'idle' ? 'text-yellow-900' : 'text-white'} ${statusColorClass}`}>
-            {statusTextStr}
-          </span>
+    <article onClick={onClick} aria-label={machine.name} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.currentTarget.click();
+        }
+      } : undefined}
+      className={`rounded-lg border border-slate-200 bg-white text-[color:var(--operator-ink)] ${onClick ? 'cursor-pointer transition-shadow hover:shadow-md' : ''}`}>
+      <header className={`flex items-start justify-between gap-2 rounded-t-[7px] px-3.5 py-2.5 ${statusHeader[status]}`}>
+        <div className="min-w-0">
+          <h3 className="break-words font-semibold leading-snug !text-inherit">{machine.name}</h3>
+          <p className="text-xs opacity-90">{machine.machineId}</p>
         </div>
-      </div>
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-current/30 px-1.5 py-0.5 text-xs font-bold">
+          <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+          {getStatusText(status)}
+        </span>
+      </header>
 
-      {/* 메인 데이터 */}
-      <div className="p-4 space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] text-gray-400">최근 생산 항목</div>
-            <div className="mt-1 text-base font-semibold tracking-tight truncate text-gray-900 dark:text-white" title={production?.recentName || undefined}>
-              {production?.recentName || programs.find(p => p.comment)?.comment || programs.find(p => p.number)?.number || '—'}
-            </div>
-            {!production?.recentName && <div className="text-[10px] text-gray-400 mt-1">{programs.some(p => p.number) ? '현재 프로그램 · 실적 미확인' : '생산 항목 미확인'}</div>}
-          </div>
-          <div className="shrink-0 text-right">
-            <div className="text-[11px] text-gray-400">오늘 생산</div>
-            <div className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-gray-900 dark:text-white">{dashboardInteger(production?.totalParts)}<span className="ml-1 text-xs font-normal text-gray-400">개</span></div>
-          </div>
-        </div>
-        {production && (production.estimatedParts !== 0 || production.correctedParts !== 0) && <p className="text-[10px] text-amber-600 dark:text-amber-400">{[production.estimatedParts !== 0 && `추정 ${dashboardInteger(production.estimatedParts)}개`, production.correctedParts !== 0 && `보정 ${dashboardInteger(production.correctedParts)}개`].filter(Boolean).join(' · ')} 포함</p>}
-        {/* PRESET / COUNT */}
-        <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs text-gray-500 dark:text-gray-400">CNC 카운트 / 프리셋</span>
-            {progress !== null && (
-              <span className="text-xs text-gray-400">
-                {Math.round(progress)}%
-              </span>
-            )}
-          </div>
-          <div className="text-xl font-mono font-bold text-gray-900 dark:text-white">
-            <span className={status === 'running' ? 'text-emerald-500' : ''}>{dashboardInteger(telemetry?.partsCount)}</span>
-            <span className="text-gray-400 mx-1">/</span>
-            <span className="text-gray-400">{dashboardInteger(telemetry?.presetCount)}</span>
-          </div>
-          {/* 진행률 바 */}
-          {progress !== null && (
-            <div className="mt-2 h-1.5 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
-              <div
-                className={`h-full ${statusColorClass} transition-all`}
-                style={{ width: `${progress}%` }}
-              />
+      <div className="px-3.5 py-2.5">
+        <div className="min-h-10">
+          {status === 'alarm' ? (
+            <p className="break-words text-sm font-semibold text-rose-800">
+              {alarm ? `${alarm.category ? `${alarm.category} ` : '알람 '}${alarm.alarmNo}${alarm.alarmMsg ? ` · ${alarm.alarmMsg}` : ''}` : '알람 상세 확인 중'}
+              {alarmCount > 1 && <span className="ml-1 whitespace-nowrap text-xs font-normal">외 {alarmCount - 1}건</span>}
+            </p>
+          ) : status === 'offline' ? (
+            <p className="text-sm font-medium text-slate-600">실시간 수신 없음</p>
+          ) : (
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <p className="min-w-0 break-words text-sm font-semibold">{product || (status === 'idle' ? '작업 대기 중' : '제품명 미확인')}</p>
+              {program && <span className="break-all font-mono text-xs text-slate-600">{program.number}</span>}
             </div>
           )}
+          {status === 'offline' && telemetry && <p className="mt-1 text-xs text-slate-600">카운트는 마지막 수신값</p>}
         </div>
 
-        {/* 가동률 & 사이클타임 */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3">
-            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">일일 가동률</div>
-            <div className={`text-lg font-mono font-bold ${getRunRateColor(daily?.rate)}`}>
-              {daily?.rate != null ? `${daily.rate.toFixed(1)}%` : '—'}
-            </div>
-            {daily?.incomplete && daily.rate != null && (
-              <div className="text-[10px] text-amber-600 dark:text-amber-400" title={`오늘 00시부터 현재까지 확인된 가동시간 기준 최소치입니다. 미확인 ${Math.ceil(daily.unknownSeconds / 60)}분`}>
-                집계 불완전
-              </div>
-            )}
+        <dl className="grid grid-cols-2 gap-x-2 border-t border-slate-100 pt-2">
+          <div className="min-w-0">
+            <dt className="text-xs text-slate-600">카운트 / 프리셋</dt>
+            <dd className="mt-0.5 break-words text-sm font-semibold tabular-nums">
+              {dashboardInteger(telemetry?.partsCount)} <span className="text-slate-600">/ {dashboardInteger(telemetry?.presetCount)}</span>
+            </dd>
+            {progress !== null && <div aria-hidden="true" className="mt-1 h-1 overflow-hidden rounded bg-slate-100">
+              <div className="h-full rounded bg-[var(--operator-accent)]" style={{ width: `${progress}%` }} />
+            </div>}
           </div>
-          <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3">
-            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">사이클타임</div>
-            <div className="text-lg font-mono font-bold text-gray-900 dark:text-white">
-              {telemetry?.cycleTime != null && telemetry.cycleTime > 0 ? formatCycleTime(telemetry.cycleTime) : '--:--'}
-            </div>
+          <div className="min-w-0">
+            <dt className="text-xs text-slate-600">오늘 가동</dt>
+            <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-sm font-semibold tabular-nums">
+              {daily ? compactDuration(daily.runningSeconds) : '—'}
+              {daily?.rate != null && <span className="text-xs font-normal text-slate-600">{daily.rate.toFixed(1)}%</span>}
+            </dd>
+            {daily?.incomplete && <p className="text-[10px] text-slate-600">일부 시간 미확인</p>}
           </div>
-        </div>
-
-        {/* 프로그램 정보 */}
-        <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3">
-          <div className="text-xs text-gray-500 dark:text-gray-400 mb-2">프로그램</div>
-          <div className="space-y-1">
-            {programs.map(program => (
-              <div key={program.label} className="grid grid-cols-[3rem_5rem_minmax(0,1fr)] items-center gap-2 min-h-5">
-                <span className="text-xs text-gray-400">{program.label}</span>
-                <span className="font-mono text-sm font-medium text-gray-900 dark:text-white">{program.number || '—'}</span>
-                <span className="min-w-0 truncate text-sm text-gray-600 dark:text-gray-300" title={program.comment || undefined} aria-label={`${program.label} 프로그램 코멘트`}>
-                  {program.comment}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        </dl>
       </div>
 
-      {/* 하단 정보 (compact 모드가 아닐 때만) */}
-      {!compact && (
-        <div className="px-4 py-2 bg-gray-50 dark:bg-gray-700/30 border-t border-gray-100 dark:border-gray-700">
-          <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>모드: {telemetry?.mode || '-'}</span>
-            <span>스핀들: {telemetry?.spindleSpeed ? `${telemetry.spindleSpeed} RPM` : '-'}</span>
-          </div>
-        </div>
-      )}
-    </div>
+      {!compact && <footer className="flex flex-wrap justify-between gap-x-2 border-t border-slate-100 px-3.5 py-2 text-xs text-slate-600">
+        <span>오늘 생산 <b className="tabular-nums text-[color:var(--operator-ink)]">{dashboardInteger(production?.totalParts)}개</b></span>
+        {production && (production.estimatedParts !== 0 || production.correctedParts !== 0) && <span>추정·보정 포함</span>}
+      </footer>}
+    </article>
   );
 }

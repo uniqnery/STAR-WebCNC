@@ -12,8 +12,8 @@ it('reuses state intervals without loading production event details', async () =
     productionCounterEvent: { findMany:vi.fn(), aggregate:vi.fn() } };
   const result = await counterReport(['MC-2','MC-3'],start,at(70),db as any,false);
   expect(result.states).toEqual([
-    {machineCode:'MC-2',running:20,idle:5,alarm_stop:30,unknown:15},
-    {machineCode:'MC-3',running:0,idle:0,alarm_stop:0,unknown:70},
+    {machineCode:'MC-2',running:20,idle:5,alarm_stop:30,offline:0,unknown:15},
+    {machineCode:'MC-3',running:0,idle:0,alarm_stop:0,offline:0,unknown:70},
   ]);
   expect(db.productionCounterEvent.findMany).not.toHaveBeenCalled();
   expect(db.productionCounterEvent.aggregate).not.toHaveBeenCalled();

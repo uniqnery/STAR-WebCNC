@@ -88,7 +88,7 @@ export function InterlockEditor() {
   if (!canEdit) {
     return (
       <div className="p-6">
-        <div className="bg-red-900/20 text-red-400 p-6 rounded-lg">
+        <div className="bg-red-50 text-red-700 p-6 rounded-lg">
           본사 엔지니어만 접근할 수 있습니다.
         </div>
       </div>
@@ -96,11 +96,11 @@ export function InterlockEditor() {
   }
 
   return (
-    <div className="flex h-full bg-gray-900 text-white">
+    <div className="flex h-full bg-[var(--operator-canvas)] text-slate-900">
       {/* ── Left Sidebar ── */}
-      <div className="w-64 bg-gray-800 border-r border-gray-700 flex flex-col flex-shrink-0">
-        <div className="p-3 border-b border-gray-700">
-          <h2 className="text-sm font-bold text-gray-200">인터록 편집기</h2>
+      <div className="w-64 bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
+        <div className="p-3 border-b border-slate-200">
+          <h2 className="text-sm font-bold text-slate-800">인터록 편집기</h2>
           <p className="text-[10px] text-gray-500 mt-0.5">탑바 인터록 pills 설정</p>
         </div>
 
@@ -122,7 +122,7 @@ export function InterlockEditor() {
                 className={`w-full text-left p-2 rounded-lg text-xs transition-colors ${
                   tpl.id === selectedTemplateId
                     ? 'bg-blue-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-700'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <div className="font-semibold truncate">{tpl.name || '(이름 없음)'}</div>
@@ -139,8 +139,8 @@ export function InterlockEditor() {
           )}
         </div>
 
-        <div className="p-2 border-t border-gray-700">
-          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 cursor-pointer">
+        <div className="p-2 border-t border-slate-200">
+          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
             <span>↑</span> 템플릿 불러오기
             <input
               type="file"
@@ -165,9 +165,9 @@ export function InterlockEditor() {
       {/* ── Right: Editor ── */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Top bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700 flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 flex-shrink-0">
           <div>
-            <span className="text-sm font-semibold text-gray-200">
+            <span className="text-sm font-semibold text-slate-800">
               {selectedTpl?.name || '(템플릿 선택)'}
             </span>
             <p className="text-[10px] text-gray-500 mt-0.5">
@@ -175,7 +175,7 @@ export function InterlockEditor() {
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            {dirty && <span className="text-xs text-yellow-400">* 변경사항 있음</span>}
+            {dirty && <span className="text-xs text-amber-800">* 변경사항 있음</span>}
             <button
               onClick={handleSave}
               disabled={!dirty}
@@ -187,7 +187,7 @@ export function InterlockEditor() {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-gray-700 flex-shrink-0 px-4">
+        <div className="flex border-b border-slate-200 flex-shrink-0 px-4">
           {TABS.map((tab) => {
             const page = config[tab.id];
             const fieldCount = page?.fields?.length ?? 0;
@@ -199,16 +199,16 @@ export function InterlockEditor() {
                 title={tab.desc}
                 className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
                   activeTab === tab.id
-                    ? 'border-blue-500 text-blue-400'
+                    ? 'border-blue-500 text-blue-700'
                     : 'border-transparent text-gray-500 hover:text-gray-300'
                 }`}
               >
                 {tab.label}
                 {!enabled && (
-                  <span className="text-[10px] bg-gray-700 text-gray-400 rounded px-1.5 py-0.5">OFF</span>
+                  <span className="text-[10px] bg-slate-100 text-slate-600 rounded px-1.5 py-0.5">OFF</span>
                 )}
                 {enabled && fieldCount > 0 && (
-                  <span className="text-[10px] bg-blue-600/30 text-blue-400 rounded px-1.5 py-0.5">
+                  <span className="text-[10px] bg-blue-600/30 text-blue-700 rounded px-1.5 py-0.5">
                     {fieldCount}
                   </span>
                 )}
@@ -278,13 +278,13 @@ function InterlockPageTab({
       {/* ── 전체 인터록 활성화/비활성화 ── */}
       <div className={`flex items-center gap-4 p-4 rounded-lg border transition-colors ${
         page.interlockEnabled
-          ? 'bg-gray-800 border-gray-700'
-          : 'bg-gray-800/50 border-gray-700/50'
+          ? 'bg-white border-slate-200'
+          : 'bg-white/50 border-slate-200/50'
       }`}>
         <div
           onClick={() => setEnabled(!page.interlockEnabled)}
           className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
-            page.interlockEnabled ? 'bg-blue-600' : 'bg-gray-600'
+            page.interlockEnabled ? 'bg-blue-600' : 'bg-slate-200'
           }`}
         >
           <span className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform shadow ${
@@ -294,7 +294,7 @@ function InterlockPageTab({
         <div>
           <div className="text-sm font-medium">
             {tabLabel} 인터록{' '}
-            <span className={page.interlockEnabled ? 'text-blue-400' : 'text-gray-500'}>
+            <span className={page.interlockEnabled ? 'text-blue-700' : 'text-gray-500'}>
               {page.interlockEnabled ? '활성화' : '비활성화'}
             </span>
           </div>
@@ -310,7 +310,7 @@ function InterlockPageTab({
       <div>
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h2 className="text-sm font-semibold text-gray-200">인터록 항목 (PMC 주소 기반)</h2>
+            <h2 className="text-sm font-semibold text-slate-800">인터록 항목 (PMC 주소 기반)</h2>
             <p className="text-xs text-gray-500 mt-0.5">
               A접 = 신호 1(ON)이면 정상 🟢 &nbsp;·&nbsp; B접 = 신호 0(OFF)이면 정상 🟢
             </p>
@@ -324,18 +324,18 @@ function InterlockPageTab({
         </div>
 
         {page.fields.length === 0 ? (
-          <div className="border border-dashed border-gray-700 rounded-lg p-10 text-center text-gray-600 text-sm">
+          <div className="border border-dashed border-slate-200 rounded-lg p-10 text-center text-gray-600 text-sm">
             인터록 항목이 없습니다.
             <br />
-            <button onClick={addField} className="mt-3 text-xs text-blue-400 hover:text-blue-300 underline">
+            <button onClick={addField} className="mt-3 text-xs text-blue-700 hover:text-blue-300 underline">
               + 첫 번째 항목 추가
             </button>
           </div>
         ) : (
-          <div className="border border-gray-700 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-gray-800 border-b border-gray-700 text-xs text-gray-400">
+                <tr className="bg-white border-b border-slate-200 text-xs text-slate-600">
                   <th className="px-3 py-2.5 text-left w-8">#</th>
                   <th className="px-3 py-2.5 text-left">명칭</th>
                   <th className="px-3 py-2.5 text-left w-36">PMC 주소</th>
@@ -347,8 +347,8 @@ function InterlockPageTab({
               </thead>
               <tbody>
                 {page.fields.map((field, idx) => (
-                  <tr key={field.id} className={`border-b border-gray-800 last:border-0 ${
-                    field.enabled ? 'hover:bg-gray-800/40' : 'opacity-40 hover:bg-gray-800/20'
+                  <tr key={field.id} className={`border-b border-slate-200 last:border-0 ${
+                    field.enabled ? 'hover:bg-slate-100/40' : 'opacity-40 hover:bg-slate-100/20'
                   }`}>
                     <td className="px-3 py-2 text-xs text-gray-600">{idx + 1}</td>
 
@@ -359,7 +359,7 @@ function InterlockPageTab({
                         value={field.label}
                         onChange={(e) => updateField(idx, { label: e.target.value })}
                         placeholder="예: 안전도어"
-                        className="w-full px-2 py-1.5 bg-gray-800 border border-gray-700 rounded text-sm text-white focus:border-blue-500 focus:outline-none"
+                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
                       />
                     </td>
 
@@ -370,7 +370,7 @@ function InterlockPageTab({
                         value={field.pmcAddr}
                         onChange={(e) => updateField(idx, { pmcAddr: e.target.value })}
                         placeholder="R6001.3"
-                        className="w-full px-2 py-1.5 bg-gray-800 border border-gray-700 rounded text-sm text-white font-mono focus:border-blue-500 focus:outline-none"
+                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-sm text-slate-900 font-mono focus:border-blue-500 focus:outline-none"
                       />
                     </td>
 
@@ -380,8 +380,8 @@ function InterlockPageTab({
                         onClick={() => updateField(idx, { contact: field.contact === 'A' ? 'B' : 'A' })}
                         className={`px-3 py-1 rounded text-xs font-bold border transition-colors ${
                           field.contact === 'A'
-                            ? 'bg-green-600/20 text-green-400 border-green-700 hover:bg-green-600/30'
-                            : 'bg-orange-600/20 text-orange-400 border-orange-700 hover:bg-orange-600/30'
+                            ? 'bg-green-600/20 text-green-800 border-green-700 hover:bg-green-600/30'
+                            : 'bg-orange-600/20 text-orange-800 border-orange-700 hover:bg-orange-600/30'
                         }`}
                         title={field.contact === 'A' ? 'A접: 신호 ON이면 정상' : 'B접: 신호 OFF이면 정상'}
                       >
@@ -394,7 +394,7 @@ function InterlockPageTab({
                       <button
                         onClick={() => updateField(idx, { enabled: !field.enabled })}
                         className={`relative w-9 h-5 rounded-full transition-colors ${
-                          field.enabled ? 'bg-blue-600' : 'bg-gray-600'
+                          field.enabled ? 'bg-blue-600' : 'bg-slate-200'
                         }`}
                         title={field.enabled ? '표시 중' : '숨김'}
                       >
@@ -410,13 +410,13 @@ function InterlockPageTab({
                         <button
                           onClick={() => moveUp(idx)}
                           disabled={idx === 0}
-                          className="px-1.5 py-0.5 text-xs text-gray-400 hover:text-white disabled:opacity-30"
+                          className="px-1.5 py-0.5 text-xs text-slate-600 hover:text-slate-900 disabled:opacity-30"
                           title="위로"
                         >▲</button>
                         <button
                           onClick={() => moveDown(idx)}
                           disabled={idx === page.fields.length - 1}
-                          className="px-1.5 py-0.5 text-xs text-gray-400 hover:text-white disabled:opacity-30"
+                          className="px-1.5 py-0.5 text-xs text-slate-600 hover:text-slate-900 disabled:opacity-30"
                           title="아래로"
                         >▼</button>
                       </div>
@@ -434,8 +434,8 @@ function InterlockPageTab({
                 ))}
               </tbody>
             </table>
-            <div className="px-3 py-2 bg-gray-800/50 border-t border-gray-700 flex items-center justify-between">
-              <button onClick={addField} className="text-xs text-blue-400 hover:text-blue-300">
+            <div className="px-3 py-2 bg-white/50 border-t border-slate-200 flex items-center justify-between">
+              <button onClick={addField} className="text-xs text-blue-700 hover:text-blue-300">
                 + 항목 추가
               </button>
               <span className="text-[10px] text-gray-600">
@@ -448,11 +448,11 @@ function InterlockPageTab({
 
       {/* ── 미리보기 ── */}
       {page.fields.some((f) => f.enabled) && (
-        <div className="p-3 bg-gray-800 rounded-lg">
+        <div className="p-3 bg-white rounded-lg">
           <div className="flex items-center gap-2 mb-2">
             <p className="text-xs text-gray-500 font-semibold">탑바 미리보기</p>
             {!page.interlockEnabled && (
-              <span className="text-[10px] bg-yellow-600/20 text-yellow-400 border border-yellow-700/50 rounded px-1.5 py-0.5">
+              <span className="text-[10px] bg-yellow-600/20 text-amber-800 border border-yellow-700/50 rounded px-1.5 py-0.5">
                 인터록 OFF
               </span>
             )}
@@ -461,7 +461,7 @@ function InterlockPageTab({
             {page.fields.filter((f) => f.enabled).map((f) => (
               <div
                 key={f.id}
-                className="px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1 bg-gray-700 text-gray-400"
+                className="px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1 bg-slate-100 text-slate-600"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
                 {f.label || '(명칭 없음)'}

@@ -22,6 +22,7 @@ interface MachineTopBarProps {
   settingsContent?: ReactNode;
   settingsAdjacentContent?: ReactNode;
   rightSlot?: ReactNode; // Row 2 우측 패널을 커스텀 컨텐츠로 대체
+  readOnlyNotice?: string;
   lockDisabled?: boolean; // true면 제어권 획득 불가 (해제는 항상 가능)
 }
 
@@ -39,7 +40,7 @@ function getPillOk(
   return field.contact === 'A' ? raw === 1 : raw === 0;
 }
 
-export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdjacentContent, rightSlot, lockDisabled = false }: MachineTopBarProps) {
+export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdjacentContent, rightSlot, readOnlyNotice, lockDisabled = false }: MachineTopBarProps) {
   const user = useAuthStore((s) => s.user);
   const {
     machines,
@@ -107,13 +108,13 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
 
   // Control lock state
   const hasControlLock = canManage && (controlLock?.isOwner ?? false);
-  const lockOwner = controlLock?.ownerUsername ?? null;
+  const lockOwner = controlLock?.ownerDisplayName?.trim() || controlLock?.ownerUsername || null;
   const expiresAt = controlLock?.expiresAt ?? null;
 
   // Timer countdown
   const [remaining, setRemaining] = useState<number | null>(() =>
     (hasControlLock || lockOwner) && expiresAt
-      ? Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)) : null);
+      ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) : null);
 
   useEffect(() => {
     if ((!hasControlLock && !lockOwner) || !expiresAt) {
@@ -121,17 +122,17 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
       return;
     }
     const tick = () => {
-      const left = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+      const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
       setRemaining(left);
-      if (left <= 0 && hasControlLock && selectedMachineId) {
-        void machineApi.releaseControl(selectedMachineId).catch(() => null);
-        releaseControlLock(selectedMachineId);
+      if (left === 0) {
+        clearInterval(id);
+        void useMachineStore.getState().fetchMachines({ metadataOnly: true });
       }
     };
-    tick();
     const id = setInterval(tick, 1000);
+    tick();
     return () => clearInterval(id);
-  }, [hasControlLock, lockOwner, expiresAt, selectedMachineId, releaseControlLock]);
+  }, [hasControlLock, lockOwner, expiresAt]);
 
   // Close settings dropdown on outside click
   useEffect(() => {
@@ -171,7 +172,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
           ? crypto.randomUUID()
           : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
         const res = await machineApi.acquireControl(selectedMachineId, sessionId);
-        if (res.success) acquireControlLock(selectedMachineId, user?.username || 'unknown');
+        if (res.success && res.data?.acquired) acquireControlLock(selectedMachineId, user?.username || 'unknown', res.data.expiresIn, user?.displayName);
         else setLockError(res.error?.message || '제어권 획득 실패');
       } catch (err) {
         setLockError('서버 연결 오류');
@@ -185,7 +186,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
     if (!selectedMachineId || !hasControlLock || !canManage) return;
     try {
       const response = await machineApi.extendControl(selectedMachineId);
-      if (response.success) extendControlLock(selectedMachineId);
+      if (response.success && response.data?.extended) extendControlLock(selectedMachineId, response.data.expiresIn);
       else setLockError(response.error?.message || '제어권 연장 실패');
     } catch {
       setLockError('제어권 연장 실패');
@@ -199,9 +200,9 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
   };
 
   return (
-    <div className="space-y-0 mb-4">
+    <div className="machine-topbar space-y-0 mb-4">
       {/* Row 1: Title / Settings + Control Lock */}
-      <div className="flex items-center justify-between py-2">
+      <div className="operator-title-row flex items-center justify-between py-2">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{pageTitle}</h1>
         <div className="flex items-center gap-2">
           {settingsAdjacentContent}
@@ -231,11 +232,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
               onClick={handleControlLock}
               disabled={lockLoading || !canManage || !selectedMachineId || (!hasControlLock && interlockBlocked)}
               title={!canManage ? '업체 관리자와 본사 엔지니어만 제어권을 획득할 수 있습니다.' : !hasControlLock && lockDisabled ? '인터록 조건 미충족' : undefined}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors ${
-                hasControlLock
-                  ? 'bg-green-600 text-white hover:bg-green-700'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-              } disabled:opacity-50 disabled:cursor-not-allowed`}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors bg-[var(--operator-accent)] text-white hover:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               {lockLoading ? (
                 <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
@@ -255,7 +252,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
       </div>
 
       {/* Row 2: 좌측(장비선택+경광등) | 우측(인터록 pills) */}
-      <div className="grid grid-cols-2 gap-4 max-lg:portrait:grid-cols-1 max-lg:portrait:gap-2">
+      <div className="machine-topbar-status grid grid-cols-2 gap-4 max-lg:portrait:grid-cols-1 max-lg:portrait:gap-2">
         {/* 좌측: Machine selector + info + Tower light */}
         <div className="flex items-center gap-3 bg-white dark:bg-gray-800 rounded-lg shadow px-4 py-2.5 max-lg:portrait:px-3 max-lg:portrait:gap-2 min-w-0">
           <select
@@ -298,7 +295,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
                         title={`${field.pmcAddr} (${field.contact}접)`}
                         className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1 ${
                           ok === undefined
-                            ? 'bg-gray-100 text-gray-400 dark:bg-gray-700'
+                            ? 'bg-gray-100 text-slate-600 dark:bg-gray-700 dark:text-gray-400'
                             : ok
                             ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                             : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
@@ -324,11 +321,13 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
 
       {/* Row 3: Control lock status */}
       <div
-        className={`rounded-b-lg px-4 py-2 text-sm border-t ${
+        className={`machine-topbar-interlock rounded-b-lg px-4 py-2 text-sm border-t ${
           hasControlLock
             ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border-green-100 dark:border-green-900/30'
             : lockOwner
             ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border-red-100 dark:border-red-900/30'
+            : readOnlyNotice
+            ? 'bg-amber-50 text-amber-800 border-amber-100'
             : 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400 border-yellow-100 dark:border-yellow-900/30'
         }`}
       >
@@ -336,7 +335,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-              <span>제어권 활성</span>
+              <span>제어권 활성{lockOwner ? ` · ${lockOwner}` : null}</span>
               {remaining !== null && (
                 <span className="font-mono font-medium">· 남은 시간 {formatTimer(remaining)}</span>
               )}
@@ -349,17 +348,18 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
             </button>
           </div>
         ) : lockOwner ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="w-2 h-2 rounded-full bg-red-500" />
             <span>{lockOwner}님이 제어권을 보유 중입니다</span>
             {remaining !== null && (
               <span className="font-mono font-medium">· 남은 시간 {formatTimer(remaining)}</span>
             )}
+            {readOnlyNotice && <span className="text-xs">· {readOnlyNotice}</span>}
           </div>
         ) : (
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-yellow-500" />
-            <span>{interlockNotice || '제어권을 획득해야 조작할 수 있습니다'}</span>
+            <span>{readOnlyNotice || interlockNotice || '제어권을 획득해야 조작할 수 있습니다'}</span>
           </div>
         )}
       </div>

@@ -94,15 +94,17 @@ const DEFAULT_AXES = ['X', 'Y', 'Z', 'C'];
 
 // 프로그램 내용 라인 색상:
 //   O번호 라인 → active=cyan, inactive=white
-//   > 현재위치 라인 → active=cyan bold, inactive=gray bold
+//   > 현재위치 라인 → PATH 선택과 관계없이 공통 현재 위치 스타일 적용
 //   일반 라인 → green
 function programLineClass(line: string, isActive: boolean): string {
-  const core = line.startsWith('>') ? line.slice(1).trimStart() : line.trimStart();
+  const isCurrent = line.startsWith('>');
+  const currentClass = isCurrent ? ' nc-current-program-line' : '';
+  const core = isCurrent ? line.slice(1).trimStart() : line.trimStart();
   if (/^O\d+/i.test(core)) {
-    return `font-bold ${isActive ? 'text-cyan-300' : 'text-white'}`;
+    return `font-bold ${isActive ? 'text-cyan-300' : 'text-white'}${currentClass}`;
   }
-  if (line.startsWith('>')) {
-    return `font-bold ${isActive ? 'text-cyan-300' : 'text-gray-300'}`;
+  if (isCurrent) {
+    return `font-bold ${isActive ? 'text-cyan-300' : 'text-gray-300'}${currentClass}`;
   }
   return 'text-green-400';
 }
@@ -133,6 +135,7 @@ function MonitorView({
   const isEdit  = rawMode.includes('EDIT');
   const isMdi   = rawMode.includes('MDI');
 
+  const entryButtonClass = 'px-2.5 py-0.5 text-[10px] max-lg:text-xs font-semibold rounded transition-colors bg-[var(--operator-accent)] text-white enabled:hover:brightness-90 disabled:opacity-50 disabled:cursor-not-allowed';
   const listEnabled  = isEdit && isOwner;
   const inputEnabled = isMdi  && isOwner;
 
@@ -192,7 +195,7 @@ function MonitorView({
         {/* PATH1 / PATH2 프로그램 표시 */}
         <div className="nc-program-grid grid grid-cols-2 gap-0 border border-gray-700">
           <div className="border-r border-gray-700">
-            <div className={`bg-gray-800 px-2 py-0.5 flex max-lg:text-xs transition-opacity ${p1Dim ? 'opacity-40' : ''}`}>
+            <div className={`nc-path-label bg-gray-800 px-2 py-0.5 flex max-lg:text-xs transition-opacity ${p1Dim ? 'opacity-40' : ''}`}>
               <span className={activePath === 1 ? 'text-cyan-300 font-bold' : 'text-gray-400'}>
                 PATH1{activePath === 1 ? ' ▶' : ''}
               </span>
@@ -200,13 +203,13 @@ function MonitorView({
             <div className="nc-program-code px-2 max-lg:landscape:px-1 py-1 max-lg:landscape:py-0.5 h-40 max-lg:landscape:h-20 overflow-hidden max-lg:text-xs max-lg:landscape:text-[10px]">
               {path1?.programContent?.map((line, i) => (
                 <div key={i} className={programLineClass(line, activePath === 1)}>
-                  {line || ' '}
+                  {line.startsWith('>') ? <><span className="nc-program-line-marker">&gt;</span>{line.slice(1)}</> : line || ' '}
                 </div>
               )) || <div className="text-gray-600">-</div>}
             </div>
           </div>
           <div>
-            <div className={`bg-gray-800 px-2 py-0.5 flex max-lg:text-xs transition-opacity ${p2Dim ? 'opacity-40' : ''}`}>
+            <div className={`nc-path-label bg-gray-800 px-2 py-0.5 flex max-lg:text-xs transition-opacity ${p2Dim ? 'opacity-40' : ''}`}>
               <span className={activePath === 2 ? 'text-cyan-300 font-bold' : 'text-gray-400'}>
                 PATH2{activePath === 2 ? ' ▶' : ''}
               </span>
@@ -214,7 +217,7 @@ function MonitorView({
             <div className="nc-program-code px-2 max-lg:landscape:px-1 py-1 max-lg:landscape:py-0.5 h-40 max-lg:landscape:h-20 overflow-hidden max-lg:text-xs max-lg:landscape:text-[10px]">
               {path2?.programContent?.map((line, i) => (
                 <div key={i} className={programLineClass(line, activePath === 2)}>
-                  {line || ' '}
+                  {line.startsWith('>') ? <><span className="nc-program-line-marker">&gt;</span>{line.slice(1)}</> : line || ' '}
                 </div>
               )) || <div className="text-gray-600">-</div>}
             </div>
@@ -226,7 +229,7 @@ function MonitorView({
           <div className="border-r border-gray-700">
             <div className={`grid grid-cols-2 transition-opacity ${p1Dim ? 'opacity-40' : ''}`}>
               <div className="border-r border-gray-700">
-                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300">ABSOLUTE</div>
+                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300 nc-coordinate-label">ABSOLUTE</div>
                 {axes1.map((axis, i) => (
                   <div key={`p1a-${axis}`} className="flex justify-between items-center px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 max-lg:leading-none max-lg:text-xs max-lg:landscape:text-[10px]">
                     <span className="text-cyan-300">{axis}</span>
@@ -235,7 +238,7 @@ function MonitorView({
                 ))}
               </div>
               <div>
-                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300">DIST TO GO</div>
+                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300 nc-coordinate-label">DIST TO GO</div>
                 {axes1.map((axis, i) => (
                   <div key={`p1d-${axis}`} className="flex justify-between items-center px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 max-lg:leading-none max-lg:text-xs max-lg:landscape:text-[10px]">
                     <span className="text-cyan-300">{axis}</span>
@@ -248,7 +251,7 @@ function MonitorView({
           <div className={`transition-opacity ${p2Dim ? 'opacity-40' : ''}`}>
             <div className="grid grid-cols-2">
               <div className="border-r border-gray-700">
-                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300">ABSOLUTE</div>
+                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300 nc-coordinate-label">ABSOLUTE</div>
                 {axes2.map((axis, i) => (
                   <div key={`p2a-${axis}`} className="flex justify-between items-center px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 max-lg:leading-none max-lg:text-xs max-lg:landscape:text-[10px]">
                     <span className="text-cyan-300">{axis}</span>
@@ -257,7 +260,7 @@ function MonitorView({
                 ))}
               </div>
               <div>
-                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300">DIST TO GO</div>
+                <div className="bg-gray-800 px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 flex items-center justify-center text-[10px] max-lg:text-xs max-lg:landscape:text-[9px] text-cyan-300 nc-coordinate-label">DIST TO GO</div>
                 {axes2.map((axis, i) => (
                   <div key={`p2d-${axis}`} className="flex justify-between items-center px-2 max-lg:px-1.5 h-6 max-lg:h-5 max-lg:landscape:h-4 max-lg:leading-none max-lg:text-xs max-lg:landscape:text-[10px]">
                     <span className="text-cyan-300">{axis}</span>
@@ -311,18 +314,14 @@ function MonitorView({
       {/* ↑ NC 데이터 영역 끝 */}
 
       {/* LIST / MDI 입력 바 — shrink-0으로 항상 하단 고정 */}
-      <div className="shrink-0 border-t border-gray-700 bg-gray-800 px-2 max-lg:landscape:px-1 py-1.5 max-lg:landscape:py-0.5">
+      <div className="nc-entry-bar shrink-0 border-t border-gray-700 bg-gray-800 px-2 max-lg:landscape:px-1 py-1.5 max-lg:landscape:py-0.5">
         <div className="flex items-center">
           <div className="flex items-center gap-2 flex-1">
             <button
               disabled={!listEnabled}
               onClick={() => setShowList(true)}
               title={!isOwner ? '제어권 필요' : !isEdit ? 'EDIT 모드에서 사용 가능' : 'CNC 프로그램 목록'}
-              className={`px-2.5 py-0.5 text-[10px] max-lg:text-xs font-semibold rounded transition-colors ${
-                listEnabled
-                  ? 'bg-cyan-700 text-white hover:bg-cyan-600'
-                  : 'bg-gray-700 text-gray-500 opacity-30 cursor-not-allowed'
-              }`}
+              className={entryButtonClass}
             >
               LIST
             </button>
@@ -343,11 +342,7 @@ function MonitorView({
               disabled={!inputEnabled || mdiSending}
               onClick={() => { if (mdiInput.trim()) setMdiConfirm(true); }}
               title={!isOwner ? '제어권 필요' : !isMdi ? 'MDI 모드에서 사용 가능' : !mdiInput.trim() ? 'MDI 내용을 입력하세요' : 'MDI 버퍼에 기록'}
-              className={`shrink-0 px-2.5 py-0.5 text-[10px] max-lg:text-xs font-semibold rounded transition-colors ${
-                !inputEnabled || mdiSending
-                  ? 'bg-gray-700 text-gray-500 opacity-30 cursor-not-allowed'
-                  : 'bg-blue-700 text-white hover:bg-blue-600'
-              }`}
+              className={`shrink-0 ${entryButtonClass}`}
             >
               {mdiSending ? '...' : 'INPUT'}
             </button>
@@ -367,10 +362,10 @@ function MonitorView({
       {/* MDI 확인 다이얼로그 */}
       {mdiConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="bg-gray-900 border border-yellow-600 rounded-lg p-5 w-80 shadow-2xl">
-            <div className="text-yellow-400 font-bold text-sm max-lg:text-xs mb-2">MDI 지령 확인</div>
-            <div className="text-gray-300 text-xs mb-1">다음 내용을 MDI 버퍼에 기록합니다:</div>
-            <pre className="bg-gray-800 rounded p-2 text-green-300 text-xs font-mono mb-4 whitespace-pre-wrap break-all">
+          <div className="bg-white border border-amber-300 rounded-lg p-5 w-80 shadow-2xl">
+            <div className="text-amber-800 font-bold text-sm max-lg:text-xs mb-2">MDI 지령 확인</div>
+            <div className="text-slate-700 text-xs mb-1">다음 내용을 MDI 버퍼에 기록합니다:</div>
+            <pre className="bg-slate-100 rounded p-2 text-green-800 text-xs font-mono mb-4 whitespace-pre-wrap break-all">
               {mdiInput.trim().replace(/;/g, '\n')}
             </pre>
             <div className="text-gray-500 text-[10px] max-lg:text-xs mb-4">
@@ -379,13 +374,13 @@ function MonitorView({
             <div className="flex gap-2 justify-end">
               <button
                 onClick={() => setMdiConfirm(false)}
-                className="px-3 py-1 text-xs bg-gray-700 text-gray-300 rounded hover:bg-gray-600"
+                className="px-3 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
               >
                 취소
               </button>
               <button
                 onClick={() => void sendMdi()}
-                className="px-3 py-1 text-xs bg-yellow-600 text-white rounded hover:bg-yellow-500 font-bold"
+                className="px-3 py-1 text-xs bg-amber-800 text-white rounded hover:bg-amber-900 font-bold"
               >
                 기록
               </button>

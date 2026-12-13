@@ -3,9 +3,20 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { Prisma } from '@prisma/client';
-import { authenticate, requireRole } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
 
 const router = Router();
+
+router.use(authenticate, (req, res, next) => {
+  const user = req.user;
+  if (user?.role === 'HQ_ENGINEER' || (user?.role === 'ADMIN' && user.isRepresentative === true)) {
+    next();
+    return;
+  }
+  res.status(403).json({ success: false, error: {
+    code: 'FORBIDDEN', message: '감사 로그는 본사 엔지니어와 대표 관리자만 조회할 수 있습니다.',
+  } });
+});
 
 interface AuditLogInput {
   userId: string;
@@ -20,7 +31,7 @@ interface AuditLogInput {
 }
 
 // Get audit logs with filtering and pagination
-router.get('/', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 50;
@@ -87,7 +98,7 @@ router.get('/', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req:
 });
 
 // Get audit log detail
-router.get('/:id', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
 
@@ -122,7 +133,7 @@ router.get('/:id', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (r
 });
 
 // Get audit statistics
-router.get('/stats/summary', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/stats/summary', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { days } = req.query;
     const daysCount = parseInt(days as string) || 7;

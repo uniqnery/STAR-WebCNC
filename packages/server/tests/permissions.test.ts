@@ -7,27 +7,30 @@ import { UserRole } from '@prisma/client';
 // These tests use the real routes and JWT middleware, with no CNC, Docker or DB writes.
 const dependencies = vi.hoisted(() => ({
   machineFind: vi.fn(), machineList: vi.fn(), machineCount: vi.fn(),
-  machineUpdate: vi.fn(), broadcast: vi.fn(),
+  machineUpdate: vi.fn(), broadcast: vi.fn(), lockChanged: vi.fn(),
   templateFind: vi.fn(), templateList: vi.fn(), templateUpdateMany: vi.fn(), templateAfter: vi.fn(),
-  lock: vi.fn(), sendCommand: vi.fn(), publish: vi.fn(), setStartup: vi.fn(),
-  commandCreate: vi.fn(), auditCreate: vi.fn(), wait: vi.fn(),
+  lock: vi.fn(), acquireLock: vi.fn(), extendLock: vi.fn(), lockLog: vi.fn(), userActivity: vi.fn(), sendCommand: vi.fn(), publish: vi.fn(), setStartup: vi.fn(),
+  commandCreate: vi.fn(), auditCreate: vi.fn(), auditList: vi.fn(), auditCount: vi.fn(), auditFind: vi.fn(), auditGroup: vi.fn(), wait: vi.fn(),
   machineTemplate: vi.fn(), templateLookup: vi.fn(), pmcGet: vi.fn(),
   productionPolicy: vi.fn(),
-  account: vi.fn(),
+  editCacheGet: vi.fn(), editCacheSet: vi.fn(), editCacheSetNX: vi.fn(), editCacheDel: vi.fn(),
+  account: vi.fn(), settingFind: vi.fn(), settingUpsert: vi.fn(),
   fileOperations: vi.fn(), fileOperationCreate: vi.fn(), fileOperationUpdate: vi.fn(),
 }));
 vi.mock('../src/lib/prisma', () => { const prisma = {
-  user: { findUnique: dependencies.account },
+  user: { findUnique: dependencies.account, findMany: async () => [] },
+  globalSetting: { findUnique: dependencies.settingFind, upsert: dependencies.settingUpsert },
   machine: { findFirst: dependencies.machineFind, findMany: dependencies.machineList, count: dependencies.machineCount, findUnique: dependencies.machineTemplate, update: dependencies.machineUpdate },
   template: { findFirst: dependencies.templateFind, findMany: dependencies.templateList, findUnique: dependencies.templateLookup, updateMany: dependencies.templateUpdateMany, findUniqueOrThrow: dependencies.templateAfter },
-  commandLog: { create: dependencies.commandCreate }, auditLog: { create: dependencies.auditCreate },
+  controlLockLog: { create: dependencies.lockLog },
+  commandLog: { create: dependencies.commandCreate }, auditLog: { create: dependencies.auditCreate, findMany: dependencies.auditList, count: dependencies.auditCount, findUnique: dependencies.auditFind, groupBy: dependencies.auditGroup },
   productionPolicy: { findFirst: dependencies.productionPolicy },
   templateFileOperation: { findMany: dependencies.fileOperations, create: dependencies.fileOperationCreate, update: dependencies.fileOperationUpdate },
   $transaction: async (operations: any) => typeof operations === 'function' ? operations(prisma) : Promise.all(operations),
 }; return { prisma }; });
-vi.mock('../src/lib/redis', () => ({ redisService: { getControlLock: dependencies.lock, get: dependencies.pmcGet }, REDIS_KEYS: {} }));
-vi.mock('../src/lib/mqtt', () => ({ mqttService: { sendCommand: dependencies.sendCommand, publish: dependencies.publish }, TOPICS: { COMMAND_TO: (id: string) => `test/${id}` } }));
-vi.mock('../src/lib/websocket', () => ({ wsService: { broadcast: dependencies.broadcast } }));
+vi.mock('../src/lib/redis', () => ({ redisService: { getControlLock: dependencies.lock, acquireControlLock: dependencies.acquireLock, extendControlLock: dependencies.extendLock, get: dependencies.editCacheGet, set: dependencies.editCacheSet, setNX: dependencies.editCacheSetNX, del: dependencies.editCacheDel }, REDIS_KEYS: { SCHEDULER_STATE: (id: string) => `scheduler:${id}:state`, SCHEDULER_ROWS: (id: string) => `scheduler:${id}:rows` } }));
+vi.mock('../src/lib/mqtt', () => ({ mqttService: { sendCommand: dependencies.sendCommand, publish: dependencies.publish }, TOPICS: { COMMAND_TO: (id: string) => `test/${id}`, SERVER_SCHEDULER: (id: string) => `test/scheduler/${id}` } }));
+vi.mock('../src/lib/websocket', () => ({ wsService: { broadcast: dependencies.broadcast, sendUserActivity: dependencies.userActivity, notifyControlLockChanged: dependencies.lockChanged } }));
 vi.mock('../src/lib/commandWaiter', () => ({ commandWaiter: { wait: dependencies.wait } }));
 vi.mock('../src/lib/templateSync', () => ({ exportTemplateToFile: vi.fn(), templateDirectory: () => 'C:/Star-WebCNC/output/permissions-template-test' }));
 vi.mock('../src/lib/windowsStartup', () => ({
@@ -39,6 +42,8 @@ vi.mock('../src/lib/windowsStartup', () => ({
 import machines from '../src/routes/machines';
 import templates from '../src/routes/templates';
 import settings from '../src/routes/settings';
+import audit from '../src/routes/audit';
+import scheduler from '../src/routes/scheduler';
 import commands from '../src/routes/commands';
 import production from '../src/routes/production';
 import { generateAccessToken } from '../src/auth/jwt';
@@ -65,9 +70,10 @@ const control: Endpoint[] = [
   ['PUT', '/api/machines/missing/tool-life', 404],
 ];
 
-async function request(method: string, path: string, role?: UserRole, body: object = {}) {
-  dependencies.account.mockResolvedValue({ id: 'test-user', username: 'tester', role, isActive: true, isApproved: true, isRepresentative: false });
+async function request(method: string, path: string, role?: UserRole, body: object = {}, editSession?: string, isRepresentative = false) {
+  dependencies.account.mockResolvedValue({ id: 'test-user', username: 'tester', role, isActive: true, isApproved: true, isRepresentative });
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (editSession) headers['X-Scheduler-Edit-Session'] = editSession;
   if (role) headers.Authorization = `Bearer ${generateAccessToken({ userId: 'test-user', username: 'tester', role })}`;
   return fetch(base + path, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body) });
 }
@@ -78,6 +84,8 @@ beforeAll(async () => {
   app.use('/api/machines', machines);
   app.use('/api/templates', templates);
   app.use('/api/settings', settings);
+  app.use('/api/audit', audit);
+  app.use('/api/scheduler', scheduler);
   app.use('/api/commands', commands);
   app.use('/api/production', production);
   app.use(errorHandler);
@@ -91,7 +99,19 @@ afterAll(async () => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  const cache = new Map<string, unknown>();
+  dependencies.editCacheGet.mockImplementation(async (key: string) => key.endsWith(':interlock-pmc') ? dependencies.pmcGet() : cache.get(key) ?? null);
+  dependencies.editCacheSet.mockImplementation(async (key, value) => { cache.set(key, value); });
+  dependencies.editCacheSetNX.mockImplementation(async (key, value) => {
+    if (cache.has(key)) return false;
+    cache.set(key, value);
+    return true;
+  });
+  dependencies.editCacheDel.mockImplementation(async key => { cache.delete(key); });
   dependencies.machineFind.mockResolvedValue(null);
+  let storedDuration: number | null = null;
+  dependencies.settingFind.mockImplementation(async () => storedDuration === null ? null : { value: storedDuration });
+  dependencies.settingUpsert.mockImplementation(async ({ update }) => { storedDuration = update.value; });
   dependencies.templateFind.mockResolvedValue(null);
   dependencies.publish.mockResolvedValue(undefined);
   dependencies.machineList.mockResolvedValue([]);
@@ -109,6 +129,103 @@ beforeEach(() => {
   dependencies.pmcGet.mockResolvedValue({ receivedAt: Date.now(), pmcBits: { 'X0.1': 0 }, signature: '1|X0.1:A' });
   dependencies.productionPolicy.mockResolvedValue(null);
   dependencies.setStartup.mockImplementation(async (enabled: boolean) => ({ supported: true, enabled, serverName: 'test' }));
+});
+
+describe('audit log access', () => {
+  it.each([
+    [UserRole.HQ_ENGINEER, false, 200],
+    [UserRole.ADMIN, true, 200],
+    [UserRole.ADMIN, false, 403],
+    [UserRole.USER, false, 403],
+    [undefined, false, 401],
+  ])('checks list, detail and statistics for %s (%s)', async (role, representative, status) => {
+    dependencies.auditList.mockResolvedValue([]);
+    dependencies.auditFind.mockResolvedValue({ id: 'fixture' });
+    dependencies.auditGroup.mockResolvedValue([]);
+    dependencies.auditCount.mockResolvedValue(0);
+    for (const endpoint of ['/api/audit', '/api/audit/fixture', '/api/audit/stats/summary']) {
+      expect((await request('GET', endpoint, role, {}, undefined, representative)).status).toBe(status);
+    }
+    if (status !== 200) {
+      expect(dependencies.auditList).not.toHaveBeenCalled();
+      expect(dependencies.auditFind).not.toHaveBeenCalled();
+      expect(dependencies.auditGroup).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('scheduler editing and cycle stop', () => {
+  const edit = '/api/scheduler/edit-session';
+  const first = '11111111-1111-4111-8111-111111111111';
+  const second = '22222222-2222-4222-8222-222222222222';
+
+  it('grants one edit session per machine and permits another after save', async () => {
+    dependencies.machineTemplate.mockResolvedValue({ id: 'db-test', machineId: 'MC-TEST' });
+    const start = (session: string) => request('POST', edit, UserRole.ADMIN, { machineId: 'MC-TEST', action: 'start' }, session);
+    const [one, two] = await Promise.all([start(first), start(second)]);
+    expect([one.status, two.status].sort()).toEqual([200, 409]);
+    const owner = one.status === 200 ? first : second;
+    const other = owner === first ? second : first;
+    expect((await request('POST', '/api/scheduler/rows', UserRole.ADMIN, { machineId: 'MC-TEST' }, other)).status).toBe(409);
+    expect((await request('POST', edit, UserRole.ADMIN, { machineId: 'MC-TEST', action: 'finish' }, other)).status).toBe(409);
+    expect((await request('POST', edit, UserRole.ADMIN, { machineId: 'MC-TEST', action: 'finish' }, owner)).status).toBe(200);
+    expect((await start(other)).status).toBe(200);
+  });
+
+  it('routes authorized stop to PAUSE with no lock or interlock check', async () => {
+    dependencies.lock.mockResolvedValue(null);
+    await dependencies.editCacheSet('scheduler:MC-TEST:state', 'RUNNING');
+    const endpoint = '/api/scheduler/pause?machineId=MC-TEST';
+    expect((await request('POST', endpoint, UserRole.USER)).status).toBe(403);
+    expect((await request('POST', endpoint, UserRole.ADMIN)).status).toBe(200);
+    expect(dependencies.lock).not.toHaveBeenCalled();
+    expect(dependencies.pmcGet).not.toHaveBeenCalled();
+    expect(dependencies.publish).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ type: 'PAUSE' }));
+  });
+
+  it('blocks start on a failed interlock before publishing any motion request', async () => {
+    dependencies.machineTemplate.mockResolvedValue({
+      id: 'db-test', machineId: 'MC-TEST',
+      template: { topBarInterlock: { remote: { interlockEnabled: true, fields: [{ enabled: true, pmcAddr: 'X0.1', contact: 'A' }] } } },
+    });
+    const response = await request('POST', '/api/scheduler/start?machineId=MC-TEST', UserRole.ADMIN);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('INTERLOCK_FAILED');
+    expect(dependencies.publish).not.toHaveBeenCalled();
+  });
+});
+
+describe('control lock timeout', () => {
+  it.each([1, 3, 5, 10, undefined])('acquires and extends with shared duration %s', async durationMinutes => {
+    dependencies.machineFind.mockResolvedValue({ id: 'db-test', machineId: 'MC-TEST' });
+    dependencies.machineTemplate.mockResolvedValue({ template: { topBarInterlock: { remote: { interlockEnabled: false, fields: [] } } } });
+    dependencies.lock.mockResolvedValue(null);
+    dependencies.acquireLock.mockResolvedValue(true);
+    dependencies.extendLock.mockResolvedValue(true);
+    if (durationMinutes !== undefined) {
+      const saved = await request('PUT', '/api/settings/control-lock-duration', UserRole.ADMIN, { minutes: durationMinutes });
+      expect(saved.status).toBe(200);
+    }
+    const current = await request('GET', '/api/settings/control-lock-duration', UserRole.USER);
+    expect((await current.json()).data.minutes).toBe(durationMinutes ?? 5);
+    const acquired = await request('POST', '/api/machines/MC-TEST/control/acquire', UserRole.ADMIN, { sessionId: 'test', durationMinutes: 10 });
+    const seconds = (durationMinutes ?? 5) * 60;
+    expect(acquired.status).toBe(200);
+    expect((await acquired.json()).data.expiresIn).toBe(seconds);
+    expect(dependencies.acquireLock).toHaveBeenCalledWith('MC-TEST', 'test-user', 'tester', 'test', seconds);
+    const extended = await request('POST', '/api/machines/MC-TEST/control/extend', UserRole.ADMIN, { durationMinutes: 10 });
+    expect(extended.status).toBe(200);
+    expect((await extended.json()).data).toEqual({ extended: true, expiresIn: seconds });
+    expect(dependencies.extendLock).toHaveBeenCalledWith('MC-TEST', 'test-user', seconds);
+    expect(dependencies.lockChanged.mock.calls).toEqual([['MC-TEST'], ['MC-TEST']]);
+  });
+  it('rejects unsupported and unauthorized setting changes', async () => {
+    const endpoint = '/api/settings/control-lock-duration';
+    expect((await request('PUT', endpoint, UserRole.ADMIN, { minutes: 2 })).status).toBe(400);
+    expect((await request('PUT', endpoint, UserRole.USER, { minutes: 1 })).status).toBe(403);
+    expect((await request('GET', endpoint)).status).toBe(401);
+    expect(dependencies.settingUpsert).not.toHaveBeenCalled();
+  });
 });
 
 describe.each([UserRole.USER, UserRole.ADMIN, UserRole.HQ_ENGINEER])('%s permissions', role => {

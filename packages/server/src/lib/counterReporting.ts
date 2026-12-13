@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
-export async function counterReport(codes: string[], start: Date, now: Date, db: Prisma.TransactionClient = prisma, includeDetails = true) {
+export async function counterReport(codes: string[], start: Date, now: Date, db: Prisma.TransactionClient = prisma, includeDetails = true, includeTimeline = false) {
   if (!codes.length) return { events: [], latest: [], states: [], segments: [], reviewQuantity: 0 };
   const [durations, latest, events, reviews] = await Promise.all([
     db.$queryRaw<{ machineCode: string; state: string; startAt: Date; endAt: Date }[]>(Prisma.sql`
@@ -26,7 +26,7 @@ export async function counterReport(codes: string[], start: Date, now: Date, db:
   ]);
   const segments: { machineCode: string; state: string; startAt: Date; endAt: Date }[] = [];
   const states = codes.map(machineCode => {
-    const seconds = { running: 0, idle: 0, alarm_stop: 0, unknown: 0 };
+    const seconds = { running: 0, idle: 0, alarm_stop: 0, offline: 0, unknown: 0 };
     let cursor = start.getTime();
     const append = (state: string, from: number, to: number) => {
       from = Math.max(from, cursor); to = Math.min(to, now.getTime());
@@ -51,7 +51,8 @@ export async function counterReport(codes: string[], start: Date, now: Date, db:
     append('unknown', cursor, now.getTime());
     return { machineCode, ...seconds };
   });
-  return { states, segments: segments.sort((a,b)=>b.startAt.getTime()-a.startAt.getTime()).slice(0,200), latest: latest.map(e => ({ machineCode: e.machineCode, observedAt: e.observedAt, count: e.countAfter, preset: e.presetAfter, programNo: e.programNo,
+  const timeline = segments.sort((a,b)=>b.startAt.getTime()-a.startAt.getTime());
+  return { states, segments: timeline.slice(0, 200), ...(includeTimeline && { timeline }), latest: latest.map(e => ({ machineCode: e.machineCode, observedAt: e.observedAt, count: e.countAfter, preset: e.presetAfter, programNo: e.programNo,
     state: now.getTime() - e.observedAt.getTime() > 30000 ? 'unknown' : (e.raw as unknown as { current: { state: string } }).current.state })),
     events: events.map(({ raw, ...event }) => {
       const snapshots = raw as unknown as { current?: { counterSource?: string; operatorMessages?: string | null }; previous?: { operatorMessages?: string | null } };

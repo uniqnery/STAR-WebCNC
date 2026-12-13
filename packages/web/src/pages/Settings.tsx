@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { useAuthStore } from '../stores/authStore';
-import { useMachineStore, useControlLockDuration } from '../stores/machineStore';
+import { CONTROL_LOCK_DURATION_OPTIONS } from '../stores/machineStore';
 import { diagnosticsApi, DiagnosticsData, AgentDiagStatus, settingsApi, notificationApi } from '../lib/api';
 import type { WindowsStartupStatus } from '../lib/api';
 import { useFeatureStore } from '../stores/featureStore';
@@ -10,8 +10,41 @@ import { UserManagement } from '../components/UserManagement';
 
 export function Settings() {
   const user = useAuthStore((state) => state.user);
-  const controlLockDuration = useControlLockDuration();
-  const setControlLockDuration = useMachineStore((s) => s.setControlLockDuration);
+  const [controlLockDuration, setControlLockDuration] = useState<number | null>(null);
+  const [durationBusy, setDurationBusy] = useState(false);
+  const [durationError, setDurationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadDuration = async () => {
+      try {
+        const response = await settingsApi.getControlLockDuration();
+        if (!response.success || !response.data) throw new Error(response.error?.message ?? '제어권 유지 시간 조회 실패');
+        if (active) {
+          setControlLockDuration(response.data.minutes);
+          setDurationError(null);
+        }
+      } catch {
+        if (active) setDurationError('제어권 유지 시간을 확인하지 못했습니다.');
+      }
+    };
+    void loadDuration();
+    return () => { active = false; };
+  }, []);
+
+  const saveControlLockDuration = async (minutes: number) => {
+    setDurationBusy(true);
+    setDurationError(null);
+    try {
+      const response = await settingsApi.setControlLockDuration(minutes);
+      if (!response.success || !response.data) throw new Error(response.error?.message ?? '제어권 유지 시간 저장 실패');
+      setControlLockDuration(response.data.minutes);
+    } catch (error) {
+      setDurationError(error instanceof Error ? error.message : '제어권 유지 시간 저장 실패');
+    } finally {
+      setDurationBusy(false);
+    }
+  };
 
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER';
   const { mesEnabled, setMesEnabled } = useFeatureStore();
@@ -119,15 +152,16 @@ export function Settings() {
               제어권 타이머
             </h2>
             <p className="text-sm text-gray-500 mt-1">
-              장비 제어권 자동 해제 시간 설정
+              모든 사용자에게 적용되는 제어권 유지 시간
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {[5, 10].map((min) => (
+          <div className="flex flex-wrap justify-end items-center gap-2">
+            {CONTROL_LOCK_DURATION_OPTIONS.map((min) => (
               <button
                 key={min}
-                onClick={() => setControlLockDuration(min)}
-                disabled={!isAdmin}
+                onClick={() => void saveControlLockDuration(min)}
+                aria-pressed={controlLockDuration === min}
+                disabled={!isAdmin || durationBusy}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   controlLockDuration === min
                     ? 'bg-blue-600 text-white'
@@ -139,6 +173,7 @@ export function Settings() {
             ))}
           </div>
         </div>
+        {durationError && <p role="alert" className="text-sm text-red-700">{durationError}</p>}
         {!isAdmin && (
           <p className="text-xs text-gray-400 mt-2">관리자만 변경할 수 있습니다</p>
         )}

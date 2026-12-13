@@ -59,14 +59,15 @@ router.post('/role-test', authenticate, async (req, res) => {
         const lock = await redisService.getControlLock(machine.machineId);
         if (lock?.ownerId === actor.id) {
           if (!await redisService.releaseControlLock(machine.machineId, actor.id)) throw new Error('LOCK_RELEASE_FAILED');
+          wsService.notifyControlLockChanged(machine.machineId);
           released.push(machine.machineId);
           await prisma.controlLockLog.create({ data: { machineId: machine.machineId, event: 'RELEASED', ownerId: actor.id, sessionId: lock.sessionId } });
         }
       }
     }
     await prisma.auditLog.create({ data: { userId: actor.id, actorDisplayName: displayNameOf(actor), userRole: target, action: 'auth.role_test', targetType: 'user', targetId: actor.id,
-      params: { actualRole: originalRole, fromRole: actor.role, testRole: target, releasedMachines: released }, result: 'success', ipAddress: req.ip ?? 'unknown' } });
-    return res.json({ success: true, data: { role: target, actualRole: originalRole, releasedMachines: released } });
+      params: { actualRole: originalRole, fromRole: actor.role, testRole: req.body.role, releasedMachines: released }, result: 'success', ipAddress: req.ip ?? 'unknown' } });
+    return res.json({ success: true, data: { role: target, testRole: req.body.role, actualRole: originalRole, releasedMachines: released } });
   } catch (error) {
     const forbidden = error instanceof Error && error.message === 'ROLE_TEST_FORBIDDEN';
     return res.status(forbidden ? 403 : 503).json({ success: false, error: { code: forbidden ? 'ROLE_TEST_FORBIDDEN' : 'ROLE_TEST_FAILED', message: forbidden ? '본사 엔지니어만 권한을 테스트할 수 있습니다.' : '제어권 반환 또는 이력 저장에 실패했습니다. 상태를 재확인하세요.' } });

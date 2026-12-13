@@ -5,7 +5,6 @@ import { recordCounterEvent } from './lib/counterTracking';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
-import { promises as fs } from 'fs';
 import path from 'path';
 
 // Config & Routes
@@ -45,19 +44,11 @@ import { redisService, REDIS_KEYS } from './lib/redis';
 import { commandWaiter } from './lib/commandWaiter';
 import { prisma } from './lib/prisma';
 import { syncTemplatesFromFiles } from './lib/templateSync';
-import { updateFileOperationByCorrelation } from './lib/fileOperationHistory';
+import { completeCncDownload, updateFileOperationByCorrelation } from './lib/fileOperationHistory';
 
 // Express App
 const app = express();
 
-function normalizeDownloadedProgramFileName(fileName: string, pathNo: number): string {
-  const baseName = path.basename(fileName);
-  if (pathNo !== 2) return baseName;
-
-  const parsed = path.parse(baseName);
-  const name = parsed.name || baseName;
-  return `${name}.P-2`;
-}
 function readStringField(source: unknown, key: string): string | undefined {
   if (!source || typeof source !== 'object' || Array.isArray(source)) return undefined;
   const value = (source as Record<string, unknown>)[key];
@@ -459,47 +450,24 @@ function setupMqttHandlers(): void {
     }
 
     // ── 2. wait=true 요청 대기 중인 HTTP 핸들러에 알림 ───────────
-    if (correlationId.startsWith('xfer-')) {
-      try {
+    try {
+      const shareDir = path.join(process.env.DATA_DIR ?? path.join(process.cwd(), 'data'), 'share');
+      const handled = await completeCncDownload({ machineId, correlationId, status, result, error: errorMessage ?? errorCode }, shareDir);
+      if (!handled && correlationId.startsWith('xfer-')) {
         await updateFileOperationByCorrelation(
           correlationId,
+          machineId,
           status === 'success' ? 'SUCCESS' : 'FAILURE',
           errorMessage ?? errorCode ?? null,
         );
-      } catch (err) {
-        console.error('[Files] Failed to update file operation history:', err);
       }
+    } catch (error) {
+      console.error('[Files] Failed to complete file operation:', error);
     }
     commandWaiter.notify(correlationId, { status, result, errorCode, errorMessage });
     const auditStatus = errorCode === 'WRITE_UNCONFIRMED' ? 'unknown' : status;
     await updateCommandAuditResult(correlationId, auditStatus, errorMessage ?? errorCode ?? null, result);
     await emitSuccessfulCommandActivity(machineId, correlationId, auditStatus, result, commandUpdated);
-
-    // ── 3. DOWNLOAD_PROGRAM 결과: share/ 폴더에 파일 저장 ────────
-    // preview-로 시작하는 correlationId는 더블클릭 미리보기용 — share/ 저장 제외
-    if (!correlationId.startsWith('preview-') && status === 'success' && result && typeof result === 'object') {
-      const r = result as Record<string, unknown>;
-      if (r['content'] && r['fileName']) {
-        const pathNo = Number(r['pathNo'] ?? 1);
-        const fileName = normalizeDownloadedProgramFileName(r['fileName'] as string, pathNo);
-        const content  = r['content'] as string;
-        const shareDir = process.env.DATA_DIR
-          ? path.join(process.env.DATA_DIR, 'share')
-          : path.join(process.cwd(), 'data', 'share');
-        try {
-          await fs.mkdir(shareDir, { recursive: true });
-          await fs.writeFile(path.join(shareDir, fileName), content, 'utf-8');
-          console.log(`[Files] Saved downloaded program: ${fileName}`);
-          wsService.broadcast({
-            type: 'file_downloaded',
-            timestamp: new Date().toISOString(),
-            payload: { machineId, fileName },
-          });
-        } catch (err) {
-          console.error('[Files] Failed to save downloaded program:', err);
-        }
-      }
-    }
 
     // ── 4. CREATE_BACKUP 완료/실패 시 WS broadcast ───────────────
     if (correlationId?.startsWith('backup-')) {

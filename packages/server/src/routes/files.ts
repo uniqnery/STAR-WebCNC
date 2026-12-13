@@ -1,3 +1,5 @@
+import { readProgramTitleComment } from '../lib/programTitleComment';
+import { getRunningSchedulerRow, withSchedulerEdit } from '../lib/schedulerEdit';
 // Files Routes - 프로그램 저장소 / 공유 폴더 파일 관리 API
 //   SCHEDULER_REPO : data/repo/{machineId}/{pathKey}/
 //   TRANSFER_SHARE : data/share/
@@ -138,9 +140,7 @@ async function readProgramComment(filePath: string): Promise<string | undefined>
     const buffer = Buffer.alloc(8192);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
     const header = buffer.subarray(0, bytesRead).toString('utf8');
-    const match = header.match(/(?:^|\r?\n)\s*O\d{1,8}\b[ \t]*\(([^)\r\n]*)\)/i);
-    const comment = match?.[1]?.trim();
-    return comment || undefined;
+    return readProgramTitleComment(header) || undefined;
   } catch {
     return undefined;
   } finally {
@@ -293,7 +293,19 @@ router.get('/repo/:machineId/path1/info', async (req: Request, res: Response, ne
 // POST /api/files/repo/:machineId/path1/upload
 // 장비별 Path1 프로그램 저장소에 실제 파일 업로드
 // ─────────────────────────────────────────────────────────────
-router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER'), repoUpload.single('file'), async (req: Request, res: Response, next: NextFunction) => {
+async function referencesActiveProgram(machineId: string, machineDbId: string, programNo: string): Promise<boolean> {
+  const normalized = normalizeProgramNo(programNo);
+  if (normalized === null) return false;
+  const running = await getRunningSchedulerRow(machineId, machineDbId);
+  if (running && [running.mainProgramNo, running.subProgramNo].some(value => normalizeProgramNo(value ?? '') === normalized)) return true;
+  const active = await prisma.schedulerRow.findMany({
+    where: { machineDbId, status: { in: ['RUNNING', 'PAUSED'] } },
+    select: { mainProgramNo: true, subProgramNo: true },
+  });
+  return active.some(row => [row.mainProgramNo, row.subProgramNo].some(value => normalizeProgramNo(value ?? '') === normalized));
+}
+
+router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER'), repoUpload.single('file'), withSchedulerEdit((req) => req.params.machineId, async (req: Request, res: Response, next: NextFunction) => {
   const tempPath = req.file?.path;
   try {
     const { machineId } = req.params;
@@ -329,7 +341,9 @@ router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER')
     if (commentError) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_COMMENT', message: commentError } });
     }
-    const normalizedContent = rewriteProgramHeader(content, programNo, comment);
+    const normalizedContent = comment ? rewriteProgramHeader(content, programNo, comment)
+      : content.replace(/^[ \t]*O\d{1,4}\b/im, programNo);
+    const productionComment = comment || readProgramTitleComment(normalizedContent).slice(0, 500);
     const normalizedBytes = Buffer.from(normalizedContent, 'ascii');
     const sha256 = createHash('sha256').update(normalizedBytes).digest('hex');
     const overwrite = String((req.body as { overwrite?: string }).overwrite ?? 'false') === 'true';
@@ -338,10 +352,8 @@ router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER')
     const existing = await prisma.programRepositoryFile.findUnique({
       where: { machineDbId_programNo: { machineDbId: machine.id, programNo } },
     });
-    const activeReference = await prisma.schedulerRow.findFirst({
-      where: { machineDbId: machine.id, mainProgramNo: programNo, status: { in: ['RUNNING', 'PAUSED'] } },
-    });
-    if (activeReference && (existing || overwrite)) {
+    const activeReference = await referencesActiveProgram(machineId, machine.id, programNo);
+    if (activeReference) {
       return res.status(409).json({ success: false, error: { code: 'PROGRAM_REPOSITORY_RUNNING', message: `${programNo}은 현재 실행 중이어서 교체할 수 없습니다.` } });
     }
     await ensureDir(dir);
@@ -370,7 +382,7 @@ router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER')
         programNo,
         fileName: canonicalName,
         originalFileName: file.originalname,
-        comment,
+        comment: productionComment,
         fileSize: normalizedBytes.length,
         sha256,
         uploadedById: req.user!.id,
@@ -379,7 +391,7 @@ router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER')
       update: {
         fileName: canonicalName,
         originalFileName: file.originalname,
-        comment,
+        comment: productionComment,
         fileSize: normalizedBytes.length,
         sha256,
         uploadedById: req.user!.id,
@@ -419,9 +431,9 @@ router.post('/repo/:machineId/path1/upload', requireRole('ADMIN', 'HQ_ENGINEER')
   } finally {
     if (tempPath) await fs.rm(tempPath, { force: true }).catch(() => undefined);
   }
-});
+}));
 
-router.patch('/repo/:machineId/path1/:programNo/comment', requireRole('ADMIN', 'HQ_ENGINEER'), async (req: Request, res: Response, next: NextFunction) => {
+router.patch('/repo/:machineId/path1/:programNo/comment', requireRole('ADMIN', 'HQ_ENGINEER'), withSchedulerEdit((req) => req.params.machineId, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const machine = await prisma.machine.findUnique({ where: { machineId: req.params.machineId }, select: { id: true } });
     const normalized = normalizeProgramNo(req.params.programNo);
@@ -430,9 +442,7 @@ router.patch('/repo/:machineId/path1/:programNo/comment', requireRole('ADMIN', '
     const comment = String((req.body as { comment?: string }).comment ?? '').trim().slice(0, 500);
     const commentError = validateNcComment(comment);
     if (commentError) return res.status(400).json({ success: false, error: { code: 'INVALID_COMMENT', message: commentError } });
-    const activeReference = await prisma.schedulerRow.findFirst({
-      where: { machineDbId: machine.id, mainProgramNo: programNo, status: { in: ['RUNNING', 'PAUSED'] } },
-    });
+    const activeReference = await referencesActiveProgram(req.params.machineId, machine.id, programNo);
     if (activeReference) return res.status(409).json({ success: false, error: { code: 'PROGRAM_REPOSITORY_RUNNING', message: `${programNo}은 현재 실행 중이어서 수정할 수 없습니다.` } });
     const existing = await prisma.programRepositoryFile.findUnique({ where: { machineDbId_programNo: { machineDbId: machine.id, programNo } } });
     if (!existing) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '프로그램을 찾을 수 없습니다.' } });
@@ -452,7 +462,7 @@ router.patch('/repo/:machineId/path1/:programNo/comment', requireRole('ADMIN', '
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // ─────────────────────────────────────────────────────────────
 // GET /api/files/read?root=SCHEDULER_REPO|TRANSFER_SHARE&machineId=...&name=...
@@ -497,7 +507,7 @@ router.get('/read', async (req: Request, res: Response, next: NextFunction) => {
 // 파일 저장 (신규 생성 또는 덮어쓰기)
 // Body: { root, machineId?, fileName, content }
 // ─────────────────────────────────────────────────────────────
-router.put('/write', async (req: Request, res: Response, next: NextFunction) => {
+router.put('/write', withSchedulerEdit((req) => req.body?.root === 'SCHEDULER_REPO' ? req.body.machineId : undefined, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { root, machineId, pathKey, fileName, content } = req.body as Record<string, string>;
     if (!fileName || !isSafe(fileName)) {
@@ -520,6 +530,10 @@ router.put('/write', async (req: Request, res: Response, next: NextFunction) => 
       }
       const dir = await getRepoPath1(machineId);
       if (!dir) return res.status(404).json({ success: false, error: { code: 'MACHINE_NOT_FOUND', message: '장비를 찾을 수 없습니다' } });
+      const machine = await findMachine(machineId);
+      if (machine && await referencesActiveProgram(machineId, machine.id, path.parse(fileName).name)) {
+        return res.status(409).json({ success: false, error: { code: 'PROGRAM_REPOSITORY_RUNNING', message: '실행 또는 일시정지된 프로그램은 수정할 수 없습니다.' } });
+      }
       await ensureDir(dir);
       filePath = path.join(dir, fileName);
     } else {
@@ -559,14 +573,14 @@ router.put('/write', async (req: Request, res: Response, next: NextFunction) => 
   } catch (err) {
     next(err);
   }
-});
+}, true));
 
 // ─────────────────────────────────────────────────────────────
 // POST /api/files/delete
 // 파일 삭제
 // Body: { root, machineId?, fileNames: string[] }
 // ─────────────────────────────────────────────────────────────
-router.post('/delete', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/delete', withSchedulerEdit((req) => req.body?.root === 'SCHEDULER_REPO' ? req.body.machineId : undefined, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { root, machineId, pathKey, fileNames } = req.body as { root: string; machineId?: string; pathKey?: string; fileNames: string[] };
     if (!Array.isArray(fileNames) || fileNames.length === 0) {
@@ -602,6 +616,9 @@ router.post('/delete', async (req: Request, res: Response, next: NextFunction) =
         .map((name) => normalizeProgramNo(path.parse(name).name))
         .filter((value): value is string => value !== null)
         .map(formatProgramNo);
+      if (machine && (await Promise.all(programNos.map(programNo => referencesActiveProgram(machineId, machine.id, programNo)))).some(Boolean)) {
+        return res.status(409).json({ success: false, error: { code: 'PROGRAM_REPOSITORY_RUNNING', message: '실행 또는 일시정지된 프로그램은 삭제할 수 없습니다.' } });
+      }
       const registeredRows = machine && programNos.length > 0
         ? await prisma.schedulerRow.findMany({
             where: { machineDbId: machine.id, mainProgramNo: { in: programNos } },
@@ -666,7 +683,7 @@ router.post('/delete', async (req: Request, res: Response, next: NextFunction) =
   } catch (err) {
     next(err);
   }
-});
+}, true));
 
 // ─────────────────────────────────────────────────────────────
 // POST /api/files/transfer
@@ -705,7 +722,7 @@ router.post('/transfer', async (req: Request, res: Response, next: NextFunction)
       return res.status(404).json({ success: false, error: { code: 'MACHINE_NOT_FOUND', message: 'Machine not found' } });
     }
 
-    const correlationId = `xfer-${Date.now()}`;
+    const correlationId = `xfer-${randomUUID()}`;
     const jobs: Array<{ fileName: string; correlationId: string }> = [];
 
     if (direction === 'PC_TO_CNC') {

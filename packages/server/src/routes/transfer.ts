@@ -7,6 +7,7 @@ import { prisma } from '../lib/prisma';
 import { mqttService, TOPICS } from '../lib/mqtt';
 import { commandWaiter } from '../lib/commandWaiter';
 import { authenticate } from '../middleware/auth';
+import { recordFileOperation } from '../lib/fileOperationHistory';
 import { createAuditLog } from './audit';
 import { CommandStatus } from '@prisma/client';
 
@@ -228,25 +229,18 @@ router.get('/:machineId/download/:programNo', authenticate, async (req: Request,
       });
     }
 
-    const correlationId = `download-${Date.now()}`;
-
-    // Send download command to Agent via MQTT
-    mqttService.publish(TOPICS.COMMAND_TO(machineId), {
-      timestamp: new Date().toISOString(),
-      command: 'DOWNLOAD_PROGRAM',
-      correlationId,
-      params: { programNo },
-    });
-
-    // Log command
+    const correlationId = `download-${uuidv4()}`;
+    const fileName = programNo;
     await prisma.commandLog.create({
-      data: {
-        correlationId,
-        machineId: machine.id,
-        command: 'DOWNLOAD_PROGRAM',
-        params: { programNo },
-        status: 'PENDING',
-      },
+      data: { correlationId, machineId: machine.id, command: 'DOWNLOAD_PROGRAM', params: { fileName }, status: 'PENDING' },
+    });
+    await recordFileOperation({
+      machineDbId: machine.id, machineCode: machineId, operationType: 'TRANSFER_CNC_TO_PC',
+      target: 'TRANSFER_SHARE', fileName, path: 'path1', status: 'PENDING', correlationId,
+      userId: req.user!.id, username: req.user!.username, displayName: req.user!.displayName,
+    });
+    await mqttService.publish(TOPICS.COMMAND_TO(machineId), {
+      timestamp: new Date().toISOString(), command: 'DOWNLOAD_PROGRAM', correlationId, params: { fileName, path: 1 },
     });
 
     // Audit log

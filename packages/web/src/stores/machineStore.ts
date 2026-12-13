@@ -289,7 +289,9 @@ export interface Machine {
     controlLock?: {
       ownerId: string;
       ownerUsername: string;
+      ownerDisplayName?: string;
       acquiredAt: string;
+      expiresAt?: string;
     } | null;
   };
 }
@@ -307,7 +309,8 @@ export interface Alarm {
 export interface ControlLockEntry {
   isOwner: boolean;
   ownerUsername: string | null;
-  expiresAt: number | null; // timestamp ms
+  ownerDisplayName?: string;
+  expiresAt: number | null; // deadline on the browser clock
 }
 
 export interface DailyRunSummary {
@@ -337,7 +340,6 @@ interface MachineState {
   schedulerError: Record<string, SchedulerErrorPayload | null>;  // 최근 에러
   programTransferConfigs: Record<string, MachineProgramTransferConfig>;
   controlLockMap: Record<string, ControlLockEntry>;  // 장비별 제어권 상태
-  controlLockDurationMin: number;  // 제어권 타이머 (분)
   isLoading: boolean;
   error: string | null;
 
@@ -360,10 +362,9 @@ interface MachineState {
   setSchedulerError: (machineId: string, err: SchedulerErrorPayload | null) => void;
   clearSchedulerError: (machineId: string) => void;
   setProgramTransferConfig: (machineId: string, config: MachineProgramTransferConfig) => void;
-  acquireControlLock: (machineId: string, username: string) => void;
+  acquireControlLock: (machineId: string, username: string, expiresIn: number, displayName?: string) => void;
   releaseControlLock: (machineId: string) => void;
-  extendControlLock: (machineId: string) => void;
-  setControlLockDuration: (minutes: number) => void;
+  extendControlLock: (machineId: string, expiresIn: number) => void;
   updateOffsetEntry: (machineId: string, path: 'path1' | 'path2', mode: OffsetViewMode, no: number, field: 'x' | 'y' | 'z' | 'r', value: number) => void;
   updateCountData: (machineId: string, updates: Partial<{ counterOn: boolean; preset: number; resetCount: boolean }>) => void;
   updateToolLifeData: (machineId: string, updates: Partial<{ counterOn: boolean; nonStopTimePeriod: boolean; countUpNotice: boolean }>) => void;
@@ -464,25 +465,7 @@ function saveMachines(machines: Machine[]) {
 }
 
 // Control lock duration (localStorage)
-const CONTROL_LOCK_DURATION_KEY = 'star-webcnc-control-lock-duration';
-
-function loadControlLockDuration(): number {
-  try {
-    const raw = localStorage.getItem(CONTROL_LOCK_DURATION_KEY);
-    return raw ? parseInt(raw) : 5;
-  } catch {
-    return 5;
-  }
-}
-
-function saveControlLockDuration(minutes: number) {
-  try {
-    localStorage.setItem(CONTROL_LOCK_DURATION_KEY, String(minutes));
-  } catch {
-    // localStorage full or unavailable
-  }
-}
-
+export const CONTROL_LOCK_DURATION_OPTIONS = [1, 3, 5, 10];
 // WS 핸들러 cleanup 함수 (initWebSocket 재호출 시 기존 핸들러 제거 후 재등록)
 let _wsCleanups: Array<() => void> = [];
 let machineReadGeneration = 0;
@@ -543,7 +526,6 @@ export const useMachineStore = create<MachineState>((set, get) => ({
   schedulerError: {},
   programTransferConfigs: loadProgramTransferConfigs(),
   controlLockMap: {},
-  controlLockDurationMin: loadControlLockDuration(),
   isLoading: false,
   error: null,
   wsConnected: false,
@@ -722,16 +704,16 @@ export const useMachineStore = create<MachineState>((set, get) => ({
       return { programTransferConfigs: updated };
     }),
 
-  acquireControlLock: (machineId, username) =>
+  acquireControlLock: (machineId, username, expiresIn, displayName) =>
     set((state) => {
-      const dur = state.controlLockDurationMin;
       return {
         controlLockMap: {
           ...state.controlLockMap,
           [machineId]: {
             isOwner: true,
             ownerUsername: username,
-            expiresAt: Date.now() + dur * 60 * 1000,
+            ownerDisplayName: displayName,
+            expiresAt: Date.now() + expiresIn * 1000,
           },
         },
       };
@@ -744,23 +726,17 @@ export const useMachineStore = create<MachineState>((set, get) => ({
       return { controlLockMap: updated };
     }),
 
-  extendControlLock: (machineId) =>
+  extendControlLock: (machineId, expiresIn) =>
     set((state) => {
       const entry = state.controlLockMap[machineId];
       if (!entry?.isOwner) return state;
-      const dur = state.controlLockDurationMin;
       return {
         controlLockMap: {
           ...state.controlLockMap,
-          [machineId]: { ...entry, expiresAt: Date.now() + dur * 60 * 1000 },
+          [machineId]: { ...entry, expiresAt: Date.now() + expiresIn * 1000 },
         },
       };
     }),
-
-  setControlLockDuration: (minutes) => {
-    saveControlLockDuration(minutes);
-    return set({ controlLockDurationMin: minutes });
-  },
 
   updateOffsetEntry: (machineId, path, mode, no, field, value) =>
     set((state) => {
@@ -835,34 +811,36 @@ export const useMachineStore = create<MachineState>((set, get) => ({
       if (generation !== machineReadGeneration) return;
       if (res.success && res.data?.items) {
         const serverMachines = res.data.items as Machine[];
+        // Rebuild controlLockMap from server realtime data
+        const currentUserId = useAuthStore.getState().user?.id;
+        const receivedAt = Date.now();
+        const serverTime = res.data.serverTime;
+        const clockOffset = typeof serverTime === 'number' && Number.isFinite(serverTime) ? receivedAt - serverTime : 0;
+        const controlLockMap: Record<string, ControlLockEntry> = {};
+        for (const m of serverMachines) {
+          const lock = m.realtime?.controlLock;
+          if (lock) {
+            const expiry = Date.parse(lock.expiresAt ?? '');
+            controlLockMap[m.machineId] = {
+              isOwner: String(lock.ownerId) === String(currentUserId),
+              ownerUsername: lock.ownerUsername,
+              ...(lock.ownerDisplayName ? { ownerDisplayName: lock.ownerDisplayName } : {}),
+              expiresAt: Number.isFinite(expiry) ? expiry + clockOffset : null,
+            };
+          }
+        }
+
         if (options?.metadataOnly && get().machines.length > 0) {
-          // Keep advancing telemetry/control state while refreshing names/settings.
+          // Keep live telemetry while refreshing settings and authoritative control locks.
           set(state => {
             const machines = serverMachines.map(machine => ({ ...machine,
               realtime: state.machines.find(current => current.machineId === machine.machineId)?.realtime ?? machine.realtime }));
             saveMachines(machines);
-            return { machines, error: null };
+            return { machines, controlLockMap, error: null };
           });
           if (wsClient.isConnected) wsClient.subscribe(serverMachines.map(machine => machine.machineId));
         } else {
           saveMachines(serverMachines);
-
-          // Rebuild controlLockMap from server realtime data
-          const { controlLockDurationMin } = get();
-          const currentUserId = useAuthStore.getState().user?.id;
-          const controlLockMap: Record<string, ControlLockEntry> = {};
-          for (const m of serverMachines) {
-            const lock = m.realtime?.controlLock;
-            if (lock) {
-              // Estimate expiry: acquiredAt + lock duration (server resets TTL on each extend)
-              const acquiredMs = new Date(lock.acquiredAt).getTime();
-              controlLockMap[m.machineId] = {
-                isOwner: String(lock.ownerId) === String(currentUserId),
-                ownerUsername: lock.ownerUsername,
-                expiresAt: acquiredMs + controlLockDurationMin * 60 * 1000,
-              };
-            }
-          }
 
           // Seed telemetryMap from REST response (initial data before WebSocket arrives)
           const initialTelemetry: Record<string, TelemetryData> = {};
@@ -921,6 +899,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
     const cleanupMessage = wsClient.onMessage((msg) => {
         const store = get();
         switch (msg.type) {
+          case 'control_lock_changed':
           case 'machine_changed': {
             void store.fetchMachines({ metadataOnly: true });
             break;
@@ -987,13 +966,19 @@ export const useMachineStore = create<MachineState>((set, get) => ({
               status: 'success' | 'failure';
               errorCode?: string;
               errorMessage?: string;
+              result?: { address?: unknown; varType?: unknown; varNo?: unknown; holdMs?: unknown };
             };
             if (p?.machineId) {
+              const technical = [
+                typeof p.result?.address === 'string' ? p.result.address : undefined,
+                typeof p.result?.varNo === 'number' ? `${typeof p.result.varType === 'string' ? p.result.varType + ' ' : ''}${p.result.varNo}` : undefined,
+                typeof p.result?.holdMs === 'number' ? `${p.result.holdMs}ms` : undefined,
+              ].filter(Boolean).join(' · ');
               store.addFocasEvent(p.machineId, {
                 id: `cmd-${Date.now()}-${p.correlationId?.slice(0, 8)}`,
                 machineId: p.machineId,
                 type: 'COMMAND_RESULT' as FocasEventType,
-                message: `명령 결과: ${p.status}`,
+                message: `명령 결과: ${p.status}${technical ? ` · ${technical}` : ''}`,
                 details: msg.payload as Record<string, unknown>,
                 timestamp: msg.timestamp,
               });
@@ -1007,7 +992,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
                 : (p.errorMessage ?? p.errorCode ?? '전송 실패');
               useFileStore.setState((fs) => ({
                 transferQueue: fs.transferQueue.map((j) => {
-                  if (j.direction !== 'CNC_TO_PC' || j.status === 'DONE' || j.status === 'ERROR') return j;
+                  if (j.machineId !== p.machineId || j.direction !== 'CNC_TO_PC' || j.status === 'DONE' || j.status === 'ERROR') return j;
                   const jBase = j.fileName.replace(/\.nc$/i, '');
                   const eBase = fileName.replace(/\.nc$/i, '');
                   return jBase === eBase ? { ...j, status: 'ERROR' as const, error: errMsg } : j;
@@ -1094,7 +1079,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
                 useFileStore.setState((fs) => ({
                   transferQueue: fs.transferQueue.map((j) => {
                     const expectedDirection = p.item!.operationType === 'TRANSFER_PC_TO_CNC' ? 'PC_TO_CNC' : 'CNC_TO_PC';
-                    if (j.direction !== expectedDirection || j.status === 'DONE' || j.status === 'ERROR') return j;
+                    if (j.machineId !== p.item!.machineId || j.direction !== expectedDirection || j.status === 'DONE' || j.status === 'ERROR') return j;
                     const jBase = j.fileName.replace(/\.[^.]+$/, '');
                     const eBase = p.item!.fileName.replace(/\.[^.]+$/, '');
                     if (jBase !== eBase) return j;
@@ -1117,7 +1102,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
             // 전송 큐에서 해당 파일 DONE 처리 (CNC_TO_PC 방향, TRANSFERRING 상태)
             useFileStore.setState((fs) => ({
               transferQueue: fs.transferQueue.map((j) => {
-                if (j.direction !== 'CNC_TO_PC' || j.status === 'DONE' || j.status === 'ERROR') return j;
+                if (j.machineId !== fdPayload?.machineId || j.direction !== 'CNC_TO_PC' || j.status === 'DONE' || j.status === 'ERROR') return j;
                 // fileName 비교: "O0170" vs "O0170.nc" / "O0170.P-2" 등 확장자 무시
                 const jBase = j.fileName.replace(/\.[^.]+$/, '');
                 const eBase = fdFileName.replace(/\.[^.]+$/, '');
@@ -1191,10 +1176,6 @@ export const useControlLock = (machineId: string) => {
     }
     return lock;
   }, [lock, role]);
-};
-
-export const useControlLockDuration = () => {
-  return useMachineStore((state) => state.controlLockDurationMin);
 };
 
 // ── 스케줄러 이벤트 메시지 포맷 헬퍼 ───────────────────────────────────────────

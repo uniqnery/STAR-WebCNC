@@ -5,7 +5,7 @@ import { Request, Response, NextFunction } from 'express';
 import { UserRole } from '@prisma/client';
 import { verifyAccessToken, extractBearerToken } from '../auth/jwt';
 import { ApiResponse } from '../types';
-import { resolveTestRole } from '../auth/roleTest';
+import { resolveTestRole, type RoleTestTarget } from '../auth/roleTest';
 import { prisma } from '../lib/prisma';
 
 /**
@@ -80,8 +80,8 @@ export async function authenticate(
     try {
       req.user.role = await resolveTestRole(req.user, testRole);
       req.user.actualRole = account.role;
-      req.user.isRepresentative = false;
-      req.user.testRole = req.user.role;
+      req.user.isRepresentative = testRole === 'REPRESENTATIVE_ADMIN';
+      req.user.testRole = testRole as RoleTestTarget;
       const actor = req.user;
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !req.originalUrl.startsWith('/api/auth/role-test')) {
         res.once('finish', () => {

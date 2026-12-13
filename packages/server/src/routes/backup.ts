@@ -1,6 +1,7 @@
 // Backup Routes - CNC Data Backup
 
 import path from 'path';
+import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
@@ -21,7 +22,19 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100
 const router = Router();
 
 // Backup types
-type BackupType = 'SRAM' | 'PARAMETER' | 'PROGRAM' | 'FULL';
+const backupLabels = {
+  PROGRAM: '프로그램',
+  PCODE: 'P코드_리스트',
+  PARAMETER: 'CNC_파라미터',
+  MACRO: '커스텀_변수',
+  PMC: 'PMC_파라미터',
+  FULL: '전체백업',
+} as const;
+type BackupType = keyof typeof backupLabels | 'SRAM';
+
+function safeName(value: string): string {
+  return value.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 45);
+}
 
 interface BackupRecord {
   id: string;
@@ -29,7 +42,7 @@ interface BackupRecord {
   type: BackupType;
   fileName: string;
   fileSize: number;
-  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
   createdAt: Date;
   completedAt?: Date;
   errorMessage?: string;
@@ -39,6 +52,7 @@ interface BackupRecord {
 
 // Backup records — loaded from disk on startup, persisted on every change
 const backupRecords = new Map<string, BackupRecord>();
+const pendingUploads = new Map<string, string>();
 
 async function saveIndex(): Promise<void> {
   try {
@@ -120,7 +134,7 @@ router.post('/:machineId', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), 
     const { machineId } = req.params;
     const { type } = req.body as { type: BackupType };
 
-    if (!type || !['SRAM', 'PARAMETER', 'PROGRAM', 'FULL'].includes(type)) {
+    if (!type || !Object.hasOwn(backupLabels, type)) {
       return res.status(400).json({
         success: false,
         error: { code: 'INVALID_TYPE', message: '유효하지 않은 백업 유형입니다' },
@@ -141,7 +155,13 @@ router.post('/:machineId', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), 
 
     const backupId = `backup-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
     const timestamp = new Date();
-    const fileName = `${machineId}_${type}_${timestamp.toISOString().replace(/[:.]/g, '-')}.zip`;
+    const date = new Date(timestamp.getTime() + 9 * 60 * 60 * 1000).toISOString();
+    const stamp = date.slice(0, 10) + '_' + date.slice(11, 19).replace(/:/g, '');
+    const fileName = [machineId, machine.name, machine.modelName, machine.serialNumber || '시리얼미등록']
+      .filter((value): value is string => Boolean(value))
+      .map(safeName)
+      .concat(backupLabels[type as keyof typeof backupLabels], stamp)
+      .join('_') + '.zip';
 
     // Create backup record
     const backupRecord: BackupRecord = {
@@ -155,6 +175,8 @@ router.post('/:machineId', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), 
       createdBy: req.user!.displayName || req.user!.username,
     };
     backupRecords.set(backupId, backupRecord);
+    const uploadToken = randomUUID();
+    pendingUploads.set(backupId, uploadToken);
     await saveIndex();
 
     // Send backup command to Agent via MQTT
@@ -165,6 +187,7 @@ router.post('/:machineId', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), 
       params: {
         type,
         backupId,
+        uploadToken,
         fileName,
       },
     });
@@ -236,7 +259,7 @@ router.get('/download/:backupId', authenticate, async (req: Request, res: Respon
       });
     }
 
-    if (backup.status !== 'COMPLETED' || !backup.filePath) {
+    if (!['COMPLETED', 'PARTIAL'].includes(backup.status) || !backup.filePath) {
       return res.status(400).json({
         success: false,
         error: { code: 'BACKUP_NOT_READY', message: '백업이 아직 완료되지 않았습니다' },
@@ -245,7 +268,7 @@ router.get('/download/:backupId', authenticate, async (req: Request, res: Respon
 
     const fileBuffer = await fs.readFile(backup.filePath);
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${backup.fileName}"`);
+    res.attachment(backup.fileName);
     res.setHeader('Content-Length', fileBuffer.length);
     res.send(fileBuffer);
   } catch (error) {
@@ -253,8 +276,12 @@ router.get('/download/:backupId', authenticate, async (req: Request, res: Respon
   }
 });
 
-// Agent → Server: 백업 파일 업로드 완료 (인증 없음 — 내부 네트워크 전용)
-router.post('/:backupId/upload', upload.single('file'), async (req: Request, res: Response, next: NextFunction) => {
+// Agent upload uses a token scoped to the pending backup.
+router.post('/:backupId/upload', (req, res, next) => {
+  const token = pendingUploads.get(req.params.backupId);
+  if (!token || req.get('X-Backup-Upload-Token') !== token) return res.sendStatus(403);
+  next();
+}, upload.single('file'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { backupId } = req.params;
     const backup = backupRecords.get(backupId);
@@ -262,6 +289,7 @@ router.post('/:backupId/upload', upload.single('file'), async (req: Request, res
       return res.status(404).json({ success: false, error: { code: 'BACKUP_NOT_FOUND' } });
     }
 
+    if (!pendingUploads.has(backupId)) return res.sendStatus(409);
     const file = req.file;
     if (!file) {
       return res.status(400).json({ success: false, error: { code: 'NO_FILE' } });
@@ -269,10 +297,11 @@ router.post('/:backupId/upload', upload.single('file'), async (req: Request, res
 
     // backup/ 디렉토리에 저장
     await fs.mkdir(BACKUP_DIR, { recursive: true });
-    const filePath = path.join(BACKUP_DIR, backup.fileName);
-    await fs.writeFile(filePath, file.buffer);
+    const filePath = path.join(BACKUP_DIR, backupId + ".zip");
+    await fs.writeFile(filePath, file.buffer, { flag: 'wx' });
+    pendingUploads.delete(backupId);
 
-    backup.status   = 'COMPLETED';
+    backup.status = req.body.partial === 'true' ? 'PARTIAL' : 'COMPLETED';
     backup.fileSize = file.buffer.length;
     backup.filePath = filePath;
     backup.completedAt = new Date();
@@ -293,6 +322,7 @@ export function updateBackupStatus(
   const backup = backupRecords.get(backupId);
   if (backup) {
     backup.status = status;
+    if (status === 'FAILED') pendingUploads.delete(backupId);
     if (status === 'COMPLETED') {
       backup.completedAt = new Date();
     }

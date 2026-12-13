@@ -36,6 +36,7 @@ export interface ControlLock {
   sessionId: string;
   acquiredAt: string;
   expiresAt: string;
+  durationSeconds?: number;
 }
 
 class RedisService {
@@ -158,6 +159,7 @@ class RedisService {
       sessionId,
       acquiredAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+      durationSeconds: ttlSeconds,
     };
 
     return this.setNX(REDIS_KEYS.CONTROL_LOCK(machineId), lock, ttlSeconds);
@@ -195,17 +197,19 @@ class RedisService {
   async extendControlLock(
     machineId: string,
     ownerId: string,
-    additionalSeconds: number = 300
+    additionalSeconds?: number
   ): Promise<boolean> {
     const lock = await this.get<ControlLock>(REDIS_KEYS.CONTROL_LOCK(machineId));
     if (!lock || lock.ownerId !== ownerId) {
       return false;
     }
 
-    const newExpiry = new Date(Date.now() + additionalSeconds * 1000);
+    const ttl = additionalSeconds ?? lock.durationSeconds ?? 300;
+    const newExpiry = new Date(Date.now() + ttl * 1000);
     lock.expiresAt = newExpiry.toISOString();
+    lock.durationSeconds = ttl;
 
-    await this.set(REDIS_KEYS.CONTROL_LOCK(machineId), lock, additionalSeconds);
+    await this.set(REDIS_KEYS.CONTROL_LOCK(machineId), lock, ttl);
     return true;
   }
 

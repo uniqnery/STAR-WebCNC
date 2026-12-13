@@ -31,9 +31,9 @@ function getEventIcon(type: FocasEvent['type']): string {
 function getRowStyle(event: FocasEvent): string {
   const level = event.level ?? getImpliedLevel(event.type);
   switch (level) {
-    case 'error': return 'text-red-400 bg-red-950/30';
-    case 'warn':  return 'text-yellow-300 bg-yellow-950/20';
-    default:      return 'text-gray-300';
+    case 'error': return 'text-red-800 bg-red-50 dark:text-red-400 dark:bg-red-950/30';
+    case 'warn':  return 'text-amber-800 bg-amber-50 dark:text-yellow-300 dark:bg-yellow-950/20';
+    default:      return 'text-slate-700 dark:text-gray-300';
   }
 }
 
@@ -59,7 +59,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
   }), [events]);
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg shadow flex flex-col h-full">
+    <div className="focas-event-log bg-white dark:bg-gray-800 rounded-lg shadow flex flex-col h-full">
       {/* 헤더 / 탭 */}
       <div className="flex items-center gap-1 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 shrink-0">
         {hasUserActivity ? (
@@ -68,7 +68,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
               onClick={() => setActiveTab('user')}
               className={`text-xs font-semibold px-2.5 py-0.5 rounded transition-colors ${
                 activeTab === 'user'
-                  ? 'bg-blue-600 text-white'
+                  ? 'bg-[var(--operator-accent-soft,#eff6ff)] text-[color:var(--operator-ink,#1e40af)] dark:bg-blue-600 dark:text-white'
                   : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
               }`}
             >
@@ -78,7 +78,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
               onClick={() => setActiveTab('event')}
               className={`text-xs font-semibold px-2.5 py-0.5 rounded transition-colors ${
                 activeTab === 'event'
-                  ? 'bg-blue-600 text-white'
+                  ? 'bg-[var(--operator-accent-soft,#eff6ff)] text-[color:var(--operator-ink,#1e40af)] dark:bg-blue-600 dark:text-white'
                   : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
               }`}
             >

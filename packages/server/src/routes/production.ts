@@ -12,6 +12,7 @@ export function productionPeriod(range: unknown, now = new Date()) {
   const local = new Date(now.getTime() + 9 * 3600000);
   if (range === 'week') local.setUTCDate(local.getUTCDate() - ((local.getUTCDay() + 6) % 7));
   if (range === 'month') local.setUTCDate(1);
+  if (range === 'last7' || range === 'last30') local.setUTCDate(local.getUTCDate() - (range === 'last7' ? 6 : 29));
   local.setUTCHours(0, 0, 0, 0);
   return new Date(local.getTime() - 9 * 3600000);
 }
@@ -62,14 +63,14 @@ router.get('/stats', asyncHandler(async (req, res) => {
   const where = { machineId: { in: ids }, endTime: { gte: start, lte: now }, status: 'completed' };
   const hourly = req.query.timeRange === 'today' || !req.query.timeRange, step = hourly ? 3600000 : 86400000;
   const [groups, recent, buckets] = await Promise.all([
-    prisma.productionLog.groupBy({ by: ['runKey', 'machineId', 'productionName', 'commentSource', 'programNo', 'workOrderNumber', 'contextStatus', 'countQuality'], where,
+    prisma.productionLog.groupBy({ by: ['runKey', 'machineId', 'productionName', 'commentSource', 'programNo', 'workOrderNumber', 'contextStatus', 'countQuality', 'productCode'], where,
       _sum: { partsCount: true }, _min: { endTime: true }, _max: { endTime: true }, orderBy: { _max: { endTime: 'desc' } } }),
     prisma.productionLog.findMany({ where, orderBy: { endTime: 'desc' }, take: 50 }),
     ids.length ? prisma.$queryRaw<{ bucket: Date; production: number }[]>(Prisma.sql`
       SELECT date_trunc(${hourly ? 'hour' : 'day'}, end_time + interval '9 hours') AS bucket, SUM(parts_count)::int AS production
       FROM production_logs WHERE machine_id IN (${Prisma.join(ids)}) AND end_time >= (${start}::timestamptz AT TIME ZONE 'UTC') AND end_time <= (${now}::timestamptz AT TIME ZONE 'UTC') AND status = 'completed' GROUP BY 1`) : Promise.resolve([]),
   ]);
-  const tracking = await counterReport(machines.map(m => m.machineId), start, now);
+  const tracking = await counterReport(machines.map(m => m.machineId), start, now, prisma, true, Boolean(code));
   const enabled = await mesEnabled();
   const orders = enabled ? await prisma.workOrder.findMany({ where: { status: { in: ['PENDING', 'IN_PROGRESS'] } } }) : [];
   const rows = await prisma.schedulerRow.findMany({ where: { machineDbId: { in: machines.map(m => m.id) }, status: { in: ['PENDING', 'RUNNING'] } } });
@@ -90,10 +91,10 @@ router.get('/stats', asyncHandler(async (req, res) => {
       production: chartCounts.get(local.getTime()) ?? 0, target: 0 });
   }
   const products = groups.map(log => ({ runKey: log.runKey ?? `legacy:${log.machineId}:${log.programNo}`, machineId: machines.find(m => m.id === log.machineId)?.machineId,
-    productionName: log.productionName ?? log.programNo, commentSource: log.commentSource ?? 'legacy', programNo: log.programNo, partsCount: log._sum.partsCount ?? 0, countQuality: log.countQuality,
+    productionName: log.productionName ?? log.programNo, productCode: log.productCode, commentSource: log.commentSource ?? 'legacy', programNo: log.programNo, partsCount: log._sum.partsCount ?? 0, countQuality: log.countQuality,
     firstAt: log._min.endTime, lastAt: log._max.endTime, workOrderNumber: log.workOrderNumber, contextStatus: log.contextStatus }));
   return res.json({ success: true, data: { stats, chart, products, recent: recent.map(l => ({ ...l, machineCode: machines.find(m => m.id === l.machineId)?.machineId })),
-    ...tracking, mesEnabled: enabled, countMethod: 'COUNTER', metricsMeasured: false } });
+    ...tracking, periodStart: start.toISOString(), periodEnd: now.toISOString(), mesEnabled: enabled, countMethod: 'COUNTER', metricsMeasured: false } });
 }));
 const correctionSchema = z.object({ eventId: z.string().uuid(), machineId: z.string().regex(/^MC-\d+$/), referenceEventId: z.string().uuid(),
   quantity: z.number().int().min(-1000000000).max(1000000000).refine(n => n !== 0), reason: z.string().trim().min(1).max(500),

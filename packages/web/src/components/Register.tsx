@@ -69,10 +69,10 @@ export function Register() {
     'focus:outline-none focus:ring-2 focus:ring-blue-500';
 
   return (
-    <div className="min-h-screen min-h-[100svh] flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-[16px] py-[32px]">
+    <div className="min-h-screen min-h-[100svh] flex items-center justify-center bg-[var(--operator-canvas)] dark:bg-gray-900 px-[16px] py-[32px]">
       <div className="max-w-[400px] w-full">
         {/* Register Form */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg px-[24px] py-[36px] sm:px-[32px] sm:py-[40px]">
+        <div className="bg-white dark:bg-gray-800 rounded-xl operator-card-shadow px-[24px] py-[36px] sm:px-[32px] sm:py-[40px]">
           <AuthBrand compact />
           <h2 className="text-[18px] leading-[24px] font-semibold text-gray-900 dark:text-white mb-[24px]">
             회원가입

@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
   failure: null as string | null,
-  lock: null as { isOwner: boolean; ownerUsername: string; expiresAt: number } | null,
+  lock: null as { isOwner: boolean; ownerUsername: string; ownerDisplayName?: string; expiresAt: number } | null,
 }));
 vi.mock('../../web/src/stores/machineStore', () => ({
   useMachineStore: () => ({ machines: [{ id: 'machine-1', machineId: 'MC-001', name: '시험 설비' }], selectedMachineId: 'MC-001' }),
@@ -49,4 +49,22 @@ it('preserves the active owner and extension button even if interlocks fail', ()
   expect(html).toContain('남은 시간');
   expect(html).toContain('연장');
   expect(html).not.toContain('인터록 조건을 확인해 주세요');
+});
+
+it('shows owner, countdown and file access notice together', () => {
+  fixture.lock = { isOwner: false, ownerUsername: '김찬우', expiresAt: Date.now() + 125_000 };
+  const html = renderToStaticMarkup(<MachineTopBar pageTitle="파일 트랜스퍼" pageId="transfer" readOnlyNotice="파일 전송 권한이 없습니다" />);
+  expect(html).toContain('김찬우님이 제어권을 보유 중입니다');
+  expect(html).toContain('남은 시간');
+  expect(html).toContain('파일 전송 권한이 없습니다');
+});
+
+it('shows the display name for both own and other users’ locks', () => {
+  for (const isOwner of [true, false]) {
+    fixture.lock = { isOwner, ownerUsername: 'unique-login-id', ownerDisplayName: '작업자 이름', expiresAt: Date.now() + 60_000 };
+    const html = render();
+    expect(html).toContain('작업자 이름');
+    expect(html).not.toContain('unique-login-id');
+    expect(html).toContain('남은 시간');
+  }
 });

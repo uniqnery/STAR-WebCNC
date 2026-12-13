@@ -1714,6 +1714,25 @@ public class FocasDataReader
         return comment;
     }
 
+    internal static string? ParseProgramTitleComment(string header, int programNo, bool complete = false)
+    {
+        var title = Regex.Match(header,
+            $@"(?:^|[\r\n])[ \t]*O0*{programNo}(?=[ \t(%\r\n]|$)[^\r\n]*",
+            RegexOptions.IgnoreCase);
+        if (!title.Success) return null;
+
+        var inline = Regex.Match(title.Value, $@"^[\r\n \t]*O0*{programNo}[ \t]*\(([^)]*)\)", RegexOptions.IgnoreCase);
+        var comment = inline.Groups[1].Value.Trim();
+        if (comment.Length > 0) return comment;
+
+        int end = title.Index + title.Length;
+        var nextLine = Regex.Match(header[end..], @"^(?:\r\n|\n|\r)([^\r\n]*)([\r\n])?");
+        if (!nextLine.Success || (!complete && !nextLine.Groups[2].Success))
+            return complete ? string.Empty : null;
+
+        return Regex.Match(nextLine.Groups[1].Value, @"^[ \t]*\(([^)]*)\)[ \t]*$").Groups[1].Value.Trim();
+    }
+
     private string? ReadProgramCommentViaUpload3(int programNo, int pathNo, int timeoutMs = 2000)
     {
         ushort handle = _connection.Handle;
@@ -1751,11 +1770,8 @@ public class FocasDataReader
                         if (ret == Focas1.EW_OK && size > 0)
                         {
                             header.Append(Encoding.ASCII.GetString(buffer, 0, size));
-                            Match match = Regex.Match(
-                                header.ToString(),
-                                $@"(?m)^[ \t]*O0*{programNo}[ \t]*(?:\(([^)\r\n]*)\))?[ \t]*(?:\r?\n|$)");
-                            if (match.Success)
-                                return match.Groups[1].Success ? match.Groups[1].Value.Trim() : string.Empty;
+                            string? comment = ParseProgramTitleComment(header.ToString(), programNo);
+                            if (comment != null) return comment;
                         }
                         else if (ret == (short)Focas1.focas_ret.EW_BUFFER ||
                                  (ret == Focas1.EW_OK && size == 0))
@@ -1764,6 +1780,8 @@ public class FocasDataReader
                         }
                         else
                         {
+                            string? lastComment = ParseProgramTitleComment(header.ToString(), programNo, complete: true);
+                            if (lastComment != null) return lastComment;
                             break;
                         }
                     }
@@ -2000,9 +2018,9 @@ public class FocasDataReader
     /// <summary>
     /// 백업용: 예외 없이 프로그램 내용을 반환
     /// </summary>
-    public string? TryDownloadProgram(int programNo)
+    public string? TryDownloadProgram(int programNo, int pathNo = 1)
     {
-        try { return DownloadProgramSync(programNo, 1); }
+        try { return pathNo == 1 ? DownloadProgramSync(programNo, 1) : ReadProgramViaUpload3(programNo, pathNo); }
         catch { return null; }
     }
 

@@ -2,7 +2,7 @@ param([string]$OutputFile)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$source = Join-Path $repoRoot 'packages/web/public/icons/star-512.png'
+$source = Join-Path $repoRoot 'packages/web/public/icons/star-navy-512.png'
 if (!$OutputFile) { $OutputFile = Join-Path $repoRoot 'installer/assets/star.ico' }
 New-Item -ItemType Directory -Path (Split-Path $OutputFile) -Force | Out-Null
 $image = [Drawing.Image]::FromFile($source)

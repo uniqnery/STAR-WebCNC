@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { readRoleTest, writeRoleTest, type TestRole } from '../lib/roleTestSession';
+import { readRoleTest, writeRoleTest, type RoleTestTarget, type TestRole } from '../lib/roleTestSession';
 
 export type UserRole = 'USER' | 'ADMIN' | 'HQ_ENGINEER';
 
@@ -17,6 +17,15 @@ export interface User {
   actualRole?: UserRole;
 }
 
+export function canViewAuditLog(user: User | null): boolean {
+  return user?.role === 'HQ_ENGINEER' || (user?.role === 'ADMIN' && user.isRepresentative === true);
+}
+
+function applyTestRole(user: User, actualRole: UserRole, testRole: TestRole | null): User {
+  return { ...user, actualRole, role: testRole === 'REPRESENTATIVE_ADMIN' ? 'ADMIN' : testRole ?? actualRole,
+    isRepresentative: actualRole === 'HQ_ENGINEER' ? testRole === 'REPRESENTATIVE_ADMIN' : user.isRepresentative };
+}
+
 interface AuthState {
   authEpoch: number;
   user: User | null;
@@ -26,7 +35,7 @@ interface AuthState {
   testRole: TestRole | null;
   roleTestChanging: boolean;
   setRoleTestChanging: (changing: boolean) => void;
-  setTestRole: (role: UserRole) => void;
+  setTestRole: (role: RoleTestTarget) => void;
   restoreTestRole: (user?: User) => void;
 
   // Actions
@@ -66,14 +75,14 @@ export const useAuthStore = create<AuthState>()(
         if (!user || (user.actualRole ?? user.role) !== 'HQ_ENGINEER') throw new Error('본사 엔지니어만 사용할 수 있습니다.');
         const testRole = role === 'HQ_ENGINEER' ? null : role;
         writeRoleTest(user.id, testRole);
-        set({ testRole, user: { ...user, actualRole: 'HQ_ENGINEER', role } });
+        set({ testRole, user: applyTestRole(user, 'HQ_ENGINEER', testRole) });
       },
       restoreTestRole: (supplied) => {
         const user = supplied ?? get()?.user;
         if (!user) return;
         const actualRole = user.actualRole ?? user.role;
         const testRole = actualRole === 'HQ_ENGINEER' ? readRoleTest(user.id) : null;
-        set({ testRole, user: { ...user, actualRole, role: testRole ?? actualRole } });
+        set({ testRole, user: applyTestRole(user, actualRole, testRole) });
       },
 
       setAuth: (user, accessToken, rememberMe = get().rememberMe) => {
@@ -82,7 +91,7 @@ export const useAuthStore = create<AuthState>()(
         const testRole = actualRole === 'HQ_ENGINEER' ? readRoleTest(user.id) : null;
         set({
           authEpoch: get().authEpoch + 1,
-          user: { ...user, actualRole, role: testRole ?? actualRole },
+          user: applyTestRole(user, actualRole, testRole),
           testRole,
           accessToken,
           isAuthenticated: true,
@@ -111,7 +120,7 @@ export const useAuthStore = create<AuthState>()(
       name: 'auth-storage',
       storage: createJSONStorage(() => authStorage),
       partialize: (state) => ({
-        user: state.user ? { ...state.user, role: state.user.actualRole ?? state.user.role } : null,
+        user: state.user ? applyTestRole(state.user, state.user.actualRole ?? state.user.role, null) : null,
         accessToken: state.accessToken,
         isAuthenticated: state.isAuthenticated,
         rememberMe: state.rememberMe,

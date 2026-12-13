@@ -4,7 +4,7 @@
 
 import { ReactNode, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../stores/authStore';
+import { canViewAuditLog, useAuthStore } from '../stores/authStore';
 import { authApi, machineApi } from '../lib/api';
 import { useMachineStore } from '../stores/machineStore';
 import { RoleTestControl } from './RoleTestControl';
@@ -57,7 +57,7 @@ export function Layout({ children }: LayoutProps) {
     { path: '/alarms', label: 'Alarms', icon: AlarmIcon },
     { path: '/audit', label: 'Audit Log', icon: AuditIcon },
     { path: '/settings', label: 'Settings', icon: SettingsIcon },
-  ].filter(item => (item.path !== '/audit' || user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER') && (item.path !== '/work-orders' || mesEnabled));
+  ].filter(item => (item.path !== '/audit' || canViewAuditLog(user)) && (item.path !== '/work-orders' || mesEnabled));
 
   const machineSubMenus = [
     { path: '/remote', label: 'Remote Panel', icon: RemotePanelIcon, desktopOnly: false },
@@ -82,7 +82,7 @@ export function Layout({ children }: LayoutProps) {
       <aside
         className={`
           fixed lg:static inset-y-0 left-0 z-50
-          w-64 max-lg:w-72 bg-gray-800 text-white flex flex-col
+          w-64 max-lg:w-72 operator-light bg-[var(--operator-sidebar)] text-white flex flex-col
           transform transition-transform duration-300 ease-in-out
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         `}
@@ -92,7 +92,7 @@ export function Layout({ children }: LayoutProps) {
             PC: h-12 + STP 텍스트 표시
             Mobile: h-16, STP 텍스트 숨김, safe-area 패딩 */}
         <div
-          className="p-4 border-b border-gray-700 flex items-center justify-between"
+          className="p-4 border-b border-white/15 flex items-center justify-between"
           style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1rem)' }}
         >
           <div className="flex items-center gap-3">
@@ -104,9 +104,9 @@ export function Layout({ children }: LayoutProps) {
             />
             {/* STP 텍스트 — PC만 표시 */}
             <div className="max-lg:hidden flex flex-col justify-center leading-none gap-[5px]">
-              <p className="text-[14px] font-medium text-gray-300"><span className="text-white font-bold text-[16px]">S</span>mart</p>
-              <p className="text-[14px] font-medium text-gray-300"><span className="text-white font-bold text-[16px]">T</span>hinking</p>
-              <p className="text-[14px] font-medium text-gray-300"><span className="text-white font-bold text-[16px]">P</span>ro_V2.0</p>
+              <p className="text-[14px] font-medium text-slate-200"><span className="text-white font-bold text-[16px]">S</span>mart</p>
+              <p className="text-[14px] font-medium text-slate-200"><span className="text-white font-bold text-[16px]">T</span>hinking</p>
+              <p className="text-[14px] font-medium text-slate-200"><span className="text-white font-bold text-[16px]">P</span>ro_V2.0</p>
             </div>
           </div>
           {/* X 버튼 제거 (사용자 요청) */}
@@ -122,8 +122,8 @@ export function Layout({ children }: LayoutProps) {
                 onClick={handleNavClick}
                 className={`flex items-center gap-3 px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg transition-colors max-lg:text-xl max-lg:font-bold ${
                   location.pathname === '/'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-700'
+                    ? 'bg-[#24436d] text-white'
+                    : 'text-slate-200 hover:bg-[#1a365e]'
                 }`}
               >
                 <DashboardIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
@@ -135,7 +135,7 @@ export function Layout({ children }: LayoutProps) {
             <li>
               <button
                 onClick={() => toggleMenu('machines')}
-                className="w-full flex items-center justify-between px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg text-gray-300 hover:bg-gray-700 transition-colors max-lg:text-xl max-lg:font-bold"
+                className="w-full flex items-center justify-between px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg text-slate-200 hover:bg-[#1a365e] transition-colors max-lg:text-xl max-lg:font-bold"
               >
                 <div className="flex items-center gap-3">
                   <MachineIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
@@ -145,7 +145,7 @@ export function Layout({ children }: LayoutProps) {
               </button>
 
               {expandedMenus.machines && (
-                <ul className="mt-1 ml-4 space-y-1 border-l border-gray-700 pl-3">
+                <ul className="mt-1 ml-4 space-y-1 border-l border-white/15 pl-3">
                   {machineSubMenus.map((item) => {
                     const isActive = location.pathname === item.path;
                     return (
@@ -155,8 +155,8 @@ export function Layout({ children }: LayoutProps) {
                           onClick={handleNavClick}
                           className={`flex items-center gap-3 px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
                             isActive
-                              ? 'bg-blue-600 text-white'
-                              : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                              ? 'bg-[#24436d] text-white'
+                              : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
                           }`}
                         >
                           <item.icon className="w-4 h-4 max-lg:w-5 max-lg:h-5" />
@@ -179,8 +179,8 @@ export function Layout({ children }: LayoutProps) {
                     onClick={handleNavClick}
                     className={`flex items-center gap-3 px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg transition-colors max-lg:text-xl max-lg:font-bold ${
                       isActive
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-300 hover:bg-gray-700'
+                        ? 'bg-[#24436d] text-white'
+                        : 'text-slate-200 hover:bg-[#1a365e]'
                     }`}
                   >
                     <item.icon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
@@ -194,14 +194,14 @@ export function Layout({ children }: LayoutProps) {
             {isHqEngineer && (
               <>
                 <li className="mt-4 mb-1">
-                  <span className="px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  <span className="px-3 text-xs font-semibold text-slate-300 uppercase tracking-wider">
                     관리자
                   </span>
                 </li>
                 <li>
                   <button
                     onClick={() => toggleMenu('admin')}
-                    className="w-full flex items-center justify-between px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg text-gray-300 hover:bg-gray-700 transition-colors max-lg:text-xl max-lg:font-bold"
+                    className="w-full flex items-center justify-between px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg text-slate-200 hover:bg-[#1a365e] transition-colors max-lg:text-xl max-lg:font-bold"
                   >
                     <div className="flex items-center gap-3">
                       <AdminIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
@@ -210,15 +210,15 @@ export function Layout({ children }: LayoutProps) {
                     <ChevronIcon className={`w-4 h-4 max-lg:w-5 max-lg:h-5 transition-transform ${expandedMenus.admin ? 'rotate-90' : ''}`} />
                   </button>
                   {expandedMenus.admin && (
-                    <ul className="mt-1 ml-4 space-y-1 border-l border-gray-700 pl-3">
+                    <ul className="mt-1 ml-4 space-y-1 border-l border-white/15 pl-3">
                       <li>
                         <Link
                           to="/admin/machines"
                           onClick={handleNavClick}
                           className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
                             location.pathname === '/admin/machines'
-                              ? 'bg-blue-600 text-white'
-                              : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                              ? 'bg-[#24436d] text-white'
+                              : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
                           }`}
                         >
                           <MachineAdminIcon className="w-4 h-4" />
@@ -230,7 +230,7 @@ export function Layout({ children }: LayoutProps) {
                           <Link
                             to="/admin/setup"
                             onClick={handleNavClick}
-                            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${location.pathname === '/admin/setup' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'}`}
+                            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${location.pathname === '/admin/setup' ? 'bg-[#24436d] text-white' : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'}`}
                           >
                             <SettingsIcon className="w-4 h-4" />
                             <span>서버 설정</span>
@@ -244,8 +244,8 @@ export function Layout({ children }: LayoutProps) {
                             onClick={handleNavClick}
                             className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
                               location.pathname === '/admin/templates'
-                                ? 'bg-blue-600 text-white'
-                                : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                                ? 'bg-[#24436d] text-white'
+                                : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
                             }`}
                           >
                             <TemplateIcon className="w-4 h-4" />
@@ -259,8 +259,8 @@ export function Layout({ children }: LayoutProps) {
                           onClick={handleNavClick}
                           className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
                             location.pathname === '/admin/panel-editor'
-                              ? 'bg-blue-600 text-white'
-                              : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                              ? 'bg-[#24436d] text-white'
+                              : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
                           }`}
                         >
                           <PanelEditorIcon className="w-4 h-4" />
@@ -273,8 +273,8 @@ export function Layout({ children }: LayoutProps) {
                           onClick={handleNavClick}
                           className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
                             location.pathname === '/admin/interlocks'
-                              ? 'bg-blue-600 text-white'
-                              : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                              ? 'bg-[#24436d] text-white'
+                              : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
                           }`}
                         >
                           <InterlockIcon className="w-4 h-4" />
@@ -287,8 +287,8 @@ export function Layout({ children }: LayoutProps) {
                           onClick={handleNavClick}
                           className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
                             location.pathname === '/admin/scheduler-config'
-                              ? 'bg-blue-600 text-white'
-                              : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                              ? 'bg-[#24436d] text-white'
+                              : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
                           }`}
                         >
                           <SchedulerConfigIcon className="w-4 h-4" />
@@ -304,15 +304,15 @@ export function Layout({ children }: LayoutProps) {
         </nav>
 
         {/* User */}
-        <div className="p-4 border-t border-gray-700">
+        <div className="p-4 border-t border-white/15">
           <RoleTestControl />
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 max-lg:w-10 max-lg:h-10 shrink-0 bg-blue-600 rounded-full flex items-center justify-center font-bold">
+            <div className="w-8 h-8 max-lg:w-10 max-lg:h-10 shrink-0 bg-[#24436d] text-white rounded-full flex items-center justify-center font-bold">
               {(user?.displayName || user?.username)?.[0]?.toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm max-lg:text-base font-medium truncate">{user?.displayName || user?.username}</p>
-              <p className="text-xs max-lg:text-sm text-gray-400">{user?.role}</p>
+              <p className="text-xs max-lg:text-sm text-slate-300">{user?.isRepresentative ? '대표 관리자' : user?.role}</p>
             </div>
             <Link
               to="/account/settings"
@@ -320,13 +320,13 @@ export function Layout({ children }: LayoutProps) {
               aria-label="내 계정 설정"
               title="내 계정 설정"
               aria-current={location.pathname === '/account/settings' ? 'page' : undefined}
-              className={`shrink-0 p-2 max-lg:p-2.5 rounded ${location.pathname === '/account/settings' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white hover:bg-gray-700'}`}
+              className={`shrink-0 p-2 max-lg:p-2.5 rounded ${location.pathname === '/account/settings' ? 'bg-[#24436d] text-white' : 'text-slate-300 hover:text-white hover:bg-[#1a365e]'}`}
             >
               <SettingsIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
             </Link>
             <button
               onClick={handleLogout}
-              className="shrink-0 p-2 max-lg:p-2.5 text-gray-400 hover:text-white hover:bg-gray-700 rounded"
+              className="shrink-0 p-2 max-lg:p-2.5 text-slate-300 hover:text-white hover:bg-[#1a365e] rounded"
               title="로그아웃"
             >
               <LogoutIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
@@ -339,31 +339,32 @@ export function Layout({ children }: LayoutProps) {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Portrait 모바일 헤더 — PC(lg:) 및 landscape에서 숨김 */}
         <header
-          className="lg:hidden landscape:hidden bg-gray-800 text-white p-4 flex items-center gap-4 shrink-0"
+          className="lg:hidden landscape:hidden operator-light bg-[var(--operator-sidebar)] text-white p-4 flex items-center gap-4 shrink-0"
           style={{ fontSize: 'initial' }}
         >
           <button
             onClick={() => setSidebarOpen(true)}
-            className="p-2 hover:bg-gray-700 rounded"
+            aria-label="메뉴 열기"
+            className="p-2 hover:bg-[#1a365e] rounded"
           >
             <HamburgerIcon className="w-10 h-10" />
           </button>
           <h1 className="text-3xl font-bold">
-            <span className="text-blue-400">S</span>mart{' '}
-            <span className="text-blue-400">T</span>hinking{' '}
-            <span className="text-blue-400">P</span>ro
+            <span className="text-blue-200">S</span>mart{' '}
+            <span className="text-blue-200">T</span>hinking{' '}
+            <span className="text-blue-200">P</span>ro
           </h1>
         </header>
 
-        <RoleTestControl banner />
         {/* Page Content */}
-        <main key={user?.role} className="flex-1 overflow-auto relative">
+        <main key={user?.role} className="operator-main min-h-0 flex-1 overflow-auto relative">
           {/* Landscape 모바일 플로팅 햄버거 — PC(lg:) 및 portrait에서 숨김 */}
           <button
             onClick={() => setSidebarOpen(true)}
-            className="lg:hidden portrait:hidden fixed top-2 left-2 z-30 p-1.5 bg-gray-800/80 hover:bg-gray-700 text-white rounded shadow-lg backdrop-blur-sm"
+            aria-label="메뉴 열기"
+            className="lg:hidden portrait:hidden landscape-menu-toggle fixed z-30 grid place-items-center bg-[var(--operator-sidebar)] hover:bg-[#24436d] text-white rounded shadow-lg backdrop-blur-sm"
           >
-            <HamburgerIcon className="w-4 h-4" />
+            <HamburgerIcon className="w-5 h-5" />
           </button>
           {children}
         </main>

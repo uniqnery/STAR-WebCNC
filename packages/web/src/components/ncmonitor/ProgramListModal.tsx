@@ -2,7 +2,8 @@
 // LIST 버튼 클릭 시 오버레이로 표시
 // 버튼바 좌측: [PATH1][PATH2] 계통 선택 / 우측: [열기][선택]
 
-import { useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback } from 'react';
+import { GCodeLine } from '../filemanager/GCodeLine';
 import { commandApi } from '../../lib/api';
 
 interface ProgramEntry {
@@ -125,14 +126,14 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="bg-gray-900 border border-gray-700 rounded-lg shadow-2xl flex flex-col w-[800px] max-w-[90vw] h-[600px] max-h-[85vh]">
+      <div className="bg-[var(--operator-canvas)] border border-slate-200 rounded-lg shadow-2xl flex flex-col w-[800px] max-w-[90vw] h-[600px] max-h-[85vh]">
 
         {/* ── 헤더: PATH 표시 + X ── */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700 shrink-0">
-          <span className="text-cyan-300 text-sm font-semibold">{pathLabel}</span>
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 shrink-0">
+          <span className="text-cyan-800 text-sm font-semibold">{pathLabel}</span>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-white transition-colors p-1 rounded hover:bg-gray-700"
+            className="text-slate-600 hover:text-slate-900 transition-colors p-1 rounded hover:bg-slate-100"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -141,7 +142,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
         </div>
 
         {/* ── 버튼바 ── */}
-        <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700 shrink-0 bg-gray-800/50">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 shrink-0 bg-white/50">
           {/* 좌측: Path 선택(list) 또는 뒤로(content) */}
           <div className="flex items-center gap-2">
             {view === 'list' ? (
@@ -153,7 +154,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
                     className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
                       selectedPath === p
                         ? 'bg-cyan-700 text-white'
-                        : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     PATH{p}
@@ -163,7 +164,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
             ) : (
               <button
                 onClick={backToList}
-                className="flex items-center gap-1 text-xs text-gray-300 hover:text-white px-2 py-1 rounded hover:bg-gray-700 transition-colors"
+                className="flex items-center gap-1 text-xs text-slate-700 hover:text-slate-900 px-2 py-1 rounded hover:bg-slate-100 transition-colors"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -178,7 +179,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
               <button
                 disabled={!canOpen}
                 onClick={() => highlighted && void openProgram(highlighted)}
-                className="px-3 py-1 text-xs font-medium rounded bg-gray-700 text-gray-200 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="px-3 py-1 text-xs font-medium rounded bg-slate-100 text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 열기
               </button>
@@ -198,7 +199,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
           {/* 로딩 */}
           {loading && (
-            <div className="flex items-center justify-center h-full text-gray-400 text-sm gap-2">
+            <div className="flex items-center justify-center h-full text-slate-600 text-sm gap-2">
               <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
@@ -211,7 +212,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
           {!loading && error && (
             <div className="flex flex-col items-center justify-center h-full gap-3 text-red-400 text-sm px-4">
               <span>{error}</span>
-              <button onClick={() => void fetchList()} className="text-xs px-3 py-1 bg-gray-700 rounded hover:bg-gray-600">
+              <button onClick={() => void fetchList()} className="text-xs px-3 py-1 bg-slate-100 rounded hover:bg-slate-100">
                 재시도
               </button>
             </div>
@@ -224,10 +225,10 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
                 <div className="flex items-center justify-center h-full text-gray-500">프로그램 없음</div>
               ) : (
                 <table className="w-full">
-                  <thead className="sticky top-0 bg-gray-800 border-b border-gray-700">
+                  <thead className="sticky top-0 bg-white border-b border-slate-200">
                     <tr>
-                      <th className="text-left px-3 py-1.5 text-gray-400 font-medium">프로그램 / 코멘트</th>
-                      <th className="text-right px-3 py-1.5 text-gray-400 font-medium w-24">크기</th>
+                      <th className="text-left px-3 py-1.5 text-slate-600 font-medium">프로그램 / 코멘트</th>
+                      <th className="text-right px-3 py-1.5 text-slate-600 font-medium w-24">크기</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -238,14 +239,14 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
                         onDoubleClick={() => { if (!p.isProtected) void openProgram(p.programNo); }}
                         style={{ height: '30px' }}
                         title={p.isProtected ? '파라미터 3202#4(NE9)로 보호된 9000번대 프로그램' : undefined}
-                        className={`border-b border-gray-800 transition-colors ${p.isProtected ? 'cursor-not-allowed bg-gray-950/60 opacity-45' : 'cursor-pointer hover:bg-gray-700/50'} ${
-                          highlighted === p.programNo ? 'bg-blue-900/40 border-blue-700/50' : ''
+                        className={`border-b border-slate-200 transition-colors ${p.isProtected ? 'cursor-not-allowed bg-white/60 opacity-45' : 'cursor-pointer hover:bg-slate-100/50'} ${
+                          highlighted === p.programNo ? 'bg-[var(--operator-accent-soft)] border-slate-200' : ''
                         }`}
                       >
                         <td className="px-3">
-                          <div className={`flex items-center gap-1.5 font-mono font-semibold ${p.isProtected ? 'text-gray-500' : 'text-white'}`}>
+                          <div className={`flex items-center gap-1.5 font-mono font-semibold ${p.isProtected ? 'text-gray-500' : 'text-slate-900'}`}>
                             <FileIcon />
-                            <span>{p.programNo}{p.comment ? <span className="ml-1.5 font-normal text-gray-300">({p.comment})</span> : null}{p.isProtected ? <span className="ml-2 text-[10px] text-yellow-500">🔒 보호</span> : null}</span>
+                            <span>{p.programNo}{p.comment ? <span className="ml-1.5 font-normal text-slate-700">({p.comment})</span> : null}{p.isProtected ? <span className="ml-2 text-[10px] text-yellow-500">🔒 보호</span> : null}</span>
                           </div>
                         </td>
                         <td className="px-3 text-gray-500 text-right tabular-nums">
@@ -261,10 +262,12 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
           {/* 프로그램 내용 뷰 (읽기 전용) */}
           {!loading && !error && view === 'content' && (
-            <div className="h-full overflow-y-auto bg-gray-950 p-4">
-              <div className="text-cyan-400 text-xs font-semibold mb-2 font-mono">{openedProgram}</div>
-              <pre className="text-green-400 font-mono text-xs leading-5 whitespace-pre-wrap select-text">
-                {programContent}
+            <div className="h-full overflow-auto program-surface p-4">
+              <div className="text-[color:var(--operator-ink)] text-xs font-semibold mb-2 font-mono">{openedProgram}</div>
+              <pre className="text-slate-700 font-mono text-xs leading-5 whitespace-pre-wrap select-text">
+                {programContent.split('\n').map((line, index) => (
+                  <Fragment key={index}>{index > 0 && '\n'}<GCodeLine text={line} /></Fragment>
+                ))}
               </pre>
             </div>
           )}
@@ -272,7 +275,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
         {/* 하단 상태바 — 콘텐츠 뷰에서만 표시 */}
         {view === 'content' && !loading && !error && (
-          <div className="flex items-center justify-between px-4 py-1.5 border-t border-gray-700 text-xs text-gray-500 shrink-0">
+          <div className="flex items-center justify-between px-4 py-1.5 border-t border-slate-200 text-xs text-gray-500 shrink-0">
             <span>{programContent.split('\n').length} lines</span>
             <div className="flex items-center gap-3">
               <span className="text-yellow-500">읽기 전용</span>

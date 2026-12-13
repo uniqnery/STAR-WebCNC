@@ -66,7 +66,7 @@ const GN_WEIGHT_CLS: Record<GroupNameWeight, string> = {
   normal: 'font-normal', semibold: 'font-semibold', bold: 'font-bold',
 };
 const GN_COLOR_CLS: Record<GroupNameColor, string> = {
-  gray: 'text-gray-500', white: 'text-white', blue: 'text-blue-400',
+  gray: 'text-gray-500', white: 'text-slate-900', blue: 'text-blue-400',
   green: 'text-green-400', yellow: 'text-yellow-400', red: 'text-red-400',
 };
 const GN_ALIGN_CLS: Record<GroupNameAlign, string> = {
@@ -291,11 +291,11 @@ export function PanelEditor() {
   }
 
   return (
-    <div className="flex h-full bg-gray-900 text-white">
+    <div className="flex h-full bg-[var(--operator-canvas)] text-slate-900">
       {/* ── Left Sidebar: Template List ── */}
-      <div className="w-64 bg-gray-800 border-r border-gray-700 flex flex-col flex-shrink-0">
-        <div className="p-3 border-b border-gray-700">
-          <h2 className="text-sm font-bold text-gray-200">패널 디자인</h2>
+      <div className="w-64 bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
+        <div className="p-3 border-b border-slate-200">
+          <h2 className="text-sm font-bold text-slate-800">패널 디자인</h2>
           <p className="text-[10px] text-gray-500 mt-0.5">템플릿별 조작반 레이아웃</p>
         </div>
 
@@ -311,7 +311,7 @@ export function PanelEditor() {
               className={`w-full text-left p-2 rounded-lg text-xs transition-colors ${
                 tpl.id === selectedTemplateId
                   ? 'bg-blue-600 text-white'
-                  : 'text-gray-300 hover:bg-gray-700'
+                  : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
               <div className="font-semibold truncate">{tpl.name || '(이름 없음)'}</div>
@@ -328,8 +328,8 @@ export function PanelEditor() {
         </div>
 
         {/* Import template */}
-        <div className="p-2 border-t border-gray-700">
-          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 cursor-pointer">
+        <div className="p-2 border-t border-slate-200">
+          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
             <span>↑</span> 템플릿 불러오기
             <input
               type="file"
@@ -354,9 +354,9 @@ export function PanelEditor() {
       {/* ── Right: Editor ── */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Top bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700 flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="text-sm font-semibold truncate text-gray-200">
+            <span className="text-sm font-semibold truncate text-slate-800">
               {selectedTpl?.name || '(템플릿 선택)'}
             </span>
             {dirty && <span className="text-xs text-yellow-400 shrink-0">* 변경사항 있음</span>}
@@ -364,17 +364,17 @@ export function PanelEditor() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={loadDefaults}
-              className="px-3 py-1.5 text-xs text-gray-400 border border-gray-600 rounded hover:text-white hover:border-gray-500"
+              className="px-3 py-1.5 text-xs text-slate-600 border border-slate-300 rounded hover:text-slate-900 hover:border-gray-500"
             >
               기본값 불러오기
             </button>
-            <label className="px-3 py-1.5 text-xs text-gray-400 border border-gray-600 rounded hover:text-white hover:border-gray-500 cursor-pointer">
+            <label className="px-3 py-1.5 text-xs text-slate-600 border border-slate-300 rounded hover:text-slate-900 hover:border-gray-500 cursor-pointer">
               Import
               <input type="file" accept=".json" onChange={handleImport} className="hidden" />
             </label>
             <button
               onClick={handleExport}
-              className="px-3 py-1.5 text-xs text-gray-400 border border-gray-600 rounded hover:text-white hover:border-gray-500"
+              className="px-3 py-1.5 text-xs text-slate-600 border border-slate-300 rounded hover:text-slate-900 hover:border-gray-500"
             >
               Export
             </button>
@@ -391,7 +391,7 @@ export function PanelEditor() {
         {/* Preview + Editor body */}
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {/* Preview */}
-          <div className="border-b border-gray-700 p-4 flex-shrink-0 overflow-x-auto">
+          <div className="border-b border-slate-200 p-4 flex-shrink-0 overflow-x-auto">
             <div className="text-xs text-gray-500 mb-2">미리보기 (클릭하여 선택)</div>
             <PanelPreview
               groups={groups}
@@ -404,18 +404,18 @@ export function PanelEditor() {
           {/* Editor panels */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Left: Group list */}
-            <div className="w-64 border-r border-gray-700 flex flex-col overflow-y-auto flex-shrink-0">
-              <div className="p-3 border-b border-gray-700 flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-300">그룹</span>
+            <div className="w-64 border-r border-slate-200 flex flex-col overflow-y-auto flex-shrink-0">
+              <div className="p-3 border-b border-slate-200 flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-700">그룹</span>
                 <button onClick={addGroup} className="text-xs text-blue-400 hover:text-blue-300">+ 추가</button>
               </div>
               {groups.map((g, gi) => (
                 <div
                   key={g.id}
-                  className={`border-b border-gray-800 ${selectedGroupId === g.id ? 'bg-gray-800' : ''}`}
+                  className={`border-b border-slate-200 ${selectedGroupId === g.id ? 'bg-white' : ''}`}
                 >
                   <div
-                    className="flex items-center gap-1 px-3 py-2 cursor-pointer hover:bg-gray-800"
+                    className="flex items-center gap-1 px-3 py-2 cursor-pointer hover:bg-slate-100"
                     onClick={() => { setSelectedGroupId(g.id); setSelectedKeyId(null); }}
                   >
                     {g.sameRowAsPrev && (
@@ -424,9 +424,9 @@ export function PanelEditor() {
                     <span className="flex-1 text-sm truncate">{g.name}</span>
                     <span className="text-xs text-gray-500">{g.keys.length}</span>
                     <button onClick={(e) => { e.stopPropagation(); moveGroup(g.id, -1); }}
-                      disabled={gi === 0} className="text-gray-500 hover:text-white disabled:opacity-30 text-xs px-0.5">▲</button>
+                      disabled={gi === 0} className="text-gray-500 hover:text-slate-900 disabled:opacity-30 text-xs px-0.5">▲</button>
                     <button onClick={(e) => { e.stopPropagation(); moveGroup(g.id, 1); }}
-                      disabled={gi === groups.length - 1} className="text-gray-500 hover:text-white disabled:opacity-30 text-xs px-0.5">▼</button>
+                      disabled={gi === groups.length - 1} className="text-gray-500 hover:text-slate-900 disabled:opacity-30 text-xs px-0.5">▼</button>
                     <button onClick={(e) => { e.stopPropagation(); deleteGroup(g.id); }}
                       className="text-red-500 hover:text-red-400 text-xs px-0.5">✕</button>
                   </div>
@@ -436,8 +436,8 @@ export function PanelEditor() {
                       {g.keys.map((k, ki) => (
                         <div
                           key={k.id}
-                          className={`flex items-center gap-1 px-4 py-1 text-xs cursor-pointer hover:bg-gray-750 ${
-                            selectedKeyId === k.id ? 'bg-blue-900/30 text-blue-300' : 'text-gray-400'
+                          className={`flex items-center gap-1 px-4 py-1 text-xs cursor-pointer hover:bg-slate-100 ${
+                            selectedKeyId === k.id ? 'bg-blue-900/30 text-blue-300' : 'text-slate-600'
                           }`}
                           onClick={() => setSelectedKeyId(k.id)}
                         >
@@ -445,9 +445,9 @@ export function PanelEditor() {
                           <span className="flex-1 truncate">{k.label}</span>
                           <span className="text-gray-600 font-mono text-[10px]">{k.reqAddr || '-'}</span>
                           <button onClick={(e) => { e.stopPropagation(); moveKey(g.id, k.id, -1); }}
-                            disabled={ki === 0} className="text-gray-600 hover:text-white disabled:opacity-30 px-0.5">▲</button>
+                            disabled={ki === 0} className="text-gray-600 hover:text-slate-900 disabled:opacity-30 px-0.5">▲</button>
                           <button onClick={(e) => { e.stopPropagation(); moveKey(g.id, k.id, 1); }}
-                            disabled={ki === g.keys.length - 1} className="text-gray-600 hover:text-white disabled:opacity-30 px-0.5">▼</button>
+                            disabled={ki === g.keys.length - 1} className="text-gray-600 hover:text-slate-900 disabled:opacity-30 px-0.5">▼</button>
                           <button onClick={(e) => { e.stopPropagation(); deleteKey(g.id, k.id); }}
                             className="text-red-500/60 hover:text-red-400 px-0.5">✕</button>
                         </div>
@@ -560,14 +560,14 @@ function PanelPreview({
     <div className="space-y-3">
       {rows.map((row, ri) => (
         <div key={row[0].id}>
-          {ri > 0 && <div className="border-t border-gray-700 mb-3" />}
+          {ri > 0 && <div className="border-t border-slate-200 mb-3" />}
           {row.length === 1 ? (
             renderGroupContent(row[0])
           ) : (
             <div className="flex items-start gap-4">
               {row.map((group, gi) => (
                 <div key={group.id} className="flex items-start gap-4">
-                  {gi > 0 && <div className="self-stretch w-px bg-gray-700" />}
+                  {gi > 0 && <div className="self-stretch w-px bg-slate-100" />}
                   {renderGroupContent(group)}
                 </div>
               ))}
@@ -593,7 +593,7 @@ function PreviewButton({
     yellow: { bg: 'from-yellow-600 to-yellow-700', border: 'border-yellow-500/60', text: 'text-yellow-50' },
     red: { bg: 'from-red-600 to-red-700', border: 'border-red-500/60', text: 'text-red-50' },
     blue: { bg: 'from-blue-600 to-blue-700', border: 'border-blue-500/60', text: 'text-blue-50' },
-    gray: { bg: 'from-gray-600 to-gray-700', border: 'border-gray-500/60', text: 'text-gray-100' },
+    gray: { bg: 'from-gray-600 to-gray-700', border: 'border-gray-500/60', text: 'text-slate-900' },
   };
 
   const c = colorConfig[k.color];
@@ -615,7 +615,7 @@ function PreviewButton({
         ${selected ? 'ring-2 ring-blue-400 ring-offset-1 ring-offset-gray-900' : ''}`}
     >
       {k.hasLamp && (
-        <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full border bg-gray-800 border-gray-600" />
+        <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full border bg-white border-slate-300" />
       )}
       <span className={`${c.text} ${sz.font} font-semibold leading-tight text-center drop-shadow-sm px-1`}>
         {k.label}
@@ -646,7 +646,7 @@ function GroupPropertyEditor({
 
   return (
     <div className="max-w-md space-y-5">
-      <h3 className="text-sm font-semibold text-gray-300">그룹 설정</h3>
+      <h3 className="text-sm font-semibold text-slate-700">그룹 설정</h3>
 
       {/* 그룹명 */}
       <div>
@@ -655,14 +655,14 @@ function GroupPropertyEditor({
           type="text"
           value={group.name}
           onChange={(e) => onUpdateName(e.target.value)}
-          className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded text-sm text-white"
+          className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm text-slate-900"
         />
       </div>
 
       {/* 그룹명 미리보기 */}
       <div>
         <label className="block text-xs text-gray-500 mb-1">그룹명 미리보기</label>
-        <div className={`px-3 py-2 bg-gray-800 border border-gray-700 rounded ${GN_ALIGN_CLS[curAlign]}`}>
+        <div className={`px-3 py-2 bg-white border border-slate-200 rounded ${GN_ALIGN_CLS[curAlign]}`}>
           <span className={`${GN_SIZE_CLS[curSize]} ${GN_WEIGHT_CLS[curWeight]} ${GN_COLOR_CLS[curColor]} tracking-widest uppercase`}>
             {group.name || '(빈 이름)'}
           </span>
@@ -680,7 +680,7 @@ function GroupPropertyEditor({
               className={`px-3 py-1.5 rounded text-sm transition-colors ${
                 curAlign === opt.value
                   ? 'bg-blue-600 text-white'
-                  : 'bg-gray-700 text-gray-400 hover:text-white hover:bg-gray-600'
+                  : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
               title={opt.value}
             >
@@ -702,7 +702,7 @@ function GroupPropertyEditor({
                 className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
                   curSize === opt.value
                     ? 'bg-blue-600 text-white'
-                    : 'bg-gray-700 text-gray-400 hover:text-white hover:bg-gray-600'
+                    : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 {opt.label}
@@ -720,7 +720,7 @@ function GroupPropertyEditor({
                 className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
                   curWeight === opt.value
                     ? 'bg-blue-600 text-white'
-                    : 'bg-gray-700 text-gray-400 hover:text-white hover:bg-gray-600'
+                    : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 {opt.label}
@@ -757,7 +757,7 @@ function GroupPropertyEditor({
               onChange={(e) => onUpdateSameRow(e.target.checked)}
               className="accent-blue-600 w-4 h-4"
             />
-            <span className="text-sm text-gray-300">이전 그룹과 같은 줄에 배치</span>
+            <span className="text-sm text-slate-700">이전 그룹과 같은 줄에 배치</span>
           </label>
           <p className="text-[10px] text-gray-600 mt-1 ml-6">
             활성화하면 위 그룹 옆에 세로 구분선과 함께 나란히 표시됩니다
@@ -787,7 +787,7 @@ function KeyPropertyEditor({
 }) {
   return (
     <div className="max-w-lg space-y-5">
-      <h3 className="text-sm font-semibold text-gray-300">키 속성 편집</h3>
+      <h3 className="text-sm font-semibold text-slate-700">키 속성 편집</h3>
 
       {/* 소속 그룹 */}
       <div className="flex items-center gap-3">
@@ -797,7 +797,7 @@ function KeyPropertyEditor({
             type="text"
             value={groupName}
             onChange={(e) => onUpdateGroup(e.target.value)}
-            className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded text-sm text-white"
+            className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm text-slate-900"
           />
         </div>
       </div>
@@ -809,7 +809,7 @@ function KeyPropertyEditor({
           type="text"
           value={k.label}
           onChange={(e) => onUpdate({ label: e.target.value })}
-          className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded text-sm text-white"
+          className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm text-slate-900"
         />
       </div>
 
@@ -840,7 +840,7 @@ function KeyPropertyEditor({
                 className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
                   k.size === opt.value
                     ? 'bg-blue-600 text-white'
-                    : 'bg-gray-700 text-gray-400 hover:text-white hover:bg-gray-600'
+                    : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
                 title={opt.desc}
               >
@@ -863,7 +863,7 @@ function KeyPropertyEditor({
             onChange={(e) => onUpdate({ hasLamp: e.target.checked })}
             className="accent-blue-600 w-4 h-4"
           />
-          <span className="text-sm text-gray-300">램프 표시</span>
+          <span className="text-sm text-slate-700">램프 표시</span>
         </label>
       </div>
 
@@ -876,7 +876,7 @@ function KeyPropertyEditor({
             value={k.reqAddr}
             onChange={(e) => onUpdate({ reqAddr: e.target.value })}
             placeholder="Y0030.0"
-            className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded text-sm text-white font-mono"
+            className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm text-slate-900 font-mono"
           />
         </div>
         <div>
@@ -886,7 +886,7 @@ function KeyPropertyEditor({
             value={k.lampAddr}
             onChange={(e) => onUpdate({ lampAddr: e.target.value })}
             placeholder="R6004.0"
-            className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded text-sm text-white font-mono"
+            className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-sm text-slate-900 font-mono"
           />
         </div>
       </div>
@@ -901,7 +901,7 @@ function KeyPropertyEditor({
               type="number"
               value={k.timing.longPressMs}
               onChange={(e) => onUpdate({ timing: { ...k.timing, longPressMs: parseInt(e.target.value) || 0 } })}
-              className="w-full px-2 py-1.5 bg-gray-800 border border-gray-600 rounded text-sm text-white font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-sm text-slate-900 font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
           <div>
@@ -910,7 +910,7 @@ function KeyPropertyEditor({
               type="number"
               value={k.timing.holdMs}
               onChange={(e) => onUpdate({ timing: { ...k.timing, holdMs: parseInt(e.target.value) || 0 } })}
-              className="w-full px-2 py-1.5 bg-gray-800 border border-gray-600 rounded text-sm text-white font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-sm text-slate-900 font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
           <div>
@@ -919,7 +919,7 @@ function KeyPropertyEditor({
               type="number"
               value={k.timing.timeoutMs}
               onChange={(e) => onUpdate({ timing: { ...k.timing, timeoutMs: parseInt(e.target.value) || 0 } })}
-              className="w-full px-2 py-1.5 bg-gray-800 border border-gray-600 rounded text-sm text-white font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-sm text-slate-900 font-mono text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
         </div>

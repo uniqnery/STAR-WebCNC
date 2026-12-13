@@ -1,6 +1,7 @@
 // Scheduler Page — SchedulerRow 기반 큐 관리 + 실행 제어
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { AlarmStrip } from '../components/AlarmStrip';
 import {
   useMachineStore,
   useMachineTelemetry,
@@ -14,7 +15,6 @@ import {
   SchedulerRow,
   SchedulerState,
   MachineProgramTransferConfig,
-  type Alarm,
 } from '../stores/machineStore';
 import { useTemplateStore, type PmcMessageEntry } from '../stores/templateStore';
 import { useAuthStore } from '../stores/authStore';
@@ -24,6 +24,7 @@ import { FocasEventLog } from '../components/FocasEventLog';
 import { UserActivityFeed } from '../components/UserActivityFeed';
 import { GCodeViewer } from '../components/filemanager/GCodeViewer';
 import { ProgramRepositoryModal } from '../components/filemanager/ProgramRepositoryModal';
+import { useRemoteInterlock } from '../hooks/useRemoteInterlock';
 import { MachineTopBar } from '../components/MachineTopBar';
 
 type ProgramCheck = {
@@ -101,6 +102,83 @@ export function Scheduler() {
   const isAdminOrEngineer = user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER';
   const hasControlLock = controlLock?.isOwner ?? false;
   const pathCount = machine?.pathCount || 2;
+  const interlockBlocked = !!useRemoteInterlock(selectedMachineId || '');
+  const [editMachine, setEditMachine] = useState<string | null>(null);
+  const [editMessage, setEditMessage] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [editRevision, setEditRevision] = useState(0);
+  const drafts = useRef<Record<string, { updatedAt: string; changes: Record<string, string | number | null> }>>({});
+  const canEdit = isAdminOrEngineer && editMachine === selectedMachineId && !!selectedMachineId;
+
+  useEffect(() => {
+    setUploadOpen(false);
+    setConfirmOpen(false);
+    setEditMessage('');
+    drafts.current = {};
+  }, [selectedMachineId]);
+
+  useEffect(() => {
+    if (!editMachine) return;
+    if (editMachine !== selectedMachineId || !isAdminOrEngineer) {
+      setEditMachine(null);
+      void schedulerApi.editSession(editMachine, 'finish').catch(() => {});
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void schedulerApi.editSession(editMachine, 'renew').then(response => {
+        if (!response.success) {
+          setEditMachine(current => current === editMachine ? null : current);
+          setEditMessage(response.error?.message ?? '편집 세션이 종료됐습니다.');
+        }
+      }).catch(() => setEditMessage('편집 연결을 확인할 수 없습니다. 저장 전에 연결을 확인해 주세요.'));
+    }, 30000);
+    return () => {
+      window.clearInterval(timer);
+      void schedulerApi.editSession(editMachine, 'finish').catch(() => {});
+    };
+  }, [editMachine, selectedMachineId, isAdminOrEngineer]);
+
+  const beginEditing = async () => {
+    if (!selectedMachineId) return;
+    setEditBusy(true);
+    setEditMessage('');
+    try {
+      const response = await schedulerApi.editSession(selectedMachineId, 'start');
+      if (response.success) setEditMachine(selectedMachineId);
+      else setEditMessage(response.error?.message ?? '편집을 시작하지 못했습니다.');
+    } catch {
+      setEditMessage('편집 연결을 확인하지 못했습니다.');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const finishEditing = async (save: boolean) => {
+    if (!editMachine) return;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setEditBusy(true);
+    setEditMessage('');
+    try {
+      if (save) {
+        for (const [rowId, draft] of Object.entries(drafts.current)) {
+          const response = await schedulerApi.updateRow(rowId, { ...draft.changes, expectedUpdatedAt: draft.updatedAt });
+          if (!response.success) throw new Error(response.error?.message ?? '행 저장 실패');
+          delete drafts.current[rowId];
+        }
+      }
+      const response = await schedulerApi.editSession(editMachine, 'finish');
+      if (!response.success) throw new Error(response.error?.message ?? '편집 종료 실패');
+      drafts.current = {};
+      setEditRevision(value => value + 1);
+      setEditMachine(null);
+      setUploadOpen(false);
+      await loadRows();
+    } catch (error) {
+      setEditMessage(error instanceof Error ? error.message : '편집 내용을 저장하지 못했습니다.');
+    } finally {
+      setEditBusy(false);
+    }
+  };
 
   // ── 큐 로드 ──────────────────────────────────────────────────────────────
   const loadRows = useCallback(async () => {
@@ -237,16 +315,19 @@ export function Scheduler() {
   };
 
   // ── 행 필드 onBlur 저장 ───────────────────────────────────────────────────
-  const handleRowBlur = async (rowId: string, field: keyof SchedulerRow, value: string | number | null) => {
-    try {
-      const res = await schedulerApi.updateRow(rowId, { [field]: value });
-      if (!res.success) {
-        setActionError(res.error?.message ?? '수정 실패');
-        await loadRows(); // 실패 시 원복
+  const handleRowBlur = (rowId: string, field: keyof SchedulerRow, value: string | number | null) => {
+    if (!canEdit) return;
+    const row = rows.find(item => item.id === rowId);
+    if (!row || row[field] === value) {
+      if (drafts.current[rowId]) {
+        delete drafts.current[rowId].changes[field];
+        if (!Object.keys(drafts.current[rowId].changes).length) delete drafts.current[rowId];
       }
-    } catch {
-      setActionError('수정 실패');
+      return;
     }
+    const draft = drafts.current[rowId] ?? { updatedAt: row.updatedAt, changes: {} };
+    draft.changes[field] = value;
+    drafts.current[rowId] = draft;
   };
 
   const handleResyncProgramRow = async (rowId: string) => {
@@ -270,7 +351,7 @@ export function Scheduler() {
 
   const handleStop = async () => {
     if (!selectedMachineId) return;
-    const res = await schedulerApi.cancel(selectedMachineId);
+    const res = await schedulerApi.pause(selectedMachineId);
     if (!res.success) setActionError(res.error?.message ?? '정지 실패');
     else await loadRows();
   };
@@ -339,7 +420,7 @@ export function Scheduler() {
 
   return (
     <div
-      className="p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden"
+      className="operator-light scheduler-workspace p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -352,7 +433,7 @@ export function Scheduler() {
             <button
               onClick={() => setUploadOpen(true)}
               disabled={!selectedMachineId}
-              className="hidden lg:inline-flex p-2 rounded-lg text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"
+              className="hidden lg:inline-flex p-2 rounded-lg text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400 hover:bg-gray-100 dark:hover:bg-slate-100 disabled:opacity-40"
               title="프로그램 저장소"
             >
               <UploadFileIcon className="w-5 h-5" />
@@ -374,7 +455,7 @@ export function Scheduler() {
       )}
 
       {/* COUNT >= PRESET 팝업 모달 */}
-      {countExceedsRow && (
+      {countExceedsRow && canEdit && (
         <CountExceedsPresetModal
           row={countExceedsRow}
           message={schedulerError!.message}
@@ -383,32 +464,35 @@ export function Scheduler() {
             await handleResume();
           }}
           onClose={() => { if (selectedMachineId) clearSchedulerError(selectedMachineId); }}
-          onUpdateRow={handleRowBlur}
+          onUpdateRow={async (rowId, field, value) => {
+            const response = await schedulerApi.updateRow(rowId, { [field]: value });
+            if (!response.success) throw new Error(response.error?.message ?? '수량 변경 실패');
+          }}
         />
       )}
 
       {/* API 액션 에러 (서버 통신 오류 등) — 스케줄러 상태 에러는 이벤트 로그에 표시 */}
       {actionError && (
-        <div className="px-3 py-2 bg-red-900/50 text-red-300 rounded-lg border border-red-700/60 flex justify-between items-center text-sm">
+        <div className="px-3 py-2 bg-red-50 text-red-800 rounded-lg border border-red-700/60 flex justify-between items-center text-sm">
           <span>{actionError}</span>
-          <button onClick={() => setActionError(null)} className="text-red-400 hover:text-red-200 ml-4">✕</button>
+          <button onClick={() => setActionError(null)} className="text-red-700 hover:text-red-900 ml-4">✕</button>
         </div>
       )}
 
-      {selectedMachineId && <ProgramRepositoryModal machineId={selectedMachineId} open={uploadOpen} canEdit={isAdminOrEngineer} isTransferRunning={schedulerState === 'RUNNING' && (programTransferConfig?.mainMode ?? 'memory') === 'transfer'} isTransferMode={(programTransferConfig?.mainMode ?? 'memory') === 'transfer'} defaultSubProgramNo={programTransferConfig?.defaultSubPgm} defaultPreset={programTransferConfig?.defaultPreset ?? 10} onSchedulerRegistered={() => { void loadRows(); }} onClose={() => setUploadOpen(false)} />}
+      {selectedMachineId && <ProgramRepositoryModal machineId={selectedMachineId} open={uploadOpen} canEdit={canEdit} isTransferRunning={schedulerState === 'RUNNING' && (programTransferConfig?.mainMode ?? 'memory') === 'transfer'} isTransferMode={(programTransferConfig?.mainMode ?? 'memory') === 'transfer'} defaultSubProgramNo={programTransferConfig?.defaultSubPgm} defaultPreset={programTransferConfig?.defaultPreset ?? 10} onSchedulerRegistered={() => { void loadRows(); }} onClose={() => setUploadOpen(false)} />}
 
       {selectedMachineId && (
         <>
           {/* 모바일 portrait 탭 바 — PC(lg:) 및 landscape에서 숨김 */}
-          <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-gray-700">
+          <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-slate-200">
             {(['monitor', 'scheduler'] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setMobileTab(t)}
                 className={`flex-1 py-2 text-xs font-medium transition-colors ${
                   mobileTab === t
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                    ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]'
+                    : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-gray-200'
                 }`}
               >
                 {t === 'monitor' ? '모니터' : '스케줄러'}
@@ -433,15 +517,15 @@ export function Scheduler() {
                 />
               </div>
               <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} /></div>
-              <div className="shrink-0 flex rounded-lg overflow-hidden border border-gray-700">
+              <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">
                 {TABS.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setMonitorTab(tab.id)}
-                    className={`flex-1 py-2 text-xs font-medium transition-colors ${
+                    className={`flex-1 py-2 max-lg:landscape:py-1 text-xs max-lg:landscape:text-[10px] font-medium transition-colors ${
                       monitorTab === tab.id
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                        ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]'
+                        : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-gray-200'
                     }`}
                   >
                     {tab.label}
@@ -456,85 +540,90 @@ export function Scheduler() {
 
             {/* 우측: 스케줄러 */}
             <div className={`flex flex-col gap-2 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'scheduler' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
-            <div className="bg-gray-800 text-white rounded-lg shadow p-4 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none">
+            <div className="bg-white text-slate-900 rounded-lg shadow p-4 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none">
 
               {/* 현재 실행 상태 + 제어 버튼 (같은 줄, 우측 정렬) */}
-              <div className="mb-3 p-3 bg-gray-700 rounded-lg flex items-center gap-2">
+              <div className="mb-3 p-3 bg-slate-100 rounded-lg flex items-center gap-2">
                 {/* 상태 배지 */}
                 <SchedulerStateBadge state={schedulerState} />
 
                 {/* 현재 행 정보 */}
-                <span className="font-mono text-sm text-white">
+                <span className="font-mono text-sm text-slate-900">
                   {currentRow
                     ? `${currentRow.mainProgramNo}${currentRow.subProgramNo ? ` / ${currentRow.subProgramNo}` : ''}`
                     : <span className="text-gray-500 text-xs">대기 중</span>}
                 </span>
                 {currentRow && (
-                  <span className="text-cyan-300 font-mono text-sm shrink-0">
+                  <span className="text-cyan-800 font-mono text-sm shrink-0">
                     {currentRow.count} / {currentRow.preset}
                   </span>
                 )}
 
                 {/* 구분선 */}
-                <div className="flex-1 h-px bg-gray-600 mx-1" />
+                <div className="flex-1 h-px bg-slate-200 mx-1" />
 
                 {/* 실행 모드 표시 */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10px] text-gray-400">메인</span>
+                  <span className="text-[10px] text-slate-600">메인</span>
                   <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono ${
                     (programTransferConfig?.mainMode ?? 'memory') === 'transfer'
                       ? 'bg-purple-700/60 text-purple-200'
-                      : 'bg-gray-600 text-gray-300'
+                      : 'bg-slate-200 text-slate-700'
                   }`}>
                     {(programTransferConfig?.mainMode ?? 'memory') === 'transfer' ? '전송' : '저장'}
                   </span>
                   {pathCount >= 2 && <>
-                    <span className="text-[10px] text-gray-400 ml-1">서브</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono ${(programTransferConfig?.subMode ?? 'memory') === 'transfer' ? 'bg-purple-700/60 text-purple-200' : 'bg-gray-600 text-gray-300'}`}>
+                    <span className="text-[10px] text-slate-600 ml-1">서브</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono ${(programTransferConfig?.subMode ?? 'memory') === 'transfer' ? 'bg-purple-700/60 text-purple-200' : 'bg-slate-200 text-slate-700'}`}>
                       {(programTransferConfig?.subMode ?? 'memory') === 'transfer' ? '전송' : '저장'}
                     </span>
                   </>}
                 </div>
 
                 {/* 구분선 */}
-                <div className="h-4 w-px bg-gray-600 mx-1" />
+                <div className="h-4 w-px bg-slate-200 mx-1" />
 
                 {/* 시작/정지 버튼 */}
                 <div className="flex gap-2 shrink-0">
                   {schedulerState === 'IDLE' || schedulerState === 'ERROR' ? (
                     <button
                       onClick={handleStart}
-                      disabled={!hasControlLock || rows.filter((r) => r.status !== 'RUNNING' && r.status !== 'COMPLETED').length === 0}
+                      disabled={!hasControlLock || interlockBlocked || rows.filter((r) => r.status !== 'RUNNING' && r.status !== 'COMPLETED').length === 0}
                       className="px-4 py-1.5 bg-green-600 text-white rounded text-sm font-medium hover:bg-green-700 disabled:opacity-35 disabled:cursor-not-allowed"
                     >
                       ▶ 시작
                     </button>
                   ) : schedulerState === 'PAUSED' ? (
-                    <>
-                      <button
-                        onClick={handleStart}
-                        disabled={!hasControlLock || rows.filter((r) => r.status !== 'RUNNING' && r.status !== 'COMPLETED').length === 0}
-                        className="px-4 py-1.5 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-35 disabled:cursor-not-allowed"
-                      >
-                        ▶ 시작
-                      </button>
                       <button
                         onClick={handleResume}
-                        disabled={!hasControlLock}
+                        disabled={!hasControlLock || interlockBlocked}
                         className="px-4 py-1.5 bg-green-600 text-white rounded text-sm font-medium hover:bg-green-700 disabled:opacity-35 disabled:cursor-not-allowed"
                       >
                         ↺ 재개
                       </button>
-                    </>
                   ) : null}
                   <button
                     onClick={handleStop}
-                    disabled={!hasControlLock || schedulerState === 'IDLE'}
+                    disabled={!isAdminOrEngineer || schedulerState !== 'RUNNING'}
+                    title="현재 사이클이 끝나면 정지합니다"
                     className="px-4 py-1.5 bg-red-600 text-white rounded text-sm font-medium hover:bg-red-700 disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     ■ 정지
                   </button>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-2 py-1.5 text-xs">
+                {isAdminOrEngineer && (canEdit ? (
+                  <>
+                    <button type="button" disabled={editBusy} onClick={() => void finishEditing(true)} className="rounded bg-[var(--operator-accent)] px-3 py-1 text-white disabled:opacity-50">저장</button>
+                    <button type="button" disabled={editBusy} onClick={() => void finishEditing(false)} className="rounded bg-slate-100 px-3 py-1 text-slate-700 disabled:opacity-50">행 입력 취소</button>
+                    <span className="text-slate-600">프로그램 업로드·등록·행 추가 및 삭제는 실행 시 저장됩니다.</span>
+                  </>
+                ) : (
+                  <button type="button" disabled={editBusy || !selectedMachineId} onClick={() => void beginEditing()} className="rounded bg-[var(--operator-accent)] px-3 py-1 text-white disabled:opacity-50">편집 시작</button>
+                ))}
+                {editMessage && <span role="status" className="text-slate-700">{editMessage}</span>}
               </div>
 
               {/* 큐 테이블 */}
@@ -549,8 +638,8 @@ export function Scheduler() {
                     <col className="w-[72px]" />
                     <col className="w-8" />
                   </colgroup>
-                  <thead className="bg-gray-700 sticky top-0">
-                    <tr className="text-gray-300 text-xs">
+                  <thead className="bg-slate-100 sticky top-0">
+                    <tr className="text-slate-700 text-xs">
                       <th className="px-1 py-2 text-center">No</th>
                       <th className="px-2 py-2 text-left">메인PGM</th>
                       <th className="px-2 py-2 text-left">서브PGM</th>
@@ -563,12 +652,12 @@ export function Scheduler() {
                   <tbody className="divide-y divide-gray-600">
                     {rows.map((row, idx) => (
                       <SchedulerRowItem
-                        key={row.id}
+                        key={`${row.id}:${editRevision}`}
                         row={row}
                         index={idx}
                         isCurrentRow={currentRow?.id === row.id}
                         isMachineRunning={isMachineRunning}
-                        canEdit={isAdminOrEngineer && currentRow?.id !== row.id && row.status !== 'COMPLETED'}
+                        canEdit={canEdit && !editBusy && currentRow?.id !== row.id && row.status !== 'COMPLETED'}
                         programCheck={programChecks[row.id]}
                         subProgramCheck={subProgramChecks[row.id]}
                         onResync={() => { void handleResyncProgramRow(row.id); }}
@@ -591,15 +680,15 @@ export function Scheduler() {
               <div className="mt-3 flex gap-2 shrink-0">
                 <button
                   onClick={handleAddRow}
-                  disabled={!isAdminOrEngineer}
-                  className="flex-1 py-2 border-2 border-dashed border-gray-600 rounded-lg text-gray-400 hover:border-blue-500 hover:text-blue-400 transition-colors disabled:opacity-35 disabled:cursor-not-allowed text-sm"
+                  disabled={!canEdit || editBusy}
+                  className="flex-1 py-2 border-2 border-dashed border-slate-300 rounded-lg text-slate-600 hover:border-blue-500 hover:text-blue-400 transition-colors disabled:opacity-35 disabled:cursor-not-allowed text-sm"
                 >
                   + 행 추가
                 </button>
                 <button
                   onClick={handleReset}
-                  disabled={!isAdminOrEngineer || schedulerState === 'RUNNING'}
-                  className="px-4 py-2 border border-gray-600 rounded-lg text-gray-400 hover:border-red-500 hover:text-red-400 transition-colors disabled:opacity-35 disabled:cursor-not-allowed text-sm"
+                  disabled={!canEdit || editBusy || schedulerState === 'RUNNING' || schedulerState === 'PAUSED'}
+                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-600 hover:border-red-500 hover:text-red-700 transition-colors disabled:opacity-35 disabled:cursor-not-allowed text-sm"
                 >
                   초기화
                 </button>
@@ -665,15 +754,15 @@ function SchedulerRowItem({
 
   return (
     <tr className={`
-      ${isCurrentRow ? 'bg-green-900/20' : ''}
+      ${isCurrentRow ? 'bg-green-100/20' : ''}
       ${hasError ? 'bg-orange-900/20' : ''}
     `}>
-      <td className="px-1 py-1.5 text-center text-gray-400 font-mono text-xs">{index + 1}</td>
+      <td className="px-1 py-1.5 text-center text-slate-600 font-mono text-xs">{index + 1}</td>
 
       {/* 메인 PGM */}
       <td className="px-1 py-1.5">
         <div className="flex items-center" title={programCheck?.comment ?? row.mainProgramComment ?? ''}>
-          <span className="font-mono text-xs text-gray-400 mr-0.5">O</span>
+          <span className="font-mono text-xs text-slate-600 mr-0.5">O</span>
           <input
             type="text"
             value={mainPgm}
@@ -686,21 +775,21 @@ function SchedulerRowItem({
               onBlur(row.id, 'mainProgramNo', normalized ? `O${normalized}` : '');
             }}
             disabled={!canEdit}
-            className="w-[52px] px-1 py-0.5 border border-gray-600 rounded font-mono text-xs bg-gray-700 text-white disabled:opacity-50 focus:border-blue-500 focus:outline-none"
+            className="w-[52px] px-1 py-0.5 border border-slate-300 rounded font-mono text-xs bg-slate-100 text-slate-900 disabled:opacity-50 focus:border-blue-500 focus:outline-none"
             placeholder="0001"
           />
-          {mainPgm && <span className={`ml-1 text-[10px] ${programCheck?.status === 'exists' ? 'text-green-400' : programCheck?.status === 'missing' ? 'text-red-400' : programCheck?.status === 'changed' ? 'text-orange-400' : programCheck?.status === 'protected' ? 'text-yellow-400' : 'text-gray-400'}`} title={programCheck?.status === 'exists' ? '프로그램 확인됨' : programCheck?.status === 'missing' ? '프로그램 없음' : programCheck?.status === 'changed' ? '등록 이후 프로그램 변경됨' : programCheck?.status === 'protected' ? '파라미터 3202#4(NE9) 보호 프로그램' : '프로그램 확인 불가'}>{programCheck?.status === 'exists' ? '●' : programCheck?.status === 'missing' ? '●' : programCheck?.status === 'changed' ? '!' : programCheck?.status === 'protected' ? '🔒' : '?'}</span>}
+          {mainPgm && <span className={`ml-1 text-[10px] ${programCheck?.status === 'exists' ? 'text-green-800' : programCheck?.status === 'missing' ? 'text-red-700' : programCheck?.status === 'changed' ? 'text-orange-400' : programCheck?.status === 'protected' ? 'text-amber-800' : 'text-slate-600'}`} title={programCheck?.status === 'exists' ? '프로그램 확인됨' : programCheck?.status === 'missing' ? '프로그램 없음' : programCheck?.status === 'changed' ? '등록 이후 프로그램 변경됨' : programCheck?.status === 'protected' ? '파라미터 3202#4(NE9) 보호 프로그램' : '프로그램 확인 불가'}>{programCheck?.status === 'exists' ? '●' : programCheck?.status === 'missing' ? '●' : programCheck?.status === 'changed' ? '!' : programCheck?.status === 'protected' ? '🔒' : '?'}</span>}
           {programCheck?.status === 'changed' && <button type="button" onClick={onResync} disabled={!canEdit} title="현재 저장소 파일로 재확인" className="ml-1 text-[10px] text-blue-400 disabled:opacity-30">↻</button>}
         </div>
         <input key={`${row.id}:${row.productionComment}`} aria-label="스케줄러 생산 코멘트" defaultValue={row.productionComment ?? ''}
           maxLength={500} disabled={!canEdit} onBlur={e => onBlur(row.id, 'productionComment', e.target.value.trim())}
-          placeholder="생산 코멘트 (선택)" className="mt-1 w-full min-w-24 px-1 py-0.5 text-xs bg-gray-700 text-white rounded disabled:opacity-50" />
+          placeholder="생산 코멘트 (선택)" className="mt-1 w-full min-w-24 px-1 py-0.5 text-xs bg-slate-100 text-slate-900 rounded disabled:opacity-50" />
       </td>
 
       {/* 서브 PGM */}
       <td className="px-1 py-1.5">
         <div className="flex items-center" title={subProgramCheck?.comment ?? ''}>
-          <span className="font-mono text-xs text-gray-400 mr-0.5">O</span>
+          <span className="font-mono text-xs text-slate-600 mr-0.5">O</span>
           <input
             type="text"
             value={subPgm}
@@ -713,10 +802,10 @@ function SchedulerRowItem({
               onBlur(row.id, 'subProgramNo', normalized ? `O${normalized}` : null);
             }}
             disabled={!canEdit}
-            className="w-[52px] px-1 py-0.5 border border-gray-600 rounded font-mono text-xs bg-gray-700 text-white disabled:opacity-50 focus:border-blue-500 focus:outline-none"
+            className="w-[52px] px-1 py-0.5 border border-slate-300 rounded font-mono text-xs bg-slate-100 text-slate-900 disabled:opacity-50 focus:border-blue-500 focus:outline-none"
             placeholder="0001"
           />
-          {subPgm && <span className={`ml-1 text-[10px] ${subProgramCheck?.status === 'exists' ? 'text-green-400' : subProgramCheck?.status === 'missing' ? 'text-red-400' : subProgramCheck?.status === 'protected' ? 'text-yellow-400' : 'text-gray-400'}`} title={subProgramCheck?.status === 'exists' ? '프로그램 확인됨' : subProgramCheck?.status === 'missing' ? '프로그램 없음' : subProgramCheck?.status === 'protected' ? '파라미터 3202#4(NE9) 보호 프로그램' : '프로그램 확인 불가'}>{subProgramCheck?.status === 'exists' ? '●' : subProgramCheck?.status === 'missing' ? '●' : subProgramCheck?.status === 'protected' ? '🔒' : '?'}</span>}
+          {subPgm && <span className={`ml-1 text-[10px] ${subProgramCheck?.status === 'exists' ? 'text-green-800' : subProgramCheck?.status === 'missing' ? 'text-red-700' : subProgramCheck?.status === 'protected' ? 'text-amber-800' : 'text-slate-600'}`} title={subProgramCheck?.status === 'exists' ? '프로그램 확인됨' : subProgramCheck?.status === 'missing' ? '프로그램 없음' : subProgramCheck?.status === 'protected' ? '파라미터 3202#4(NE9) 보호 프로그램' : '프로그램 확인 불가'}>{subProgramCheck?.status === 'exists' ? '●' : subProgramCheck?.status === 'missing' ? '●' : subProgramCheck?.status === 'protected' ? '🔒' : '?'}</span>}
         </div>
       </td>
 
@@ -730,13 +819,13 @@ function SchedulerRowItem({
           onBlur={() => { isEditingRef.current = false; onBlur(row.id, 'preset', parseInt(preset) || 1); }}
           disabled={!canEdit}
           min={1}
-          className="w-[52px] px-1 py-0.5 border border-gray-600 rounded text-xs text-center bg-gray-700 text-white disabled:opacity-50 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          className="w-[52px] px-1 py-0.5 border border-slate-300 rounded text-xs text-center bg-slate-100 text-slate-900 disabled:opacity-50 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
       </td>
 
       {/* COUNT */}
       <td className="px-1 py-1.5 text-center font-mono text-xs">
-        <span className={isCurrentRow ? 'text-cyan-300' : 'text-white'}>
+        <span className={isCurrentRow ? 'text-cyan-800' : 'text-slate-900'}>
           {row.count}
         </span>
       </td>
@@ -756,8 +845,8 @@ function SchedulerRowItem({
       <td className="px-1 py-1.5 text-center">
         <button
           onClick={onDelete}
-          disabled={row.status === 'RUNNING'}
-          className="text-red-400 hover:text-red-300 disabled:opacity-30 disabled:cursor-not-allowed text-xs"
+          disabled={!canEdit || row.status === 'RUNNING'}
+          className="text-red-700 hover:text-red-300 disabled:opacity-30 disabled:cursor-not-allowed text-xs"
         >
           ✕
         </button>
@@ -770,10 +859,10 @@ function SchedulerRowItem({
 
 function SchedulerStateBadge({ state }: { state: SchedulerState }) {
   const map: Record<SchedulerState, { label: string; cls: string }> = {
-    IDLE: { label: 'IDLE', cls: 'bg-gray-600 text-gray-300' },
+    IDLE: { label: 'IDLE', cls: 'bg-slate-200 text-slate-700' },
     RUNNING: { label: 'RUNNING', cls: 'bg-green-700 text-green-200' },
-    PAUSED: { label: 'PAUSED', cls: 'bg-yellow-700 text-yellow-200' },
-    ERROR: { label: 'ERROR', cls: 'bg-red-700 text-red-200' },
+    PAUSED: { label: 'PAUSED', cls: 'bg-yellow-700 text-amber-800' },
+    ERROR: { label: 'ERROR', cls: 'bg-red-700 text-red-800' },
   };
   const { label, cls } = map[state] ?? map.IDLE;
   return <span className={`px-2 py-0.5 rounded text-xs font-bold font-mono ${cls}`}>{label}</span>;
@@ -790,59 +879,21 @@ function RowStatusBadge({ status, hasError, isCurrentRow, isMachineRunning }: {
     // isMachineRunning(cnc_statinfo run=2|3): 실제 절삭 중이면 펄스, 사이클 간 준비 구간이면 고정
     // Path2Only 구간은 Path1 정지로 runState=0이지만 서브가 가동 중이므로 항상 가동 표시
     return (
-      <span className={`px-1.5 py-0.5 rounded text-xs font-medium bg-green-900/40 text-green-400 ${isMachineRunning ? 'animate-pulse' : ''}`}>가동</span>
+      <span className={`px-1.5 py-0.5 rounded text-xs font-medium bg-green-100/40 text-green-800 ${isMachineRunning ? 'animate-pulse' : ''}`}>가동</span>
     );
   }
   if (status === 'COMPLETED') return (
-    <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-blue-900/40 text-blue-400">완료</span>
+    <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">완료</span>
   );
   // PENDING (기본)
   return (
-    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${hasError ? 'bg-orange-900/40 text-orange-400' : 'bg-gray-700 text-gray-300'}`}>
+    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${hasError ? 'bg-orange-900/40 text-orange-400' : 'bg-slate-100 text-slate-700'}`}>
       {hasError ? '⚠ 대기' : '대기'}
     </span>
   );
 }
 
 // ── COUNT >= PRESET 모달 ──────────────────────────────────────────────────────
-
-// ── 알람 / PMC 메시지 표시 ────────────────────────────────────────────────────
-
-function AlarmStrip({ alarms, pmcMessages = [] }: { alarms: Alarm[]; pmcMessages?: PmcMessageEntry[] }) {
-  const hasAlarms = alarms.length > 0;
-  const hasMsgs   = pmcMessages.length > 0;
-  const hasAny    = hasAlarms || hasMsgs;
-
-  return (
-    <div className={`h-full rounded-lg border px-3 py-2 flex flex-col gap-1 overflow-y-auto transition-colors ${
-      hasAlarms ? 'bg-red-950/40 border-red-700/60' : hasMsgs ? 'bg-yellow-950/30 border-yellow-700/50' : 'bg-gray-900 border-gray-700'
-    }`}>
-      {hasAny ? (
-        <>
-          {alarms.map((a) => (
-            <div key={a.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] font-bold text-red-400 leading-4 tabular-nums">
-                {a.category ? `${a.category}` : 'ALM'} {a.alarmNo}
-              </span>
-              <span className="flex-1 text-[11px] text-red-200 leading-4 truncate">{a.alarmMsg}</span>
-              <span className="shrink-0 text-[10px] text-red-500/70 leading-4 tabular-nums">
-                {new Date(a.occurredAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-            </div>
-          ))}
-          {pmcMessages.map((m) => (
-            <div key={m.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] font-bold text-yellow-500 leading-4">MSG</span>
-              <span className="flex-1 text-[11px] text-yellow-200 leading-4 truncate">{m.message}</span>
-            </div>
-          ))}
-        </>
-      ) : (
-        <span className="text-[11px] text-gray-600 m-auto">알람 없음</span>
-      )}
-    </div>
-  );
-}
 
 // ── 공용 확인 모달 ─────────────────────────────────────────────────────────────
 
@@ -869,25 +920,25 @@ function ConfirmModal({
         onClick={onCancel}
       />
       {/* 모달 */}
-      <div className="relative bg-gray-800 border border-gray-600 rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden">
+      <div className="relative bg-white border border-slate-300 rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden">
         {/* 헤더 */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-700">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-200">
           <div className="w-8 h-8 rounded-full bg-red-500/20 flex items-center justify-center flex-shrink-0">
-            <svg className="w-4 h-4 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-4 h-4 text-red-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             </svg>
           </div>
-          <h3 className="text-base font-semibold text-white">{title}</h3>
+          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
         </div>
         {/* 내용 */}
         <div className="px-5 py-4">
-          <p className="text-sm text-gray-300 whitespace-pre-line leading-relaxed">{message}</p>
+          <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">{message}</p>
         </div>
         {/* 버튼 */}
         <div className="flex gap-2 px-5 pb-5">
           <button
             onClick={onCancel}
-            className="flex-1 py-2 text-sm font-medium rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition-colors"
+            className="flex-1 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
           >
             취소
           </button>
@@ -919,16 +970,23 @@ function CountExceedsPresetModal({
   const [preset, setPreset] = useState(String(row.preset));
   const [count, setCount] = useState(String(row.count));
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const handleResumeClick = async () => {
     setSaving(true);
+    setSaveError('');
     // preset 또는 count가 변경됐으면 먼저 저장
     const newPreset = parseInt(preset) || row.preset;
     const newCount = parseInt(count);
-    if (newPreset !== row.preset) await onUpdateRow(row.id, 'preset', newPreset);
-    if (!isNaN(newCount) && newCount !== row.count) await onUpdateRow(row.id, 'count', newCount);
-    setSaving(false);
-    onResume();
+    try {
+      if (newPreset !== row.preset) await onUpdateRow(row.id, 'preset', newPreset);
+      if (!isNaN(newCount) && newCount !== row.count) await onUpdateRow(row.id, 'count', newCount);
+      onResume();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : '수량 변경 실패');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const currentPreset = parseInt(preset) || row.preset;
@@ -937,52 +995,53 @@ function CountExceedsPresetModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="bg-gray-800 border border-red-700 rounded-xl shadow-2xl w-full max-w-md mx-4">
+      <div className="bg-white border border-red-700 rounded-xl shadow-2xl w-full max-w-md mx-4">
         {/* 헤더 */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-700">
-          <span className="text-red-400 text-xl">⚠</span>
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-200">
+          <span className="text-red-700 text-xl">⚠</span>
           <div>
-            <div className="font-bold text-white text-sm">COUNT ≥ PRESET 오류</div>
-            <div className="text-xs text-gray-400 mt-0.5">스케줄러가 일시 정지되었습니다.</div>
+            <div className="font-bold text-slate-900 text-sm">COUNT ≥ PRESET 오류</div>
+            <div className="text-xs text-slate-600 mt-0.5">스케줄러가 일시 정지되었습니다.</div>
           </div>
         </div>
 
         {/* 내용 */}
         <div className="px-5 py-4 space-y-4">
           {/* 에러 메시지 */}
-          <div className="text-sm text-red-300 bg-red-900/30 rounded-lg px-3 py-2 font-mono">
+          <div className="text-sm text-red-800 bg-red-100/30 rounded-lg px-3 py-2 font-mono">
             {message}
           </div>
+          {saveError && <p role="alert" className="text-red-700">{saveError}</p>}
 
           {/* 대상 행 정보 */}
-          <div className="text-xs text-gray-400 mb-1">
-            프로그램: <span className="font-mono text-white">{row.mainProgramNo}</span>
+          <div className="text-xs text-slate-600 mb-1">
+            프로그램: <span className="font-mono text-slate-900">{row.mainProgramNo}</span>
             {row.subProgramNo && (
-              <> / <span className="font-mono text-white">{row.subProgramNo}</span></>
+              <> / <span className="font-mono text-slate-900">{row.subProgramNo}</span></>
             )}
           </div>
 
           {/* PRESET / COUNT 편집 */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs text-gray-400 mb-1">PRESET (목표수량)</label>
+              <label className="block text-xs text-slate-600 mb-1">PRESET (목표수량)</label>
               <input
                 type="number"
                 value={preset}
                 min={1}
                 onChange={(e) => setPreset(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-700 border border-gray-500 rounded text-white font-mono text-sm
+                className="w-full px-3 py-2 bg-slate-100 border border-gray-500 rounded text-white font-mono text-sm
                            focus:outline-none focus:border-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-400 mb-1">COUNT (현재수량)</label>
+              <label className="block text-xs text-slate-600 mb-1">COUNT (현재수량)</label>
               <input
                 type="number"
                 value={count}
                 min={0}
                 onChange={(e) => setCount(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-700 border border-gray-500 rounded text-white font-mono text-sm
+                className="w-full px-3 py-2 bg-slate-100 border border-gray-500 rounded text-white font-mono text-sm
                            focus:outline-none focus:border-blue-500"
               />
             </div>
@@ -990,19 +1049,19 @@ function CountExceedsPresetModal({
 
           {/* 유효성 안내 */}
           {!isValid && (
-            <p className="text-xs text-red-400">
+            <p className="text-xs text-red-700">
               COUNT는 PRESET보다 작아야 합니다. (COUNT &lt; PRESET)
             </p>
           )}
           {isValid && (
-            <p className="text-xs text-green-400">
+            <p className="text-xs text-green-800">
               COUNT({currentCount}) &lt; PRESET({currentPreset}) — 재개 가능합니다.
             </p>
           )}
         </div>
 
         {/* 버튼 */}
-        <div className="flex gap-2 px-5 py-4 border-t border-gray-700">
+        <div className="flex gap-2 px-5 py-4 border-t border-slate-200">
           <button
             onClick={handleResumeClick}
             disabled={!isValid || saving}
@@ -1013,7 +1072,7 @@ function CountExceedsPresetModal({
           </button>
           <button
             onClick={onClose}
-            className="px-4 py-2 border border-gray-600 text-gray-300 hover:text-white hover:border-gray-400
+            className="px-4 py-2 border border-slate-300 text-slate-700 hover:text-slate-900 hover:border-gray-400
                        text-sm rounded-lg transition-colors"
           >
             닫기
@@ -1048,8 +1107,8 @@ function ModeToggle({
             onClick={() => onChange(m)}
             className={`px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed
               ${value === m
-                ? 'bg-blue-600 text-white'
-                : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600'
+                ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]'
+                : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-100'
               }`}
           >
             {m === 'memory' ? 'CNC 저장' : '파일전송'}
@@ -1103,7 +1162,7 @@ function ProgramTransferSettingsContent({
       <div className="text-sm font-semibold text-gray-900 dark:text-white">프로그램 실행 설정</div>
 
       {isSchedulerRunning && isAdmin && (
-        <div className="text-xs text-yellow-600 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 px-3 py-2 rounded">
+        <div className="text-xs text-yellow-600 dark:text-amber-800 bg-yellow-50 dark:bg-amber-100/20 px-3 py-2 rounded">
           스케줄러 실행 중에는 설정을 변경할 수 없습니다
         </div>
       )}
@@ -1129,11 +1188,11 @@ function ProgramTransferSettingsContent({
           ].map(([label, value, setter]) => (
             <div key={label as string} className="flex items-center gap-2">
               <span className="text-xs text-gray-500 dark:text-gray-400 w-20 flex-shrink-0">{label as string}</span>
-              <span className="font-mono text-xs text-gray-400">O</span>
+              <span className="font-mono text-xs text-slate-600">O</span>
               <input type="text" value={value as string} onChange={(e) => (setter as React.Dispatch<React.SetStateAction<string>>)(e.target.value.replace(/\D/g, '').slice(0, 4))} disabled={!canEdit} className="w-16 px-2 py-1 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 disabled:opacity-50" />
             </div>
           ))}
-          <p className="text-[10px] text-gray-400">대피 프로그램은 임시 프로그램 삭제 전에 CNC에서 선택할 기존 프로그램입니다.</p>
+          <p className="text-[10px] text-slate-600">대피 프로그램은 임시 프로그램 삭제 전에 CNC에서 선택할 기존 프로그램입니다.</p>
           {!transferNumbersValid && <p className="text-[10px] text-red-500">임시·대피 번호는 Path별로 서로 다른 O0001~O7999여야 합니다.</p>}
         </div>
       )}
@@ -1144,7 +1203,7 @@ function ProgramTransferSettingsContent({
         <div className="flex items-center gap-2">
           <span className="text-xs text-gray-500 dark:text-gray-400 w-20 flex-shrink-0">메인 PGM</span>
           <div className="flex items-center gap-0.5">
-            <span className="font-mono text-xs text-gray-400">O</span>
+            <span className="font-mono text-xs text-slate-600">O</span>
             <input
               type="text"
               value={defMainPgm}
@@ -1158,7 +1217,7 @@ function ProgramTransferSettingsContent({
         <div className="flex items-center gap-2">
           <span className="text-xs text-gray-500 dark:text-gray-400 w-20 flex-shrink-0">서브 PGM</span>
           <div className="flex items-center gap-0.5">
-            <span className="font-mono text-xs text-gray-400">O</span>
+            <span className="font-mono text-xs text-slate-600">O</span>
             <input
               type="text"
               value={defSubPgm}
@@ -1180,7 +1239,7 @@ function ProgramTransferSettingsContent({
             placeholder="10"
             className="w-16 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
-          <span className="text-[10px] text-gray-400">(미입력 시 10)</span>
+          <span className="text-[10px] text-slate-600">(미입력 시 10)</span>
         </div>
       </div>
 
@@ -1195,7 +1254,7 @@ function ProgramTransferSettingsContent({
       </div>
 
       {programTransferConfig?.updatedAt && (
-        <div className="text-xs text-gray-400 text-right">
+        <div className="text-xs text-slate-600 text-right">
           마지막 수정: {programTransferConfig.updatedBy || '-'} ({new Date(programTransferConfig.updatedAt).toLocaleString()})
         </div>
       )}

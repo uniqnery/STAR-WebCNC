@@ -1,13 +1,14 @@
 import type { PopData, ProductRun } from './popData';
 
-export type PopRange = 'today' | 'week' | 'month';
-export const popRangeName = { today: '오늘', week: '이번 주', month: '이번 달' };
-export const popStateNames: Record<string, string> = { running: '가동 중', idle: '대기', alarm_stop: '알람 정지', unknown: '확인 불가' };
+export type PopRange = 'today' | 'week' | 'month' | 'last7' | 'last30';
+export const popRangeName = { today: '오늘', week: '이번 주', month: '이번 달', last7: '최근 7일', last30: '최근 30일' };
+export const popStateNames: Record<string, string> = { running: '가동 중', idle: '대기', alarm_stop: '알람 정지', offline: '오프라인', unknown: '확인 불가' };
 const KST = 9 * 3600000;
 export function popPeriodStart(range: PopRange, end: number): number {
   const local = new Date(end + KST);
   if (range === 'week') local.setUTCDate(local.getUTCDate() - (local.getUTCDay() + 6) % 7);
   if (range === 'month') local.setUTCDate(1);
+  if (range === 'last7' || range === 'last30') local.setUTCDate(local.getUTCDate() - (range === 'last7' ? 6 : 29));
   local.setUTCHours(0, 0, 0, 0);
   return local.getTime() - KST;
 }

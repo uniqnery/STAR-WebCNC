@@ -37,7 +37,7 @@ export const config = {
     secure: process.env.COOKIE_SECURE === 'false' ? false : process.env.NODE_ENV === 'production',
     httpOnly: true,
     sameSite: 'lax' as const,
-    refreshTokenName: 'refresh_token',
+    refreshTokenName: process.env.NODE_ENV === 'development' ? (process.env.DEV_REFRESH_COOKIE_NAME || 'refresh_token') : 'refresh_token',
     maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days in ms
   },
 };

@@ -1,10 +1,13 @@
 // API Client
 
 import { useAuthStore } from '../stores/authStore';
+import type { RoleTestTarget } from './roleTestSession';
 import { refreshSession } from './refreshSession';
 import type { User } from '../stores/authStore';
 import type { DailyRunSummary } from '../stores/machineStore';
 import type { CounterField } from '../stores/templateStore';
+
+let schedulerEditSessionId: string | undefined;
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
@@ -33,6 +36,7 @@ class ApiClient {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
+    if (schedulerEditSessionId) headers['X-Scheduler-Edit-Session'] = schedulerEditSessionId;
     const testRole = useAuthStore.getState().testRole;
     if (testRole) headers['X-Role-Test'] = testRole;
 
@@ -116,6 +120,7 @@ class ApiClient {
     const headers: HeadersInit = {};
     const token = useAuthStore.getState().accessToken;
     if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (schedulerEditSessionId) headers['X-Scheduler-Edit-Session'] = schedulerEditSessionId;
     const testRole = useAuthStore.getState().testRole;
     if (testRole) headers['X-Role-Test'] = testRole;
     return this.request<T>(`${this.baseUrl}${path}`, {
@@ -131,8 +136,8 @@ export const api = new ApiClient(API_BASE_URL);
 
 // Auth API
 export const authApi = {
-  setTestRole: (role: 'USER' | 'ADMIN' | 'HQ_ENGINEER') =>
-    api.post<{ role: 'USER' | 'ADMIN' | 'HQ_ENGINEER'; releasedMachines: string[] }>('/api/auth/role-test', { role }),
+  setTestRole: (role: RoleTestTarget) =>
+    api.post<{ role: 'USER' | 'ADMIN' | 'HQ_ENGINEER'; testRole?: RoleTestTarget; releasedMachines: string[] }>('/api/auth/role-test', { role }),
   login: (username: string, password: string, rememberMe = false) =>
     api.post<{
       accessToken: string;
@@ -186,6 +191,7 @@ export const machineApi = {
       page: number;
       limit: number;
       totalPages: number;
+      serverTime?: number;
     }>(`/api/machines?page=${page}&limit=${limit}`),
 
   getById: (id: string) => api.get(`/api/machines/${id}`),
@@ -196,13 +202,13 @@ export const machineApi = {
     api.get(`/api/machines/${id}/alarms?page=${page}&limit=${limit}&active=${activeOnly}`),
 
   acquireControl: (id: string, sessionId: string) =>
-    api.post(`/api/machines/${id}/control/acquire`, { sessionId }),
+    api.post<{ acquired: boolean; expiresIn: number }>(`/api/machines/${id}/control/acquire`, { sessionId }),
 
   releaseControl: (id: string) =>
     api.post(`/api/machines/${id}/control/release`),
 
   extendControl: (id: string) =>
-    api.post(`/api/machines/${id}/control/extend`),
+    api.post<{ extended: boolean; expiresIn: number }>(`/api/machines/${id}/control/extend`),
 
   getNextId: () =>
     api.get<{ nextId: string }>('/api/machines/next-id'),
@@ -269,6 +275,10 @@ export const commandApi = {
 
 // Scheduler API
 export const schedulerApi = {
+  editSession: (machineId: string, action: 'start' | 'renew' | 'finish') => {
+    schedulerEditSessionId ??= globalThis.crypto.randomUUID();
+    return api.post('/api/scheduler/edit-session', { machineId, action });
+  },
   // ── 큐 CRUD ──────────────────────────────────────────────────
   getRows: (machineId: string) =>
     api.get<{ rows: unknown[]; state: string }>(`/api/scheduler/rows?machineId=${machineId}`),
@@ -282,7 +292,7 @@ export const schedulerApi = {
   resyncProgramRow: (rowId: string) =>
     api.post(`/api/scheduler/rows/${rowId}/resync-program`),
 
-  updateRow: (rowId: string, data: { mainProgramNo?: string; subProgramNo?: string | null; preset?: number; count?: number; productionComment?: string }) =>
+  updateRow: (rowId: string, data: { mainProgramNo?: string; subProgramNo?: string | null; preset?: number; count?: number; productionComment?: string; expectedUpdatedAt?: string }) =>
     api.put(`/api/scheduler/rows/${rowId}`, data),
 
   deleteRow: (rowId: string) =>
@@ -363,7 +373,7 @@ export const backupApi = {
   getHistory: (machineId: string, page = 1, limit = 20) =>
     api.get(`/api/backup/${machineId}?page=${page}&limit=${limit}`),
 
-  create: (machineId: string, type: 'SRAM' | 'PARAMETER' | 'PROGRAM' | 'FULL') =>
+  create: (machineId: string, type: 'PARAMETER' | 'PROGRAM' | 'PCODE' | 'MACRO' | 'PMC' | 'FULL') =>
     api.post(`/api/backup/${machineId}`, { type }),
 
   download: async (backupId: string) => {
@@ -386,7 +396,7 @@ export const productionApi = {
   setFeatures: (mesEnabled: boolean) => api.put<{ mesEnabled: boolean }>('/api/production/features', { mesEnabled }),
   getAssignment: (machineId: string) => api.get<{ assignment: { workOrderId: string } | null; orders: { id: string; orderNumber: string; productName?: string; programNumber?: string }[] }>(`/api/production/assignments/${machineId}`),
   setAssignment: (machineId: string, workOrderId: string | null) => api.put(`/api/production/assignments/${machineId}`, { workOrderId }),
-  getStats: (timeRange: 'today' | 'week' | 'month', machineId?: string) => {
+  getStats: (timeRange: 'today' | 'week' | 'month' | 'last7' | 'last30', machineId?: string) => {
     const params = new URLSearchParams({ timeRange });
     if (machineId) params.append('machineId', machineId);
     return api.get(`/api/production/stats?${params.toString()}`);
@@ -582,8 +592,8 @@ export const fileApi = {
     api.get(`/api/transfer/${machineId}/preview/${programNo}?path=${path}`),
 
   // 파일 전송 (PC ↔ CNC)
-  getFileHistory: (machineId: string, limit = 100) =>
-    api.get(`/api/files/history?machineId=${encodeURIComponent(machineId)}&limit=${limit}`),
+  getFileHistory: (limit = 100) =>
+    api.get(`/api/files/history?limit=${limit}`),
 
   transfer: (machineId: string, direction: string, fileNames: string[], conflictPolicy: string, path = 1, targetProgramNos?: Record<string, string>, forceOverwrite?: boolean) =>
     api.post('/api/files/transfer', { machineId, direction, fileNames, conflictPolicy, path, targetProgramNos, forceOverwrite }),
@@ -645,7 +655,14 @@ export interface WindowsStartupStatus {
   report?: { stage: string; message: string; checkedAt: string } | null;
 }
 
+export type ScreenTheme = 'current' | 'dark';
+
 export const settingsApi = {
+  getScreenTheme: () => api.get<{ theme: ScreenTheme }>('/api/settings/screen-theme'),
+  setScreenTheme: (theme: ScreenTheme) => api.put<{ theme: ScreenTheme }>('/api/settings/screen-theme', { theme }),
+  getControlLockDuration: () => api.get<{ minutes: number }>('/api/settings/control-lock-duration'),
+  setControlLockDuration: (minutes: number) =>
+    api.put<{ minutes: number }>('/api/settings/control-lock-duration', { minutes }),
   getWindowsStartup: () => api.get<WindowsStartupStatus>('/api/settings/windows-startup'),
   setWindowsStartup: (enabled: boolean) => api.put<WindowsStartupStatus>('/api/settings/windows-startup', { enabled }),
   getRegistrationCodes: () =>

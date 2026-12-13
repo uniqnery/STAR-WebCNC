@@ -97,31 +97,31 @@ function MachineCountView({ machineId }: CountViewProps) {
   };
   if (!machineId) return <div className="flex items-center justify-center h-full text-gray-500 text-sm">장비를 선택하면 카운트 데이터가 표시됩니다</div>;
   return <div className="nc-count-view flex flex-col h-full font-mono text-xs overflow-y-auto">
-    <div className="flex items-center justify-between gap-2 px-2 py-2 bg-gray-800 border-b border-gray-700 shrink-0">
-      <span className="text-cyan-300 text-[10px] font-semibold tracking-widest">COUNTER VARS</span>
+    <div className="flex items-center justify-between gap-2 px-2 py-2 bg-white border-b border-slate-200 shrink-0">
+      <span className="text-cyan-800 text-[10px] font-semibold tracking-widest">COUNTER VARS</span>
     </div>
     {error && <p role="alert" className="px-3 py-2 text-red-400">{error}</p>}
     {readError && <p role="alert" className="px-3 py-2 text-red-400">{readError}</p>}
-    {notice && <p role="status" className="px-3 py-2 text-cyan-300">{notice}</p>}
+    {notice && <p role="status" className="px-3 py-2 text-cyan-800">{notice}</p>}
     <div className="nc-count-fields p-2 space-y-2">
-      {displayFields.map(field => <div key={field.key} className="nc-count-row flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-800 rounded">
-        <div className="flex items-center gap-2"><span className="text-gray-300">{field.label}</span></div>
+      {displayFields.map(field => <div key={field.key} className="nc-count-row flex flex-wrap items-center justify-between gap-2 p-3 bg-white rounded">
+        <div className="flex items-center gap-2"><span className="text-slate-700">{field.label}</span></div>
         {edit?.field.key === field.key ? <div className="w-full space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <input aria-label={`${field.label} 입력값`} type="number" inputMode="numeric" step="1" min={field.key === 'preset' ? minimum ?? 0 : 0} max="2147483647" autoFocus disabled={saving} value={edit.draft}
               onChange={e => { setEdit({ ...edit, draft: e.target.value }); setError(''); }}
               onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape' && !saving) { setEdit(null); setError(''); } }}
-              className="w-32 min-h-10 bg-gray-700 border border-blue-500 text-white text-right text-base px-2 rounded outline-none" />
+              className="w-32 min-h-10 bg-slate-100 border border-blue-500 text-slate-900 text-right text-base px-2 rounded outline-none" />
             <button type="button" disabled={saving || parsed === null || Boolean(presetBlocked)} onClick={() => void save()} className="min-h-10 px-4 rounded bg-blue-600 text-white disabled:opacity-40">{saving ? '저장 중…' : '저장'}</button>
-            <button type="button" disabled={saving} onClick={() => { setEdit(null); setError(''); }} className="min-h-10 px-4 rounded border border-gray-500 text-gray-200 disabled:opacity-40">취소</button>
+            <button type="button" disabled={saving} onClick={() => { setEdit(null); setError(''); }} className="min-h-10 px-4 rounded border border-gray-500 text-slate-800 disabled:opacity-40">취소</button>
           </div>
-          {field.key === 'preset' && <p className={presetBlocked ? 'text-amber-400' : 'text-gray-400'}>{!presetGuardReady ? '에이전트의 프리셋 저장 조건 지원을 확인해야 합니다.' : minimum === null || !fresh ? '현재 카운트 확인이 필요합니다.' : `현재 카운트 ${formatCounter(currentCount)} · 최소 프리셋 ${minimum} (카운트 + 2)`}</p>}
-        </div> : <button type="button" aria-label={`${field.label} 수정`} disabled={!canWrite || field.readonly || field.value === null || Boolean(edit) || saving} onClick={() => { setEdit({ field, draft: quantityKeys.includes(field.key) ? formatCounter(field.value) : String(field.value) }); setError(''); setNotice(''); }} className="min-h-10 text-white text-base font-bold px-2 disabled:cursor-default enabled:border-b enabled:border-dashed enabled:border-blue-500">
-          {quantityKeys.includes(field.key) ? formatCounter(field.value) : field.value ?? '—'}{field.unit && <span className="ml-1 text-xs text-gray-400">{field.unit}</span>}
+          {field.key === 'preset' && <p className={presetBlocked ? 'text-amber-400' : 'text-slate-600'}>{!presetGuardReady ? '에이전트의 프리셋 저장 조건 지원을 확인해야 합니다.' : minimum === null || !fresh ? '현재 카운트 확인이 필요합니다.' : `현재 카운트 ${formatCounter(currentCount)} · 최소 프리셋 ${minimum} (카운트 + 2)`}</p>}
+        </div> : <button type="button" aria-label={`${field.label} 수정`} disabled={!canWrite || field.readonly || field.value === null || Boolean(edit) || saving} onClick={() => { setEdit({ field, draft: quantityKeys.includes(field.key) ? formatCounter(field.value) : String(field.value) }); setError(''); setNotice(''); }} className="min-h-10 text-slate-900 text-base font-bold px-2 disabled:cursor-default enabled:border-b enabled:border-dashed enabled:border-blue-500">
+          {quantityKeys.includes(field.key) ? formatCounter(field.value) : field.value ?? '—'}{field.unit && <span className="ml-1 text-xs text-slate-600">{field.unit}</span>}
         </button>}
       </div>)}
-      <div className="nc-count-times border-t border-gray-700 pt-3 space-y-3 text-sm">
-        {[['사이클 타임', !lastReadAt ? '—' : fresh && cycle !== null ? formatCountDuration(cycle) : '계산 불가'], ['잔여 시간', !lastReadAt ? '—' : formatCountDuration(remaining)], ['예상 종료 시각', !lastReadAt ? '—' : formatExpectedFinish(now, remaining)]].map(([label,value]) => <div key={label} className="flex flex-wrap justify-between gap-2 px-2"><span className="text-gray-400">{label}</span><span className="text-white">{value}</span></div>)}
+      <div className="nc-count-times border-t border-slate-200 pt-3 space-y-3 text-sm">
+        {[['사이클 타임', !lastReadAt ? '—' : fresh && cycle !== null ? formatCountDuration(cycle) : '계산 불가'], ['잔여 시간', !lastReadAt ? '—' : formatCountDuration(remaining)], ['예상 종료 시각', !lastReadAt ? '—' : formatExpectedFinish(now, remaining)]].map(([label,value]) => <div key={label} className="flex flex-wrap justify-between gap-2 px-2"><span className="text-slate-600">{label}</span><span className="text-slate-900">{value}</span></div>)}
       </div>
     </div>
   </div>;

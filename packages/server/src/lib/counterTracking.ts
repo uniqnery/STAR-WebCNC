@@ -8,7 +8,7 @@ const text = z.string().max(500).nullable().optional();
 const sample = z.object({ at: z.string().datetime(), sessionId: z.string().uuid(), programNo: text, executingProgramNo: text,
   programComment: text, schedulerRowId: text, schedulerComment: text, programSha256: text,
   counterSource: z.string().max(500), count, preset: count, operatorMessages: z.string().max(16000).nullable().optional(),
-  state: z.enum(['running', 'idle', 'alarm_stop', 'unknown']), green: z.boolean().nullable(), red: z.boolean().nullable() });
+  state: z.enum(['running', 'idle', 'alarm_stop', 'unknown']), green: z.boolean().nullable().default(null), red: z.boolean().nullable().default(null) });
 export const counterEventSchema = z.object({ eventId: z.string().uuid(), machineId: z.string().regex(/^MC-\d+$/), runId: z.string().uuid(),
   sequence: z.number().int().positive().safe(), current: sample, previous: sample.nullable().default(null), counterBefore: sample.nullable().default(null),
   gap: z.boolean(), adjustmentId: z.string().max(100).nullable().optional(), adjustmentField: z.enum(['count', 'preset']).nullable().optional() });

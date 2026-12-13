@@ -757,123 +757,40 @@ public class CommandHandler
             ErrorMessage = outcome.ErrorCode == null ? null : "수정 결과를 확정할 수 없습니다. 실제 값을 재조회하세요. 자동 재전송하지 마세요." };
     }
 
-    /// <summary>
-    /// CREATE_BACKUP: CNC 프로그램을 ZIP으로 묶어 서버에 업로드
-    /// params: { type: PROGRAM|FULL, backupId, fileName }
-    /// - EDIT 모드: 실제 프로그램 내용 포함
-    /// - AUTO 모드: 프로그램 번호 목록만 포함
-    /// </summary>
     private async Task<CommandResultMessage> ExecuteCreateBackupAsync(CommandMessage command)
     {
-        string backupId  = command.CorrelationId ?? $"backup-{DateTime.UtcNow:yyyyMMddHHmmss}";
-        string backupType = "FULL";
-        string fileName   = $"{_settings.MachineId}_FULL_{DateTime.UtcNow:yyyy-MM-ddTHH-mm-ss}Z.zip";
+        if (!_connection.IsConnected)
+            return CreateFailureResult(command, "CNC_OFFLINE", "CNC 연결을 확인해 주세요.");
 
-        if (command.Params != null)
-        {
-            if (command.Params.TryGetValue("type",     out var tObj) && tObj != null) backupType = tObj.ToString()!.ToUpper();
-            if (command.Params.TryGetValue("fileName", out var fObj) && fObj != null) fileName   = fObj.ToString()!;
-        }
+        string backupId = command.CorrelationId ?? throw new InvalidOperationException("Missing backup ID");
+        string type = command.Params?.GetValueOrDefault("type")?.ToString() ?? "FULL";
+        string fileName = command.Params?.GetValueOrDefault("fileName")?.ToString() ?? $"{backupId}.zip";
 
-        _logger.LogInformation("CREATE_BACKUP start: type={Type} id={Id}", backupType, backupId);
-
-        // 1. 프로그램 목록
-        var backupProtection = _dataReader.ReadProgram9000Protection();
-        var programs = (_dataReader.ListPrograms() ?? new List<ProgramDirectoryEntry>())
-            .Where(program => !IsProtectedProgram(program.Number, backupProtection))
-            .ToList();
-
-        // 2. EDIT 모드 여부 확인
-        var status   = _dataReader.ReadStatus();
-        bool editMode = status?.Edit == 1;
-        _logger.LogInformation("CREATE_BACKUP: {Count} programs, editMode={Edit}", programs.Count, editMode);
-
-        // 3. ZIP 생성 (FOCAS 스레드에서 동기 처리)
-        byte[] zipBytes;
-        using (var ms = new MemoryStream())
-        {
-            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                // manifest.json
-                var manifest = zip.CreateEntry("manifest.json");
-                using (var w = new StreamWriter(manifest.Open()))
-                {
-                    w.Write(System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        backupId,
-                        backupType,
-                        machineId   = _settings.MachineId,
-                        createdAt   = DateTime.UtcNow.ToString("o"),
-                        editMode,
-                        programCount = programs.Count,
-                    }));
-                }
-
-                // program_list.txt
-                var listEntry = zip.CreateEntry("program_list.txt");
-                using (var w = new StreamWriter(listEntry.Open()))
-                {
-                    w.WriteLine($"# CNC Program List");
-                    w.WriteLine($"# Machine  : {_settings.MachineId}");
-                    w.WriteLine($"# Created  : {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
-                    w.WriteLine($"# EditMode : {editMode}");
-                    w.WriteLine();
-                    foreach (var p in programs)
-                        w.WriteLine(string.IsNullOrEmpty(p.Comment) ? p.ProgramNo : $"{p.ProgramNo}\t({p.Comment})");
-                }
-
-                // 프로그램 내용 (EDIT 모드 또는 PROGRAM/FULL 백업 유형)
-                if (backupType is "PROGRAM" or "FULL")
-                {
-                    int saved = 0;
-                    foreach (var prog in programs)
-                    {
-                        string? content = _dataReader.TryDownloadProgram(prog.Number);
-                        if (content == null) continue;
-                        var entry = zip.CreateEntry($"programs/{prog.ProgramNo}.nc");
-                        using var w = new StreamWriter(entry.Open());
-                        w.Write(content);
-                        saved++;
-                    }
-                    _logger.LogInformation("CREATE_BACKUP: saved {N}/{Total} programs", saved, programs.Count);
-                }
-            }
-            zipBytes = ms.ToArray();
-        }
-
-        // 4. 서버 HTTP 업로드 (FOCAS 스레드와 무관 — await OK)
-        string serverUrl = _settings.Server?.BaseUrl ?? "http://localhost:3000";
         try
         {
+            var (bytes, partial) = new CncBackupReader(_connection.Handle, _dataReader).Create(type, fileName);
+            var serverUrl = _settings.Server?.BaseUrl ?? "http://localhost:3000";
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             using var form = new MultipartFormDataContent();
-            form.Add(new ByteArrayContent(zipBytes), "file", fileName);
-            var resp = await http.PostAsync($"{serverUrl}/api/backup/{backupId}/upload", form);
-            resp.EnsureSuccessStatusCode();
-            _logger.LogInformation("CREATE_BACKUP: uploaded {Bytes} bytes to server", zipBytes.Length);
+            http.DefaultRequestHeaders.Add("X-Backup-Upload-Token", command.Params?.GetValueOrDefault("uploadToken")?.ToString());
+            form.Add(new StringContent(partial ? "true" : "false"), "partial");
+            form.Add(new ByteArrayContent(bytes), "file", fileName);
+            using var response = await http.PostAsync($"{serverUrl}/api/backup/{backupId}/upload", form);
+            response.EnsureSuccessStatusCode();
+            return new CommandResultMessage
+            {
+                MachineId = _settings.MachineId,
+                CorrelationId = backupId,
+                Status = "success",
+                Result = new { backupId, fileName, fileSize = bytes.Length, partial },
+            };
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "CREATE_BACKUP: upload failed");
-            return CreateFailureResult(command, "UPLOAD_FAILED", $"서버 업로드 실패: {ex.Message}");
+            _logger.LogError(ex, "CREATE_BACKUP failed: {Id}", backupId);
+            return CreateFailureResult(command, "BACKUP_FAILED", "백업 생성 또는 업로드에 실패했습니다.");
         }
-
-        return new CommandResultMessage
-        {
-            MachineId     = _settings.MachineId,
-            CorrelationId = command.CorrelationId,
-            Status        = "success",
-            Result        = new
-            {
-                backupId,
-                fileName,
-                fileSize     = zipBytes.Length,
-                programCount = programs.Count,
-                editMode,
-            },
-        };
     }
-
     private CommandResultMessage ExecutePing(CommandMessage command)
     {
         return new CommandResultMessage

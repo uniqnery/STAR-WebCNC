@@ -1,13 +1,12 @@
+import { formatWorkTimestamp } from '../../lib/workHistory';
 import { useEffect } from 'react';
+import { useMachineStore } from '../../stores/machineStore';
 import { useFileStore } from '../../stores/fileStore';
 import type { FileOperationHistoryItem, TransferJob } from '../../stores/fileStore';
 
 
-interface TransferQueuePanelProps {
-  machineId: string;
-}
-
-export function TransferQueuePanel({ machineId }: TransferQueuePanelProps) {
+export function TransferQueuePanel() {
+  const machines = useMachineStore(s => s.machines);
   const transferQueue = useFileStore((s) => s.transferQueue);
   const fileHistory = useFileStore((s) => s.fileHistory);
   const fileHistoryLoading = useFileStore((s) => s.fileHistoryLoading);
@@ -16,20 +15,29 @@ export function TransferQueuePanel({ machineId }: TransferQueuePanelProps) {
   const activeTransfers = transferQueue.filter((job) => job.status === 'PENDING' || job.status === 'TRANSFERRING');
 
   useEffect(() => {
-    if (machineId) void loadFileHistory(machineId);
-  }, [machineId, loadFileHistory]);
+    const refresh = () => {
+      if (!document.hidden && !useFileStore.getState().fileHistoryLoading) void loadFileHistory();
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 8000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadFileHistory]);
 
   return (
-    <div className="bg-gray-800 rounded-lg shadow flex flex-col h-full">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-gray-700 flex-shrink-0">
-        <span className="text-xs font-semibold text-gray-300">
-          파일 작업 이력 ({fileHistory.length})
+    <div className="bg-white rounded-lg shadow flex flex-col h-full">
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 flex-shrink-0">
+        <span className="text-xs font-semibold text-slate-700">
+          전체 호기 파일 작업 이력 ({fileHistory.length})
         </span>
         {fileHistoryLoading && <span className="text-[11px] text-gray-500">조회 중</span>}
       </div>
 
       {activeTransfers.length > 0 && (
-        <div className="px-3 py-2 border-b border-gray-800 flex-shrink-0 space-y-1.5">
+        <div className="px-3 py-2 border-b border-slate-200 flex-shrink-0 space-y-1.5">
           {activeTransfers.slice(0, 3).map((job) => (
             <TransferProgressRow key={job.id} job={job} />
           ))}
@@ -47,7 +55,7 @@ export function TransferQueuePanel({ machineId }: TransferQueuePanelProps) {
         ) : (
           <div className="space-y-1">
             {fileHistory.map((item) => (
-              <FileHistoryRow key={item.id} item={item} />
+              <FileHistoryRow key={item.id} item={item} machineLabel={item.machineId ? machines.find(machine => machine.machineId === item.machineId)?.name || item.machineId : '공유 저장소'} />
             ))}
           </div>
         )}
@@ -65,10 +73,10 @@ function TransferProgressRow({ job }: { job: TransferJob }) {
       <span className="font-medium text-blue-300">{label}</span>
       <div className="min-w-0">
         <div className="flex items-center justify-between gap-2 mb-0.5">
-          <span className="font-mono text-gray-200 truncate" title={job.fileName}>{job.fileName}</span>
+          <span className="font-mono text-slate-800 truncate" title={job.fileName}>{job.fileName}</span>
           <span className="text-gray-500 flex-shrink-0">{progress}%</span>
         </div>
-        <div className="h-1.5 rounded-full bg-gray-700 overflow-hidden">
+        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
           <div
             className="h-full rounded-full bg-blue-500 transition-all duration-300"
             style={{ width: `${progress}%` }}
@@ -80,41 +88,33 @@ function TransferProgressRow({ job }: { job: TransferJob }) {
   );
 }
 
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  const h = String(d.getHours()).padStart(2, '0');
-  const m = String(d.getMinutes()).padStart(2, '0');
-  const s = String(d.getSeconds()).padStart(2, '0');
-  return `${h}:${m}:${s}`;
-}
-
 function getOperationLabel(type: string): { label: string; color: string } {
   switch (type) {
     case 'UPLOAD_SHARE':
       return { label: 'PC 업로드', color: 'text-sky-400' };
     case 'DELETE_SHARE':
-      return { label: 'PC 삭제', color: 'text-red-400' };
+      return { label: 'PC 삭제', color: 'text-red-700' };
     case 'EDIT_SHARE':
       return { label: 'PC 저장', color: 'text-amber-300' };
     case 'TRANSFER_PC_TO_CNC':
-      return { label: 'PC→CNC', color: 'text-blue-400' };
+      return { label: 'PC→CNC', color: 'text-blue-700' };
     case 'TRANSFER_CNC_TO_PC':
-      return { label: 'CNC→PC', color: 'text-green-400' };
+      return { label: 'CNC→PC', color: 'text-green-800' };
     case 'DELETE_REPO':
-      return { label: '저장소 삭제', color: 'text-red-400' };
+      return { label: '저장소 삭제', color: 'text-red-700' };
     case 'EDIT_REPO':
       return { label: '저장소 저장', color: 'text-amber-300' };
     default:
-      return { label: type, color: 'text-gray-400' };
+      return { label: type, color: 'text-slate-600' };
   }
 }
 
-function FileHistoryRow({ item }: { item: FileOperationHistoryItem }) {
+function FileHistoryRow({ item, machineLabel }: { item: FileOperationHistoryItem; machineLabel: string }) {
   const op = getOperationLabel(item.operationType);
   const statusStyles: Record<string, string> = {
-    PENDING: 'text-blue-400',
-    SUCCESS: 'text-green-400',
-    FAILURE: 'text-red-400',
+    PENDING: 'text-blue-700',
+    SUCCESS: 'text-green-800',
+    FAILURE: 'text-red-700',
   };
   const statusLabels: Record<string, string> = {
     PENDING: '진행 중',
@@ -122,22 +122,24 @@ function FileHistoryRow({ item }: { item: FileOperationHistoryItem }) {
     FAILURE: '실패',
   };
   const status = item.status || 'PENDING';
+  const { date, time } = formatWorkTimestamp(item.startedAt);
 
   return (
-    <div className="flex items-center gap-2 text-xs h-6">
-      <span className="text-gray-600 w-14 flex-shrink-0 font-mono">
-        {formatTime(item.startedAt)}
+    <div className="grid min-h-6 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-1 text-xs sm:grid-cols-[5rem_6rem_4rem_4rem_minmax(0,1fr)_3rem]">
+      <span className="whitespace-nowrap font-mono text-slate-600">
+        <span className="block">{date}</span><span className="block">{time}</span>
       </span>
-      <span className="text-gray-500 w-16 flex-shrink-0 truncate">
+      <span className="truncate font-medium text-slate-800" title={machineLabel}>{machineLabel}</span>
+      <span className="order-4 truncate text-gray-500 sm:order-none" title={item.userName}>
         {item.userName || 'unknown'}
       </span>
-      <span className={`w-16 flex-shrink-0 font-medium ${op.color}`}>
+      <span className={`text-right font-medium sm:text-left ${op.color}`}>
         {op.label}
       </span>
-      <span className="font-mono text-white min-w-0 flex-1 truncate" title={item.fileName}>
+      <span className="order-4 truncate font-mono text-slate-900 sm:order-none" title={item.fileName}>
         {item.fileName}
       </span>
-      <span className={`w-12 text-right flex-shrink-0 ${statusStyles[status] ?? 'text-gray-400'}`} title={item.errorMessage ?? undefined}>
+      <span className={`order-4 text-right sm:order-none ${statusStyles[status] ?? 'text-slate-600'}`} title={item.errorMessage ?? undefined}>
         {statusLabels[status] ?? status}
       </span>
     </div>

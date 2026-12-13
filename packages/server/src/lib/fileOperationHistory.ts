@@ -1,3 +1,6 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { serialDataWrite } from './serialDataWrite';
 import { prisma } from './prisma';
 import { wsService } from './websocket';
 
@@ -105,10 +108,11 @@ export async function recordFileOperation(input: RecordFileOperationInput): Prom
 
 export async function updateFileOperationByCorrelation(
   correlationId: string,
+  machineId: string,
   status: FileOperationStatus,
   errorMessage?: string | null,
 ): Promise<FileOperationDto[]> {
-  const rows = await prisma.fileOperationHistory.findMany({ where: { correlationId } });
+  const rows = await prisma.fileOperationHistory.findMany({ where: { correlationId, machineCode: machineId, operationType: 'TRANSFER_PC_TO_CNC', status: 'PENDING' } });
   const updated: FileOperationDto[] = [];
   for (const row of rows) {
     const next = await prisma.fileOperationHistory.update({
@@ -133,4 +137,54 @@ export async function listFileOperationHistory(machineCode?: string, limit = 100
     take: safeLimit,
   });
   return rows.map(toFileOperationDto);
+}
+
+// Only a recorded CNC-to-PC request may write a program to the shared folder.
+export async function completeCncDownload(input: {
+  machineId: string; correlationId: string; status: string; result: unknown; error?: string | null;
+}, shareDir: string): Promise<boolean> {
+  if (!input.correlationId.startsWith('xfer-') && !input.correlationId.startsWith('download-')) return false;
+  return serialDataWrite(`file-result:${input.correlationId}`, async () => {
+    const row = await prisma.fileOperationHistory.findFirst({
+      where: { correlationId: input.correlationId, machineCode: input.machineId, operationType: 'TRANSFER_CNC_TO_PC', target: 'TRANSFER_SHARE' },
+    });
+    if (!row) return false;
+    if (row.status !== 'PENDING') return true;
+
+    let saved: { fileName: string; bytes: number } | undefined;
+    let error = input.error;
+    if (input.status === 'success') {
+      const result = input.result as { fileName?: unknown; content?: unknown; pathNo?: unknown } | null;
+      if (typeof result?.fileName !== 'string' || !/^O\d+\.nc$/i.test(result.fileName) || typeof result.content !== 'string') {
+        error = '수신한 프로그램 파일명 또는 내용이 유효하지 않습니다.';
+      } else {
+        const fileName = Number(result.pathNo ?? 1) === 2 ? `${path.parse(result.fileName).name}.P-2` : result.fileName;
+        try {
+          await fs.mkdir(shareDir, { recursive: true });
+          await fs.writeFile(path.join(shareDir, fileName), result.content, 'utf-8');
+          saved = { fileName, bytes: Buffer.byteLength(result.content, 'utf-8') };
+        } catch (cause) {
+          console.error('[Files] Failed to save downloaded program:', cause);
+          error = 'PC 공유 저장소에 프로그램을 저장하지 못했습니다.';
+        }
+      }
+    }
+
+    const next = await prisma.fileOperationHistory.update({
+      where: { id: row.id },
+      data: {
+        status: saved ? 'SUCCESS' : 'FAILURE',
+        errorMessage: saved ? null : error ?? '프로그램 수신에 실패했습니다.',
+        fileSizeAfter: saved?.bytes,
+        completedAt: new Date(),
+      },
+    });
+    broadcastFileOperation(next);
+    if (saved) {
+      console.log(`[Files] Saved downloaded program: ${saved.fileName}`);
+      wsService.broadcast({ type: 'file_downloaded', timestamp: new Date().toISOString(),
+        payload: { machineId: input.machineId, fileName: saved.fileName } });
+    }
+    return true;
+  });
 }

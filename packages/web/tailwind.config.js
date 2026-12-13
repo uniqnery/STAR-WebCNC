@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  // The signed-in account selects the document theme.
   darkMode: 'class',
   content: [
     "./index.html",

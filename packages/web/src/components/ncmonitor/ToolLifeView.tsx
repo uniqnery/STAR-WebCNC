@@ -141,7 +141,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
     );
   }
 
-  if (templateLoading || templateError) return <div role="status" className="p-3 text-sm text-gray-400">{templateLoading ? '템플릿 확인 중...' : templateError}</div>;
+  if (templateLoading || templateError) return <div role="status" className="p-3 text-sm text-slate-600">{templateLoading ? '템플릿 확인 중...' : templateError}</div>;
 
   if (!pathConfig || columns.length === 0 || entries.length === 0) {
     return (
@@ -166,24 +166,24 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
   const gridTemplate = `var(--nc-tool-number-width, 10%) repeat(${columns.length + (showUsage ? 1 : 0)}, minmax(0, 1fr))`;
 
   return (
-    <div className="nc-tool-view flex flex-col h-full text-green-400 font-mono text-xs">
+    <div className="nc-tool-view flex flex-col h-full text-[var(--operator-ink)] font-mono text-xs">
       {/* 헤더 */}
-      <div className="flex items-center justify-between px-2 py-1.5 bg-gray-800 border-b border-gray-700 flex-shrink-0">
+      <div className="flex items-center justify-between px-2 py-1.5 bg-white border-b border-slate-200 flex-shrink-0">
         <div className="flex items-center gap-2">
           <ToggleBtn active={activePath === 1} onClick={() => setActivePath(1)}>PATH1</ToggleBtn>
           <ToggleBtn active={activePath === 2} onClick={() => setActivePath(2)}>PATH2</ToggleBtn>
           {loading && <span className="text-gray-500 text-[10px] animate-pulse">로딩...</span>}
         </div>
         {!canWrite && (
-          <span className="text-yellow-600 text-[10px]">수정 권한 없음 (읽기 전용)</span>
+          <span className="text-slate-600 text-[10px]">수정 권한 없음 (읽기 전용)</span>
         )}
       </div>
 
-      {loadError && <div role="alert" className="px-2 py-1 text-yellow-400">{loadError}</div>}
+      {loadError && <div role="alert" className="px-2 py-1 text-amber-800">{loadError}</div>}
 
       {/* 컬럼 헤더 */}
       <div
-        className="nc-tool-columns bg-gray-800 px-2 py-1 text-cyan-300 text-[10px] font-semibold border-b border-gray-700 flex-shrink-0"
+        className="nc-tool-columns bg-white px-2 py-1 text-[var(--operator-ink)] text-[10px] font-semibold border-b border-slate-200 flex-shrink-0"
         style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
       >
         <div>TOOL</div>
@@ -206,10 +206,10 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
             return (
               <div
                 key={td.entry.id}
-                className="border-b border-gray-800 px-2 py-0.5"
+                className="border-b border-slate-200 px-2 py-0.5"
                 style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
               >
-                <div className="col-span-full border-t border-gray-700 my-1" style={{ gridColumn: `1 / -1` }} />
+                <div className="col-span-full border-t border-slate-200 my-1" style={{ gridColumn: `1 / -1` }} />
               </div>
             );
           }
@@ -217,15 +217,15 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
           const preset = presetKey ? td.values[presetKey] : null;
           const count  = countKey ? td.values[countKey] : null;
           const pct = preset != null && count != null ? (preset > 0 ? (count / preset) * 100 : 0) : null;
-          const barColor = (pct ?? 0) > 90 ? 'bg-red-500' : (pct ?? 0) > 70 ? 'bg-yellow-500' : 'bg-emerald-500';
+          const barColor = (pct ?? 0) > 90 ? 'bg-red-500' : (pct ?? 0) > 70 ? 'bg-yellow-500' : 'bg-[var(--operator-accent)]';
 
           return (
             <div
               key={td.entry.id}
-              className="nc-tool-row border-b border-gray-800 hover:bg-gray-800/50 items-center px-2 py-0.5"
+              className="nc-tool-row border-b border-slate-200 hover:bg-slate-100/50 items-center px-2 py-0.5"
               style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
             >
-              <div className="text-cyan-400 font-semibold text-[11px]">{td.entry.toolNo}</div>
+              <div className="text-[var(--operator-ink)] font-semibold text-[11px]">{td.entry.toolNo}</div>
 
               {columns.map((col) => {
                 const cellKey = `${td.entry.id}:${col.key}`;
@@ -236,7 +236,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
                 return (
                   <div key={col.key} className="min-w-0 pl-2 text-left">
                     {isSaving ? (
-                      <span className="text-blue-400 text-[10px]">...</span>
+                      <span className="text-[var(--operator-accent)] text-[10px]">...</span>
                     ) : (
                       <CellValue
                         key={`${machineId}:${activePath}:${col.varType}:${col.dataType}:${td.entry.varNos[col.key]}`}
@@ -251,13 +251,13 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
 
               {showUsage && (
                 <div className="ml-4 flex min-w-0 items-center gap-1">
-                  <div className="flex-1 bg-gray-700 rounded-full h-1.5 overflow-hidden">
+                  <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all ${barColor}`}
                       style={{ width: `${Math.max(0, Math.min(pct ?? 0, 100))}%` }}
                     />
                   </div>
-                  <span className="text-gray-400 text-[9px] w-7 text-right shrink-0">
+                  <span className="text-slate-600 text-[9px] w-7 text-right shrink-0">
                     {pct === null ? '—' : `${pct.toFixed(0)}%`}
                   </span>
                 </div>
@@ -308,7 +308,7 @@ function CellValue({ value, editable, onCommit }: {
         onBlur={commitEdit}
         onKeyDown={handleKeyDown}
         autoFocus
-        className="w-full bg-gray-700 border border-blue-500 text-white text-left text-xs font-mono px-1 py-0 rounded-sm outline-none"
+        className="w-full bg-slate-100 border border-[var(--operator-accent)] text-[var(--operator-ink)] text-left text-xs font-mono font-semibold px-1 py-0 rounded-sm outline-none"
       />
     );
   }
@@ -316,8 +316,8 @@ function CellValue({ value, editable, onCommit }: {
   return (
     <span
       onClick={startEdit}
-      className={`text-white text-xs font-mono ${
-        editable ? 'cursor-pointer pl-1 hover:bg-gray-700/50' : ''
+      className={`text-xs font-mono font-semibold ${value === null ? 'text-slate-500' : 'text-[var(--operator-ink)]'} ${
+        editable ? 'cursor-pointer pl-1 hover:bg-slate-100/50' : ''
       }`}
     >
       {value === null ? '—' : Math.trunc(value).toLocaleString()}
@@ -335,8 +335,8 @@ function ToggleBtn({ active, onClick, children }: {
       onClick={onClick}
       className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-sm transition-colors ${
         active
-          ? 'bg-blue-600 text-white'
-          : 'bg-gray-700 text-gray-400 hover:bg-gray-600 hover:text-gray-200'
+          ? 'bg-[var(--operator-accent)] text-white'
+          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-[var(--operator-ink)]'
       }`}
     >
       {children}

@@ -16,6 +16,7 @@ export interface SystemInfo {
   cncType: string;
   seriesName: string;
   modelName: string;
+  photoUrl?: string;
   maxPaths: number;
   maxAxes: number; // 0=자동감지, >0=상한 캡
   supportedOptions: string[];

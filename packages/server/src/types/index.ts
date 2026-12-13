@@ -58,7 +58,7 @@ declare global {
         role: UserRole;
         isRepresentative?: boolean;
         actualRole?: UserRole;
-        testRole?: UserRole;
+        testRole?: import('../auth/roleTest').RoleTestTarget;
       };
     }
   }

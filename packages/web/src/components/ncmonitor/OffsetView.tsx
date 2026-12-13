@@ -50,6 +50,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
 
   const canEdit = user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER';
   const canWrite = canEdit;
+  const inputButtonClass = `px-2.5 py-0.5 text-[10px] font-semibold rounded bg-[var(--operator-accent)] text-white enabled:hover:brightness-90 disabled:cursor-not-allowed ${canWrite ? '' : 'opacity-50'}`;
 
   const [activePath, setActivePath] = useState<1 | 2>(1);
   const [currentPage, setCurrentPage] = useState(0);
@@ -219,7 +220,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
   return (
     <div className="flex flex-col h-full text-green-400 font-mono text-xs relative">
       {/* 헤더: Path 토글 + 페이지 네비게이션 */}
-      <div className="flex items-center justify-between px-2 py-1.5 bg-gray-800 border-b border-gray-700 flex-shrink-0">
+      <div className="flex items-center justify-between px-2 py-1.5 bg-white border-b border-slate-200 flex-shrink-0">
         <div className="flex items-center gap-2">
           <ToggleBtn active={activePath === 1} onClick={() => { setActivePath(1); setCurrentPage(0); }}>PATH1</ToggleBtn>
           <ToggleBtn active={activePath === 2} onClick={() => { setActivePath(2); setCurrentPage(0); }}>PATH2</ToggleBtn>
@@ -229,17 +230,17 @@ export function OffsetView({ machineId }: OffsetViewProps) {
           <button
             onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
             disabled={currentPage === 0}
-            className="px-2 py-0.5 text-[10px] bg-gray-700 text-gray-300 rounded disabled:opacity-30 hover:bg-gray-600"
+            className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded disabled:opacity-30 hover:bg-slate-100"
           >
             ▲ PG
           </button>
-          <span className="text-gray-400 text-[10px] min-w-[48px] text-center">
+          <span className="text-slate-600 text-[10px] min-w-[48px] text-center">
             {currentPage + 1} / {totalPages}
           </span>
           <button
             onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={currentPage >= totalPages - 1}
-            className="px-2 py-0.5 text-[10px] bg-gray-700 text-gray-300 rounded disabled:opacity-30 hover:bg-gray-600"
+            className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded disabled:opacity-30 hover:bg-slate-100"
           >
             ▼ PG
           </button>
@@ -247,7 +248,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
       </div>
 
       {/* 테이블 헤더 */}
-      <div className="grid grid-cols-[40px_1fr_1fr_1fr_1fr] bg-gray-800 px-1 py-1 text-cyan-300 text-[10px] font-semibold border-b border-gray-700 flex-shrink-0">
+      <div className="grid grid-cols-[40px_1fr_1fr_1fr_1fr] bg-white px-1 py-1 text-cyan-800 text-[10px] font-semibold border-b border-slate-200 flex-shrink-0">
         <div className="text-center">NO</div>
         {AXES.map((a) => (
           <div key={a.key} className="text-center">{a.label}</div>
@@ -262,27 +263,28 @@ export function OffsetView({ machineId }: OffsetViewProps) {
           return (
             <div
               key={entry.no}
-              className={`grid grid-cols-[40px_1fr_1fr_1fr_1fr] px-1 py-0.5 border-b border-gray-800 ${
-                isRowFocused ? 'bg-gray-800/60' : 'hover:bg-gray-800/30'
+              className={`grid grid-cols-[40px_1fr_1fr_1fr_1fr] px-1 py-0.5 border-b border-slate-200 ${
+                isRowFocused ? 'bg-white/60' : 'hover:bg-slate-100/30'
               }`}
             >
-              <div className="text-center text-cyan-400">{String(entry.no).padStart(2, '0')}</div>
+              <div className="text-center font-semibold text-[color:var(--operator-ink)]">{String(entry.no).padStart(2, '0')}</div>
               {AXES.map((a, ai) => {
                 const isFocused = isRowFocused && focusCell?.axisIdx === ai;
-                const val = entry[a.key];
+                const displayedValue = entry[a.key].toFixed(4);
+                const hasDisplayedValue = Number(displayedValue) !== 0;
                 return (
                   <div
                     key={a.key}
                     onClick={() => moveFocus(globalIdx, ai)}
                     className={`text-right px-1 cursor-pointer select-none transition-colors ${
                       isFocused
-                        ? 'bg-blue-600 text-white rounded-sm'
-                        : val !== 0
-                        ? 'text-white hover:bg-gray-700/50'
-                        : 'text-gray-500 hover:bg-gray-700/50'
+                        ? 'bg-[#e9f0fa] text-[color:var(--operator-ink)] rounded-sm'
+                        : hasDisplayedValue
+                        ? 'font-semibold offset-value'
+                        : 'offset-zero'
                     }`}
                   >
-                    {val.toFixed(4)}
+                    {displayedValue}
                   </div>
                 );
               })}
@@ -293,30 +295,30 @@ export function OffsetView({ machineId }: OffsetViewProps) {
 
       {/* 쓰기 오류 표시 */}
       {writeError && (
-        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-2 py-1 bg-red-900/60 border-t border-red-700 text-[10px] text-red-300">
+        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-2 py-1 bg-red-50 border-t border-red-200 text-[10px] text-red-800">
           <span>⚠ {writeError}</span>
-          <button onClick={() => setWriteError(null)} className="text-red-400 hover:text-white">✕</button>
+          <button onClick={() => setWriteError(null)} className="text-red-400 hover:text-slate-900">✕</button>
         </div>
       )}
 
       {/* 하단 입력 바 */}
-      <div className="flex-shrink-0 border-t border-gray-700 bg-gray-800 px-2 py-1.5">
+      <div className="flex-shrink-0 border-t border-slate-200 bg-white px-2 py-1.5">
         <div className="flex items-center">
           {/* 좌측: WEAR · PATH + 포커스 셀 정보 */}
           <div className="flex items-center gap-2 flex-1">
-            <span className="text-gray-400 text-[10px] font-semibold">
+            <span className="text-slate-600 text-[10px] font-semibold">
               WEAR · PATH{activePath}
             </span>
             {focusCell && (
               <>
                 <span className="text-gray-600 text-[10px]">|</span>
-                <span className="text-cyan-300 text-[10px] font-semibold">{focusLabel}</span>
+                <span className="text-cyan-800 text-[10px] font-semibold">{focusLabel}</span>
                 <span className="text-gray-500 text-[10px]">=</span>
-                <span className="text-yellow-300 text-[10px] font-mono">{focusDisplayValue}</span>
+                <span className="text-[color:var(--operator-ink)] text-[10px] font-mono">{focusDisplayValue}</span>
               </>
             )}
             {focusCell && !canWrite && (
-              <span className="text-yellow-500 text-[10px]">수정 권한 없음</span>
+              <span className="text-slate-600 text-[10px]">수정 권한 없음</span>
             )}
           </div>
 
@@ -333,19 +335,19 @@ export function OffsetView({ machineId }: OffsetViewProps) {
               }}
               disabled={!focusCell || !canWrite}
               placeholder="입력값"
-              className="w-24 bg-gray-700 border border-gray-600 focus:border-blue-500 text-white text-right text-[11px] font-mono px-2 py-0.5 rounded outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-24 bg-slate-100 border border-slate-300 focus:border-blue-500 text-slate-900 text-right text-[11px] font-mono px-2 py-0.5 rounded outline-none disabled:opacity-40 disabled:cursor-not-allowed"
             />
             <button
               onClick={handleAddInput}
               disabled={!focusCell || !canWrite || inputValue === ''}
-              className="px-2.5 py-0.5 text-[10px] font-semibold bg-green-700 text-white rounded hover:bg-green-600 disabled:opacity-30 disabled:cursor-not-allowed"
+              className={inputButtonClass}
             >
               +INPUT
             </button>
             <button
               onClick={handleInput}
               disabled={!focusCell || !canWrite || inputValue === ''}
-              className="px-2.5 py-0.5 text-[10px] font-semibold bg-blue-700 text-white rounded hover:bg-blue-600 disabled:opacity-30 disabled:cursor-not-allowed"
+              className={inputButtonClass}
             >
               INPUT
             </button>
@@ -356,44 +358,44 @@ export function OffsetView({ machineId }: OffsetViewProps) {
       {/* 확인 다이얼로그 */}
       {confirm && (
         <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-10">
-          <div className="bg-gray-800 border border-gray-600 rounded-lg p-4 min-w-[240px] shadow-xl">
-            <div className="text-cyan-300 text-xs font-semibold mb-3">오프셋 변경 확인</div>
+          <div className="bg-white border border-slate-300 rounded-lg p-4 min-w-[240px] shadow-xl">
+            <div className="text-cyan-800 text-xs font-semibold mb-3">오프셋 변경 확인</div>
             <div className="space-y-1.5 mb-4 text-[11px]">
               <div className="flex justify-between gap-4">
-                <span className="text-gray-400">공구/축</span>
-                <span className="text-white font-mono">
+                <span className="text-slate-600">공구/축</span>
+                <span className="text-slate-900 font-mono">
                   T{String(entries[confirm.toolIdx]?.no ?? '').padStart(2, '0')} {AXES[confirm.axisIdx].label}
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-gray-400">현재값</span>
-                <span className="text-yellow-300 font-mono">{confirm.oldValue.toFixed(4)}</span>
+                <span className="text-slate-600">현재값</span>
+                <span className="text-slate-700 font-mono">{confirm.oldValue.toFixed(4)}</span>
               </div>
               {confirm.additiveDelta !== undefined && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-400">입력값</span>
-                  <span className="text-blue-300 font-mono">
+                  <span className="text-slate-600">입력값</span>
+                  <span className="text-slate-700 font-mono">
                     {confirm.additiveDelta >= 0 ? '+' : ''}
                     {confirm.additiveDelta.toFixed(4)}
                   </span>
                 </div>
               )}
-              <div className="flex justify-between gap-4 pt-1 border-t border-gray-700">
-                <span className="text-gray-400">변경값</span>
-                <span className="text-green-400 font-mono font-semibold">{confirm.newValue.toFixed(4)}</span>
+              <div className="flex justify-between gap-4 pt-1 border-t border-slate-200">
+                <span className="text-slate-600">변경값</span>
+                <span className="text-[color:var(--operator-ink)] font-mono font-semibold">{confirm.newValue.toFixed(4)}</span>
               </div>
             </div>
             <div className="flex gap-2 justify-end">
               <button
                 onClick={() => setConfirm(null)}
                 disabled={saving}
-                className="px-3 py-1 text-[11px] bg-gray-700 text-gray-300 rounded hover:bg-gray-600 disabled:opacity-40"
+                className="px-3 py-1 text-[11px] bg-slate-100 text-slate-700 rounded hover:bg-slate-100 disabled:opacity-40"
               >
                 취소
               </button>
               <button
                 onClick={handleConfirm}
-                disabled={saving}
+                disabled={saving || !canWrite}
                 className="px-3 py-1 text-[11px] bg-blue-700 text-white rounded hover:bg-blue-600 disabled:opacity-40"
               >
                 {saving ? '저장 중...' : '확인'}
@@ -418,7 +420,7 @@ function ToggleBtn({ active, onClick, children }: {
       className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-sm transition-colors ${
         active
           ? 'bg-blue-600 text-white'
-          : 'bg-gray-700 text-gray-400 hover:bg-gray-600 hover:text-gray-200'
+          : 'bg-slate-100 text-slate-600 hover:bg-slate-100 hover:text-gray-200'
       }`}
     >
       {children}

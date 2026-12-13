@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Status', 'Enable', 'Disable', 'Run')]
+    [ValidateSet('Status', 'Enable', 'Disable', 'Run', 'Check')]
     [string]$Action = 'Status'
 )
 
@@ -17,10 +17,23 @@ $launcher = Join-Path $PSScriptRoot 'windows-startup.vbs'
 $taskExecute = Join-Path $env:SystemRoot 'System32\wscript.exe'
 $taskArgs = '//B //Nologo "' + $launcher + '"'
 
+$bundledNode = Join-Path $root 'output\dev-tools\node-v24.11.0-win-x64\node.exe'
+function Resolve-StartupNode {
+    if (Test-Path -LiteralPath $bundledNode -PathType Leaf) { return $bundledNode }
+    $nodeCommand = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($nodeCommand) { return $nodeCommand.Source }
+    throw 'STARTUP_NODE_MISSING'
+}
+
 try {
+    if ($Action -eq 'Check') {
+        $node = Resolve-StartupNode
+        & $node (Join-Path $PSScriptRoot 'windows-startup.cjs') --check-paths
+        exit $LASTEXITCODE
+    }
     if ($Action -eq 'Run') {
         if (!(Test-Path -LiteralPath $intentFile)) { exit 0 }
-        $node = (Get-Command node.exe -ErrorAction Stop).Source
+        $node = Resolve-StartupNode
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
         $startInfo.FileName = $node
         $startInfo.Arguments = '"' + (Join-Path $PSScriptRoot 'windows-startup.cjs') + '"'
@@ -51,7 +64,7 @@ try {
     }
 
     if ($Action -eq 'Enable') {
-        $node = (Get-Command node.exe -ErrorAction Stop).Source
+        $node = Resolve-StartupNode
         foreach ($dependency in @('dotnet.exe', 'docker.exe')) {
             if (!(Get-Command $dependency -ErrorAction SilentlyContinue)) { throw 'STARTUP_DEPENDENCIES_MISSING' }
         }
@@ -90,6 +103,13 @@ try {
 } catch {
     $permission = $_.Exception -is [UnauthorizedAccessException] -or $_.Exception.HResult -eq -2147024891 -or $_.Exception.Message -match '0x80070005|Access is denied'
     $code = if ($permission) { 'STARTUP_ADMIN_REQUIRED' } elseif ($_.Exception.Message -in @('STARTUP_TASK_CONFLICT', 'STARTUP_DEPENDENCIES_MISSING')) { $_.Exception.Message } else { 'STARTUP_CONFIGURATION_FAILED' }
+    if ($_.Exception.Message -eq 'STARTUP_NODE_MISSING') { $code = 'STARTUP_NODE_MISSING' }
+    if ($Action -eq 'Run') {
+        try {
+            [IO.Directory]::CreateDirectory($runtime) | Out-Null
+            [IO.File]::AppendAllText((Join-Path $runtime 'startup.log'), "$([DateTime]::UtcNow.ToString('o')) launcher: $code`r`n")
+        } catch {}
+    }
     @{ error = $code } | ConvertTo-Json -Compress
     exit 1
 }

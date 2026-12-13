@@ -332,6 +332,14 @@ class WebSocketService {
   /**
    * Broadcast to clients subscribed to a specific machine
    */
+  notifyControlLockChanged(machineId: string): void {
+    this.broadcastToMachine(machineId, {
+      type: 'control_lock_changed',
+      timestamp: new Date().toISOString(),
+      payload: { machineId },
+    });
+  }
+
   broadcastToMachine(machineId: string, message: WsOutgoingMessage): void {
     this.clients.forEach((ws) => {
       if (ws.client.subscribedMachines.has(machineId) || ws.client.subscribedMachines.has('*')) {

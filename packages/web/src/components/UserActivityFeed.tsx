@@ -1,6 +1,7 @@
 // 사용자 기록 피드 — 스케줄러/조작반 페이지 공용
 
 import { memo, useEffect, useMemo } from 'react';
+import { describeWorkActivity, formatWorkTimestamp } from '../lib/workHistory';
 import { useMachineStore, useUserActivities, UserActivityPage, UserActivity } from '../stores/machineStore';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -9,13 +10,13 @@ const ROLE_LABEL: Record<string, string> = {
   USER: '일반 사용자',
 };
 
-const timeFormatter = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
 
 function getRowStyle(activity: UserActivity): string {
   const a = activity.action;
-  if (a.includes('오류') || a.includes('거부')) return 'text-red-400 bg-red-950/30';
-  if (a.includes('일시정지') || a.includes('인터록')) return 'text-yellow-300 bg-yellow-950/20';
-  return 'text-gray-300';
+  if (a.includes('오류') || a.includes('거부')) return 'text-red-800 bg-red-50 dark:text-red-400 dark:bg-red-950/30';
+  if (a.includes('일시정지') || a.includes('인터록')) return 'text-amber-800 bg-amber-50 dark:text-yellow-300 dark:bg-yellow-950/20';
+  return 'text-slate-700 dark:text-gray-300';
 }
 
 interface UserActivityFeedProps {
@@ -26,10 +27,10 @@ interface UserActivityFeedProps {
 export const UserActivityFeed = memo(function UserActivityFeed({ machineId, page }: UserActivityFeedProps) {
   const activities = useUserActivities(machineId, page);
   const loadUserActivities = useMachineStore((state) => state.loadUserActivities);
-  const rows = useMemo(() => activities.map(activity => {
-    const date = new Date(activity.timestamp);
-    return { activity, time: Number.isFinite(date.getTime()) ? timeFormatter.format(date) : '—' };
-  }), [activities]);
+  const rows = useMemo(() => activities.map(activity => ({
+    activity, ...formatWorkTimestamp(activity.timestamp),
+    description: describeWorkActivity(activity.action, activity.detail),
+  })), [activities]);
 
   useEffect(() => {
     if (machineId) void loadUserActivities(machineId, page);
@@ -43,23 +44,22 @@ export const UserActivityFeed = memo(function UserActivityFeed({ machineId, page
 
   return (
     <>
-      {rows.map(({ activity: a, time }) => (
+      {rows.map(({ activity: a, date, time, description }) => (
         <div
           key={a.id}
           className={`flex items-start gap-2 px-1.5 py-0.5 min-h-[24px] shrink-0 font-mono text-xs ${getRowStyle(a)}`}
         >
-          <span className="text-gray-500 tabular-nums w-[72px] shrink-0">
-            {time}
+          <span className="shrink-0 whitespace-nowrap text-slate-600 tabular-nums sm:min-w-[125px]">
+            <span className="block sm:inline">{date}</span><span className="block sm:ml-1 sm:inline">{time}</span>
           </span>
-          <span className="w-[72px] shrink-0 truncate">
+          <span className="hidden w-[72px] shrink-0 truncate sm:block">
             {a.actor ? (ROLE_LABEL[a.actor.role] ?? a.actor.role) : '—'}
           </span>
-          <span className="w-[64px] shrink-0 truncate">
+          <span className="w-[48px] shrink-0 truncate sm:w-[64px]">
             {a.actor?.displayName || a.actor?.username || '—'}
           </span>
-          <span className="flex-1 truncate">
-            {a.action}
-            {a.detail && <span className="text-gray-500 ml-1">({a.detail})</span>}
+          <span className="min-w-0 flex-1 break-words">
+            {description}
           </span>
         </div>
       ))}

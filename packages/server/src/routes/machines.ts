@@ -9,10 +9,12 @@ import { mqttService } from '../lib/mqtt';
 import { wsService } from '../lib/websocket';
 import { commandWaiter } from '../lib/commandWaiter';
 import { authenticate, authorize } from '../middleware/auth';
+import { getControlLockDuration } from '../lib/controlLockSettings';
 import { asyncHandler } from '../middleware/error';
 import { ApiResponse, PaginatedResponse } from '../types';
 import { UserRole, CommandStatus } from '@prisma/client';
 import { remoteInterlockFailure } from '../lib/remoteInterlock';
+import { displayNameOf } from '../auth/identity';
 import { serialDataWrite } from '../lib/serialDataWrite';
 import { getDailyRunRates } from '../lib/dailyRunRates';
 
@@ -237,7 +239,7 @@ router.delete('/:id',
  */
 router.get('/', asyncHandler(async (
   req: Request,
-  res: Response<ApiResponse<PaginatedResponse<unknown>>>
+  res: Response<ApiResponse<PaginatedResponse<unknown> & { serverTime: number }>>
 ) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || 20;
@@ -273,6 +275,7 @@ router.get('/', asyncHandler(async (
 
       return {
         ...machine,
+        ...(req.user?.role === UserRole.USER && { ipAddress: undefined, port: undefined }),
         realtime: {
           status: telemetry ? 'online' : 'offline',
           telemetry,
@@ -280,16 +283,33 @@ router.get('/', asyncHandler(async (
             ownerId: controlLock.ownerId,
             ownerUsername: controlLock.ownerUsername,
             acquiredAt: controlLock.acquiredAt,
+            expiresAt: controlLock.expiresAt,
           } : null,
         },
       };
     })
   );
 
+  const ownerIds = [...new Set(machinesWithStatus.flatMap(({ realtime }) =>
+    realtime.controlLock ? [realtime.controlLock.ownerId] : [],
+  ))];
+  const owners = ownerIds.length ? await prisma.user.findMany({
+    where: { id: { in: ownerIds } },
+    select: { id: true, displayName: true, username: true },
+  }) : [];
+  const ownerNames = new Map(owners.map(owner => [owner.id, displayNameOf(owner)]));
+  const items = machinesWithStatus.map(machine => {
+    const lock = machine.realtime.controlLock;
+    return lock ? { ...machine, realtime: { ...machine.realtime, controlLock: {
+      ...lock, ownerDisplayName: ownerNames.get(lock.ownerId) ?? lock.ownerUsername,
+    } } } : machine;
+  });
+
   return res.json({
     success: true,
     data: {
-      items: machinesWithStatus,
+      items,
+      serverTime: Date.now(),
       total,
       page,
       limit,
@@ -340,6 +360,7 @@ router.get('/:id', asyncHandler(async (
     success: true,
     data: {
       ...machine,
+      ...(req.user?.role === UserRole.USER && { ipAddress: undefined, port: undefined }),
       realtime: {
         status: telemetry ? 'online' : 'offline',
         telemetry,
@@ -499,7 +520,7 @@ router.post('/:id/control/acquire', authorize(UserRole.ADMIN, UserRole.HQ_ENGINE
   res: Response<ApiResponse>
 ) => {
   const { id } = req.params;
-  const { sessionId } = req.body;
+  const { sessionId } = req.body ?? {};
 
   if (!sessionId) {
     return res.status(400).json({
@@ -545,15 +566,17 @@ router.post('/:id/control/acquire', authorize(UserRole.ADMIN, UserRole.HQ_ENGINE
     });
   }
 
-  // Acquire lock (5 minutes TTL)
+  const ttl = (await getControlLockDuration()) * 60;
+  // Acquire or renew the lock using the configured duration.
   // 같은 사용자가 이미 보유 중이면 TTL 갱신 (setNX는 기존 키를 덮지 않으므로 set으로 처리)
   let acquired: boolean;
   if (existingLock && existingLock.ownerId === req.user!.id) {
     await redisService.set(REDIS_KEYS.CONTROL_LOCK(machine.machineId), {
       ...existingLock,
       sessionId,
-      expiresAt: new Date(Date.now() + 300 * 1000).toISOString(),
-    }, 300);
+      expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
+      durationSeconds: ttl,
+    }, ttl);
     acquired = true;
   } else {
     acquired = await redisService.acquireControlLock(
@@ -561,7 +584,7 @@ router.post('/:id/control/acquire', authorize(UserRole.ADMIN, UserRole.HQ_ENGINE
       req.user!.id,
       req.user!.username,
       sessionId,
-      300
+      ttl
     );
   }
 
@@ -574,6 +597,8 @@ router.post('/:id/control/acquire', authorize(UserRole.ADMIN, UserRole.HQ_ENGINE
       },
     });
   }
+
+  wsService.notifyControlLockChanged(machine.machineId);
 
   // Log the acquisition
   await prisma.controlLockLog.create({
@@ -591,7 +616,7 @@ router.post('/:id/control/acquire', authorize(UserRole.ADMIN, UserRole.HQ_ENGINE
     success: true,
     data: {
       acquired: true,
-      expiresIn: 300,
+      expiresIn: ttl,
     },
   });
 }));
@@ -628,6 +653,7 @@ router.post('/:id/control/release', asyncHandler(async (
   const released = await redisService.releaseControlLock(machine.machineId, req.user!.id);
 
   if (released) {
+    wsService.notifyControlLockChanged(machine.machineId);
     await prisma.controlLockLog.create({
       data: {
         machineId: machine.machineId,
@@ -655,6 +681,7 @@ router.post('/:id/control/extend', authorize(UserRole.ADMIN, UserRole.HQ_ENGINEE
 ) => {
   const { id } = req.params;
 
+
   const machine = await prisma.machine.findFirst({
     where: {
       OR: [
@@ -674,11 +701,13 @@ router.post('/:id/control/extend', authorize(UserRole.ADMIN, UserRole.HQ_ENGINEE
     });
   }
 
-  const extended = await redisService.extendControlLock(machine.machineId, req.user!.id, 300);
+  const ttl = (await getControlLockDuration()) * 60;
+  const extended = await redisService.extendControlLock(machine.machineId, req.user!.id, ttl);
+  if (extended) wsService.notifyControlLockChanged(machine.machineId);
 
   return res.json({
     success: true,
-    data: { extended },
+    data: { extended, expiresIn: extended ? ttl : undefined },
   });
 }));
 
@@ -717,6 +746,7 @@ router.post('/:id/control/force-release',
     const existingLock = await redisService.getControlLock(machine.machineId);
 
     await redisService.forceReleaseControlLock(machine.machineId);
+    wsService.notifyControlLockChanged(machine.machineId);
 
     if (existingLock) {
       await prisma.controlLockLog.create({

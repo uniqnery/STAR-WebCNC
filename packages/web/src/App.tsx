@@ -1,7 +1,8 @@
 import { useEffect, Component, ReactNode, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useAuthStore } from './stores/authStore';
+import { canViewAuditLog, useAuthStore } from './stores/authStore';
 import { useFeatureStore } from './stores/featureStore';
+import { useScreenTheme } from './stores/screenThemeStore';
 import { useMachineStore } from './stores/machineStore';
 import { useCameraStore } from './stores/cameraStore';
 import { Login } from './components/Login';
@@ -213,6 +214,17 @@ function ScrollToTop() {
 }
 
 function App() {
+  const userId = useAuthStore((state) => state.user?.id);
+  const accountId = useScreenTheme((state) => state.accountId);
+  const theme = useScreenTheme((state) => state.theme);
+  const loadTheme = useScreenTheme((state) => state.load);
+  useEffect(() => { void loadTheme(userId); }, [loadTheme, userId]);
+  useEffect(() => {
+    const dark = Boolean(userId && userId === accountId && theme === 'dark');
+    document.documentElement.classList.toggle('dark', dark);
+    return () => { document.documentElement.classList.remove('dark'); };
+  }, [accountId, theme, userId]);
+  const showAuditLog = useAuthStore(state => canViewAuditLog(state.user));
   return (
     <ErrorBoundary>
       <ScrollToTop />
@@ -326,7 +338,7 @@ function App() {
         path="/audit"
         element={
           <ProtectedRoute>
-            <AuditLog />
+            {showAuditLog ? <AuditLog /> : <Navigate to="/" replace />}
           </ProtectedRoute>
         }
       />

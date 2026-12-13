@@ -43,10 +43,10 @@ function AddrInput({
 }) {
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">
+      <span className="text-xs text-slate-600 whitespace-nowrap shrink-0">
         {label}
         {optional && <span className="ml-0.5 text-gray-500">(선택)</span>}
-        {!optional && <span className="ml-0.5 text-red-400">*</span>}
+        {!optional && <span className="ml-0.5 text-red-700">*</span>}
       </span>
       <input
         type="text"
@@ -54,8 +54,8 @@ function AddrInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         readOnly={readOnly}
-        className="w-28 px-2 py-1 text-xs font-mono border border-gray-600 rounded
-                   bg-gray-700 text-gray-100
+        className="w-28 px-2 py-1 text-xs font-mono border border-slate-300 rounded
+                   bg-slate-100 text-slate-900
                    focus:outline-none focus:ring-1 focus:ring-blue-500
                    disabled:opacity-50 read-only:bg-gray-800 read-only:cursor-not-allowed"
       />
@@ -78,17 +78,17 @@ function NumInput({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-xs text-gray-400 whitespace-nowrap">{label}</span>
+      <span className="text-xs text-slate-600 whitespace-nowrap">{label}</span>
       <input
         type="number"
         value={value}
         min={min}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-20 px-2 py-1 text-xs font-mono border border-gray-600 rounded
-                   bg-gray-700 text-gray-100
+        className="w-20 px-2 py-1 text-xs font-mono border border-slate-300 rounded
+                   bg-slate-100 text-slate-900
                    focus:outline-none focus:ring-1 focus:ring-blue-500"
       />
-      {unit && <span className="text-xs text-gray-400">{unit}</span>}
+      {unit && <span className="text-xs text-slate-600">{unit}</span>}
     </div>
   );
 }
@@ -97,14 +97,14 @@ function NumInput({
 function FlowArrow({ label }: { label?: string }) {
   return (
     <div className="flex flex-col items-center py-0.5">
-      <div className="w-px h-4 bg-gray-600" />
+      <div className="w-px h-4 bg-slate-200" />
       {label && (
-        <span className="text-xs text-red-400 bg-red-900/20 px-1.5 py-0.5 rounded border border-red-800">
+        <span className="text-xs text-red-700 bg-red-50 px-1.5 py-0.5 rounded border border-red-800">
           {label}
         </span>
       )}
       <div className="flex flex-col items-center">
-        <div className="w-px h-3 bg-gray-600" />
+        <div className="w-px h-3 bg-slate-200" />
         <svg width="12" height="8" className="text-gray-500">
           <path d="M6 8 L0 0 L12 0 Z" fill="currentColor" />
         </svg>
@@ -130,12 +130,12 @@ function FlowStep({
   badge?: string;
 }) {
   const colorMap = {
-    blue:   'border-blue-700  bg-blue-900/20',
+    blue:   'border-blue-700  bg-blue-50',
     green:  'border-green-700 bg-green-900/20',
-    yellow: 'border-yellow-700 bg-yellow-900/20',
+    yellow: 'border-yellow-700 bg-amber-50',
     purple: 'border-purple-700 bg-purple-900/20',
-    gray:   'border-gray-600 bg-gray-800',
-    red:    'border-red-700 bg-red-900/20',
+    gray:   'border-slate-300 bg-white',
+    red:    'border-red-700 bg-red-50',
   };
   const numColorMap = {
     blue:   'bg-blue-500',
@@ -153,14 +153,14 @@ function FlowStep({
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-sm text-gray-100">{title}</span>
+            <span className="font-semibold text-sm text-slate-900">{title}</span>
             {badge && (
-              <span className="text-xs px-1.5 py-0.5 bg-gray-700 text-gray-300 rounded">
+              <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded">
                 {badge}
               </span>
             )}
           </div>
-          {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+          {subtitle && <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>}
           {children && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">{children}</div>}
         </div>
       </div>
@@ -215,16 +215,16 @@ export function SchedulerConfig() {
 
   // ── 렌더 ──────────────────────────────────────────────
   if (!canEdit) {
-    return <div className="p-6 text-red-400">본사 엔지니어만 접근할 수 있습니다.</div>;
+    return <div className="p-6 text-red-700">본사 엔지니어만 접근할 수 있습니다.</div>;
   }
 
   return (
-    <div className="flex h-full bg-gray-900 text-white">
+    <div className="flex h-full bg-[var(--operator-canvas)] text-slate-900">
 
       {/* ── Left Sidebar: Template List ── */}
-      <div className="w-64 bg-gray-800 border-r border-gray-700 flex flex-col flex-shrink-0">
-        <div className="p-3 border-b border-gray-700">
-          <h2 className="text-sm font-bold text-gray-200">스케줄러 설정</h2>
+      <div className="w-64 bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
+        <div className="p-3 border-b border-slate-200">
+          <h2 className="text-sm font-bold text-slate-800">스케줄러 설정</h2>
           <p className="text-[10px] text-gray-500 mt-0.5">템플릿별 실행 시퀀스 주소 설정</p>
         </div>
 
@@ -242,7 +242,7 @@ export function SchedulerConfig() {
                 className={`w-full text-left p-2 rounded-lg text-xs transition-colors ${
                   tpl.id === selectedTemplateId
                     ? 'bg-blue-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-700'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <div className="font-semibold truncate">{tpl.name || '(이름 없음)'}</div>
@@ -259,8 +259,8 @@ export function SchedulerConfig() {
           )}
         </div>
 
-        <div className="p-2 border-t border-gray-700">
-          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 cursor-pointer">
+        <div className="p-2 border-t border-slate-200">
+          <label className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
             <span>↑</span> 템플릿 불러오기
             <input
               type="file"
@@ -285,9 +285,9 @@ export function SchedulerConfig() {
       {/* ── Right: Editor ── */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Top bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700 flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 flex-shrink-0">
           <div>
-            <span className="text-sm font-semibold text-gray-200">
+            <span className="text-sm font-semibold text-slate-800">
               {selectedTpl?.name || '(템플릿 선택)'}
             </span>
             <p className="text-[10px] text-gray-500 mt-0.5">
@@ -295,7 +295,7 @@ export function SchedulerConfig() {
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            {dirty && <span className="text-xs text-yellow-400">* 변경사항 있음</span>}
+            {dirty && <span className="text-xs text-amber-800">* 변경사항 있음</span>}
             {canEdit && (
               <button
                 onClick={handleSave}
@@ -324,8 +324,8 @@ export function SchedulerConfig() {
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-7 h-7 rounded-full bg-orange-500 flex items-center justify-center text-white text-sm font-bold">M</div>
               <div className="flex-1">
-                <div className="font-semibold text-sm text-gray-100">M20 완료 신호 감지</div>
-                <p className="text-xs text-gray-400 mt-0.5 mb-2">
+                <div className="font-semibold text-sm text-slate-900">M20 완료 신호 감지</div>
+                <p className="text-xs text-slate-600 mt-0.5 mb-2">
                   PMC bit polling으로 M20 신호를 감지합니다. <strong>빈값이면 스케줄러 비활성화됩니다.</strong>
                 </p>
                 <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -343,12 +343,12 @@ export function SchedulerConfig() {
                     min={1}
                   />
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">카운트 타입</span>
+                    <span className="text-xs text-slate-600 whitespace-nowrap shrink-0">카운트 타입</span>
                     <select
                       value={cfg.countDisplay.countVarType}
                       onChange={(e) => patch({ countDisplay: { ...cfg.countDisplay, countVarType: e.target.value as 'macro' | 'pcode' } })}
-                      className="px-2 py-1 text-xs border border-gray-600 rounded
-                                 bg-gray-700 text-gray-100
+                      className="px-2 py-1 text-xs border border-slate-300 rounded
+                                 bg-slate-100 text-slate-900
                                  focus:outline-none focus:ring-1 focus:ring-blue-500"
                     >
                       <option value="macro">커스텀 매크로 (#)</option>
@@ -363,12 +363,12 @@ export function SchedulerConfig() {
                     min={1}
                   />
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">프리셋 타입</span>
+                    <span className="text-xs text-slate-600 whitespace-nowrap shrink-0">프리셋 타입</span>
                     <select
                       value={cfg.countDisplay.presetVarType}
                       onChange={(e) => patch({ countDisplay: { ...cfg.countDisplay, presetVarType: e.target.value as 'macro' | 'pcode' } })}
-                      className="px-2 py-1 text-xs border border-gray-600 rounded
-                                 bg-gray-700 text-gray-100
+                      className="px-2 py-1 text-xs border border-slate-300 rounded
+                                 bg-slate-100 text-slate-900
                                  focus:outline-none focus:ring-1 focus:ring-blue-500"
                     >
                       <option value="macro">커스텀 매크로 (#)</option>
@@ -382,11 +382,11 @@ export function SchedulerConfig() {
                     min={1}
                   />
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400 whitespace-nowrap shrink-0">ON/OFF 타입</span>
+                    <span className="text-xs text-slate-600 whitespace-nowrap shrink-0">ON/OFF 타입</span>
                     <select
                       value={cfg.countDisplay.counterEnableVarType}
                       onChange={(e) => patch({ countDisplay: { ...cfg.countDisplay, counterEnableVarType: e.target.value as 'macro' | 'pcode' } })}
-                      className="px-2 py-1 text-xs border border-gray-600 rounded bg-gray-700 text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="px-2 py-1 text-xs border border-slate-300 rounded bg-slate-100 text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     >
                       <option value="macro">커스텀 매크로 (#)</option>
                       <option value="pcode">P코드 변수 (P)</option>
@@ -537,7 +537,7 @@ export function SchedulerConfig() {
               optional={false}
             />
             {!cfg.cycleStartAddr && (
-              <span className="text-xs text-red-400">미설정 시 스케줄러 START가 거부됩니다.</span>
+              <span className="text-xs text-red-700">미설정 시 스케줄러 START가 거부됩니다.</span>
             )}
           </FlowStep>
 
@@ -548,22 +548,22 @@ export function SchedulerConfig() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* preset-1 → 원사이클 스톱 ON */}
-            <div className="rounded-lg border border-yellow-700 bg-yellow-900/20 p-3">
-              <div className="text-sm font-semibold text-gray-100 mb-1">
+            <div className="rounded-lg border border-yellow-700 bg-amber-50 p-3">
+              <div className="text-sm font-semibold text-slate-900 mb-1">
                 count = preset - 1 → 원사이클 스톱 ON
               </div>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-slate-600">
                 마지막 1사이클 실행 후 CNC가 원사이클 스톱 상태로 자동 정지됩니다.<br />
                 사용 주소는 위 단계 7의 설정과 동일합니다.
               </p>
             </div>
 
             {/* 인터록 불만족 → 원사이클 스톱 ON */}
-            <div className="rounded-lg border border-red-700 bg-red-900/20 p-3">
-              <div className="text-sm font-semibold text-gray-100 mb-1">
+            <div className="rounded-lg border border-red-700 bg-red-50 p-3">
+              <div className="text-sm font-semibold text-slate-900 mb-1">
                 인터록 불만족 → 원사이클 스톱 ON
               </div>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-slate-600">
                 실행 중 인터록 조건이 불만족되면 원사이클 스톱 ON → 현재 사이클 완료 후 PAUSED.
               </p>
             </div>
@@ -578,10 +578,10 @@ export function SchedulerConfig() {
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-7 h-7 rounded-full bg-purple-500 flex items-center justify-center text-white text-xs font-bold">P2</div>
               <div className="flex-1">
-                <div className="font-semibold text-sm text-gray-100">
+                <div className="font-semibold text-sm text-slate-900">
                   path2 only 확인 메시지
                 </div>
-                <p className="text-xs text-gray-400 mt-0.5 mb-3">
+                <p className="text-xs text-slate-600 mt-0.5 mb-3">
                   행에 subProgramNo가 있고 확인 메시지 주소가 설정된 경우, 행 완료 후 path2를 1사이클 추가 실행합니다.<br />
                   <strong>확인 메시지 주소가 빈값이면 path2 only 시퀀스 전체 스킵됩니다.</strong>
                 </p>
@@ -606,12 +606,12 @@ export function SchedulerConfig() {
                     min={0}
                   />
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400 whitespace-nowrap">timeout 동작</span>
+                    <span className="text-xs text-slate-600 whitespace-nowrap">timeout 동작</span>
                     <select
                       value={cfg.path2OnlyTimeoutAction}
                       onChange={(e) => patch({ path2OnlyTimeoutAction: e.target.value as 'error' | 'skip' })}
-                      className="px-2 py-1 text-xs border border-gray-600 rounded
-                                 bg-gray-700 text-gray-100
+                      className="px-2 py-1 text-xs border border-slate-300 rounded
+                                 bg-slate-100 text-slate-900
                                  focus:outline-none focus:ring-1 focus:ring-blue-500"
                     >
                       <option value="error">error (행 CANCELLED)</option>
@@ -628,7 +628,7 @@ export function SchedulerConfig() {
           ───────────────────────────────────────────────── */}
           <SectionTitle>큐 설정</SectionTitle>
 
-          <div className="rounded-lg border border-gray-700 bg-gray-800 p-3">
+          <div className="rounded-lg border border-slate-200 bg-white p-3">
             <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
               <NumInput
                 label="최대 행 수"
@@ -636,7 +636,7 @@ export function SchedulerConfig() {
                 onChange={(v) => patch({ maxQueueSize: v })}
                 min={1}
               />
-              <span className="text-xs text-gray-400">큐에 등록할 수 있는 최대 행 수</span>
+              <span className="text-xs text-slate-600">큐에 등록할 수 있는 최대 행 수</span>
             </div>
           </div>
 
@@ -645,16 +645,16 @@ export function SchedulerConfig() {
           ───────────────────────────────────────────────── */}
           <SectionTitle>설정 요약</SectionTitle>
 
-          <div className="rounded-lg border border-gray-700 overflow-hidden">
+          <div className="rounded-lg border border-slate-200 overflow-hidden">
             <table className="w-full text-xs">
               <thead>
-                <tr className="bg-gray-700">
-                  <th className="text-left px-3 py-2 text-gray-300 font-medium w-1/3">항목</th>
-                  <th className="text-left px-3 py-2 text-gray-300 font-medium w-1/3">주소 / 값</th>
-                  <th className="text-left px-3 py-2 text-gray-300 font-medium">상태</th>
+                <tr className="bg-slate-100">
+                  <th className="text-left px-3 py-2 text-slate-700 font-medium w-1/3">항목</th>
+                  <th className="text-left px-3 py-2 text-slate-700 font-medium w-1/3">주소 / 값</th>
+                  <th className="text-left px-3 py-2 text-slate-700 font-medium">상태</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-700">
+              <tbody className="divide-y divide-slate-200">
                 {[
                   { label: '사이클 스타트 출력',        value: cfg.cycleStartAddr,          required: true  },
                   { label: 'M20 완료 신호',           value: cfg.m20Addr,                 required: true  },
@@ -670,20 +670,20 @@ export function SchedulerConfig() {
                   { label: 'path2 only 확인 주소',      value: cfg.path2OnlyConfirmAddr,    required: false },
                   { label: '최대 큐 행 수',              value: String(cfg.maxQueueSize),    required: false },
                 ].map((row) => (
-                  <tr key={row.label} className="hover:bg-gray-750">
-                    <td className="px-3 py-1.5 text-gray-300">{row.label}</td>
-                    <td className="px-3 py-1.5 font-mono text-gray-100">
-                      {row.value || <span className="text-gray-400 italic">미설정</span>}
+                  <tr key={row.label} className="hover:bg-slate-100">
+                    <td className="px-3 py-1.5 text-slate-700">{row.label}</td>
+                    <td className="px-3 py-1.5 font-mono text-slate-900">
+                      {row.value || <span className="text-slate-600 italic">미설정</span>}
                     </td>
                     <td className="px-3 py-1.5">
                       {row.required && !row.value ? (
                         <span className="text-red-500 font-medium">필수 — 스케줄러 비활성화</span>
                       ) : row.required && row.value ? (
-                        <span className="text-green-400">설정됨</span>
+                        <span className="text-green-800">설정됨</span>
                       ) : !row.value ? (
-                        <span className="text-gray-400">선택 스킵</span>
+                        <span className="text-slate-600">선택 스킵</span>
                       ) : (
-                        <span className="text-green-400">설정됨</span>
+                        <span className="text-green-800">설정됨</span>
                       )}
                     </td>
                   </tr>

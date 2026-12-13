@@ -43,7 +43,22 @@ it('normal API calls and refresh retries retain the tested role', async () => {
   expect(fetch.mock.calls[0][1].headers['X-Role-Test']).toBe('USER'); expect(fetch.mock.calls[2][1].headers['X-Role-Test']).toBe('USER');
   expect(auth.getState().user?.role).toBe('USER');
 });
-it('renders the selector and persistent recovery banner only for real HQ accounts', async () => {
+it('restores representative mode per tab without persisting real representative status', async () => {
+  let auth = await store();
+  auth.getState().setAuth(hq, 'token');
+  auth.getState().setTestRole('REPRESENTATIVE_ADMIN');
+  expect(auth.getState().user).toMatchObject({ role: 'ADMIN', actualRole: 'HQ_ENGINEER', isRepresentative: true });
+  expect(JSON.parse(local.getItem('auth-storage')!).state.user).toMatchObject({ role: 'HQ_ENGINEER', isRepresentative: false });
+  vi.resetModules(); auth = await store();
+  expect(auth.getState().testRole).toBe('REPRESENTATIVE_ADMIN');
+  expect(auth.getState().user?.isRepresentative).toBe(true);
+  auth.getState().setTestRole('ADMIN');
+  expect(auth.getState().user?.isRepresentative).toBe(false);
+  auth.getState().setTestRole('HQ_ENGINEER');
+  expect(auth.getState().testRole).toBeNull();
+});
+
+it('renders all four choices and keeps recovery in the sidebar selector', async () => {
   const auth = await store(); auth.getState().setAuth(hq, 'token');
   auth.getInitialState = auth.getState;
   const { createElement } = await import('react');
@@ -55,8 +70,9 @@ it('renders the selector and persistent recovery banner only for real HQ account
   const { RoleTestControl } = await import('../../web/src/components/RoleTestControl');
   expect(renderToString(createElement(RoleTestControl))).toContain('role-test-select');
   auth.getState().setTestRole('USER');
-  const banner = renderToString(createElement(RoleTestControl, { banner: true }));
-  expect(banner).toContain('일반 사용자'); expect(banner).toContain('본사 권한으로 복귀'); expect(banner).toContain('engineer');
+  const menu = renderToString(createElement(RoleTestControl));
+  for (const label of ['본사 엔지니어', '대표 관리자', '일반 관리자', '일반 작업자']) expect(menu).toContain(label);
+  expect(menu).not.toContain('본사 권한으로 복귀');
   auth.getState().logout(); auth.getState().setAuth({ ...hq, role: 'USER' }, 'token');
   expect(renderToString(createElement(RoleTestControl))).toBe('');
 });
