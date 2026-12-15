@@ -6,6 +6,7 @@ const angle = z.number().finite().min(-3600).max(3600);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const name = z.string().trim().min(1).max(80);
 const id = z.string().trim().min(1).max(100);
+const dimensionOffset = z.number().finite().min(-250).max(250);
 const point = z.tuple([coordinate, coordinate]);
 const side = z.enum(['north', 'east', 'south', 'west']);
 const part = z.object({
@@ -32,6 +33,7 @@ export const factoryStudioSchema = z.object({
     yaw: z.number().finite().min(-Math.PI).max(Math.PI),
     pitch: z.number().finite().min(-1.45).max(1.45),
     zoom: z.number().finite().min(.4).max(12),
+    offset: z.tuple([dimensionOffset, dimensionOffset, dimensionOffset]).optional(),
   }),
 }).superRefine((document, context) => {
   const assets = new Map(document.assets.map(asset => [asset.id, asset.kind]));

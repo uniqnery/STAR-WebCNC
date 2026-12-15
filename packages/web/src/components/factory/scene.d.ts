@@ -6,6 +6,7 @@ export interface SceneConfig {
   view: ViewPose;
   top: boolean;
   editable: boolean;
+  navigable?: boolean;
   editingParts?: boolean;
 
   bounds?: [number, number];

@@ -11,7 +11,7 @@ export interface Asset { id: string; name: string; kind: Kind; parts: Part[] }
 export interface Placement { id: string; asset: string; name: string; x: number; z: number; angle: number; deviceId?: string }
 export interface FloorLine { id: string; name: string; width: number; color: string; points: Point[] }
 export interface Column { id: string; name: string; shape: 'square' | 'round'; x: number; z: number; width: number; depth: number; height: number; color: string }
-export interface ViewPose { yaw: number; pitch: number; zoom: number }
+export interface ViewPose { yaw: number; pitch: number; zoom: number; offset?: [number, number, number] }
 export interface FactoryDocument {
   version: 1;
   revision: number;

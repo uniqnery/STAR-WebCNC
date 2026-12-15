@@ -72,7 +72,9 @@ export function createFactoryScene(host, callbacks) {
     camera.up.set(0, config.top ? 0 : 1, config.top ? -1 : 0);
     if (config.top) camera.position.set(0, distance, 0);
     else camera.position.set(distance * Math.sin(yaw) * Math.cos(pitch), distance * Math.sin(pitch), distance * Math.cos(yaw) * Math.cos(pitch));
-    camera.lookAt(0, config.top ? 0 : (config.bounds ? .6 : .8), 0);
+    const offset = new T.Vector3().fromArray(config.view.offset ?? [0,0,0]);
+    camera.position.add(offset);
+    camera.lookAt(offset.x, offset.y + (config.top ? 0 : (config.bounds ? .6 : .8)), offset.z);
     camera.left = -half * aspect; camera.right = half * aspect;
     camera.bottom = -half; camera.top = half;
     camera.near = .01; camera.far = Math.max(100, distance * 3);
@@ -220,17 +222,20 @@ export function createFactoryScene(host, callbacks) {
   }
   const canvas=renderer.domElement;
   function down(event) {
-    if(event.button!==0&&event.button!==1)return;
-    if(event.button===1 && (!config?.editable || config.top))return;
+    if(!config || (event.button!==0 && event.button!==1))return;
+    if(event.button===1 && (!(config.editable || config.navigable) || config.top))return;
     event.preventDefault();
     const origin=point(event);
     const multi=event.ctrlKey||event.shiftKey||event.metaKey;
     const ids=origin.id ? config.selected.includes(origin.id)?config.selected:[origin.id] : [];
-    pointer={button:event.button,origin,multi,start:[event.clientX,event.clientY],previous:[event.clientX,event.clientY],ids,dx:0,dz:0,moved:false};
+    const pan=event.button===0 && !multi && !config.drawing &&
+      (config.navigable || (config.editable && !origin.id));
+    pointer={button:event.button,origin,multi,pan,view:{...config.view},start:[event.clientX,event.clientY],
+      previous:[event.clientX,event.clientY],ids,dx:0,dz:0,moved:false};
     canvas.setPointerCapture(event.pointerId);
   }
   function move(event) {
-    if(!pointer || !config?.editable)return;
+    if(!pointer || !(config?.editable || config?.navigable))return;
     if(!pointer.moved && Math.hypot(event.clientX-pointer.start[0],event.clientY-pointer.start[1])<4)return;
     pointer.moved=true;
     if(pointer.button===1){
@@ -240,7 +245,21 @@ export function createFactoryScene(host, callbacks) {
       pointer.previous=[event.clientX,event.clientY];
       return;
     }
-    if(config.editingParts || config.drawing || pointer.multi || !pointer.origin.floor || !pointer.ids.length)return;
+    if(pointer.pan){
+      const unitsPerPixel=(camera.top-camera.bottom)/Math.max(1,canvas.clientHeight);
+      const horizontal=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
+      const vertical=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,1);
+      const deltaX=event.clientX-pointer.previous[0],deltaY=event.clientY-pointer.previous[1];
+      const offset=new T.Vector3().fromArray(pointer.view.offset ?? [0,0,0])
+        .addScaledVector(horizontal,-deltaX*unitsPerPixel)
+        .addScaledVector(vertical,deltaY*unitsPerPixel)
+        .clampScalar(-250,250);
+      pointer.view={...pointer.view,offset:offset.toArray()};
+      pointer.previous=[event.clientX,event.clientY];
+      callbacks.view(pointer.view);
+      return;
+    }
+    if(!config.editable || config.editingParts || config.drawing || pointer.multi || !pointer.origin.floor || !pointer.ids.length)return;
     const floor=point(event).floor;
     if(!floor)return;
     const dx=floor[0]-pointer.origin.floor[0], dz=floor[1]-pointer.origin.floor[1];
@@ -258,7 +277,7 @@ export function createFactoryScene(host, callbacks) {
     if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
   }
   function wheel(event){
-    if(!config?.editable)return;
+    if(!(config?.editable || config?.navigable))return;
     event.preventDefault();
     callbacks.view({...config.view,zoom:T.MathUtils.clamp(config.view.zoom*Math.exp(-event.deltaY*.002),.4,12)});
   }

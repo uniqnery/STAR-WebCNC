@@ -49,11 +49,13 @@ test('Factory Studio validates shared layouts, enforces editor role, and preserv
     const saved=await write('HQ_ENGINEER',document);
     expect(saved.status).toBe(200);
     expect((await saved.json()).data.revision).toBe(1);
-    const next={...document,revision:1};
+    const next={...document,revision:1,view:{...document.view,offset:[2,0,-1]}};
     const results=await Promise.all([write('HQ_ENGINEER',next),write('HQ_ENGINEER',next)]);
     expect(results.map(response=>response.status).sort()).toEqual([200,409]);
     const read=await fetch(url,{headers:{'X-Test-Role':'USER'}});
-    expect((await read.json()).data.revision).toBe(2);
+    const final=(await read.json()).data;
+    expect(final.revision).toBe(2);
+    expect(final.view.offset).toEqual([2,0,-1]);
     expect(values.get('factory.layout')).toBe('{"legacy":true}');
   }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });

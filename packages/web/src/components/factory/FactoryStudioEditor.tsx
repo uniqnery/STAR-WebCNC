@@ -312,7 +312,7 @@ function Editor() {
           {tool==='line'&&<button onClick={finishLine}>그리기 완료</button>}
         </>)}
         {canvas}
-        <p className="text-xs">왼쪽 클릭으로 선택 · Ctrl/Shift로 다중 선택 · 휠 버튼으로 회전 · 휠로 확대</p>
+        <p className="text-xs">빈 공간 드래그로 화면 이동 · 왼쪽 클릭으로 선택 · 휠 버튼으로 회전 · 휠로 확대</p>
       </section>
       <section className="factory-studio-panel">
         <h2>{modelMode?'모델 부품':'배치 목록'}</h2>
