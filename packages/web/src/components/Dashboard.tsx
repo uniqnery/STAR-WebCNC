@@ -1,6 +1,6 @@
 // Dashboard Component
 
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMachineStore } from '../stores/machineStore';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { machineApi, productionApi } from '../lib/api';
@@ -47,6 +47,25 @@ export function Dashboard() {
   const [productionDay, setProductionDay] = useState(() => dashboardDay(Date.now()));
   const todayProduction = production && dashboardDay(production.at) === productionDay ? production.data : null;
   const productionByMachine = useMemo(() => dashboardProductionByMachine(todayProduction), [todayProduction]);
+
+  const factoryRow = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const row = factoryRow.current;
+    if (!row) return;
+    const fitHeight = () => {
+      const top = row.getBoundingClientRect().top + window.scrollY;
+      row.style.setProperty('--factory-row-height', Math.max(400, window.innerHeight - top - 24) + 'px');
+    };
+    const observer = new ResizeObserver(fitHeight);
+    if (row.parentElement) observer.observe(row.parentElement);
+    window.addEventListener('resize', fitHeight);
+    fitHeight();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fitHeight);
+    };
+  }, [viewMode]);
 
   useEffect(() => {
     let cancelled = false, busy = false;
@@ -200,13 +219,13 @@ export function Dashboard() {
           <CardView machines={machines} onSelectMachine={openMachine} productionByMachine={productionByMachine} />
         </>
       ) : (
-        <div className="grid min-w-0 gap-3 lg:min-h-[34rem] lg:grid-cols-3">
-          <div className="order-2 min-w-0 lg:order-1 lg:col-span-2">
+        <div ref={factoryRow} className="grid min-w-0 gap-3 lg:h-[var(--factory-row-height,34rem)] lg:grid-cols-3 lg:grid-rows-1">
+          <div className="order-2 min-w-0 lg:order-1 lg:col-span-2 lg:min-h-0">
             <Suspense fallback={<p>3D 배치를 불러오는 중입니다.</p>}>
               <FactoryDashboard machines={liveMachines} onSelect={openMachine} />
             </Suspense>
           </div>
-          <div className="order-1 min-w-0 lg:order-2 lg:[&>section]:h-full">
+          <div className="order-1 min-w-0 lg:order-2 lg:min-h-0 lg:[&>section]:flex lg:[&>section]:h-full lg:[&>section]:flex-col lg:[&>section>div]:min-h-0 lg:[&>section>div]:max-h-none">
             <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} />
           </div>
         </div>

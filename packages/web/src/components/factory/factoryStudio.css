@@ -25,3 +25,5 @@
 @media(max-width:1050px){.factory-studio-grid{grid-template-columns:1fr 1fr}.factory-studio-center{grid-column:1/-1;grid-row:1}}
 @media(max-width:550px){.factory-studio-grid{grid-template-columns:1fr}.factory-studio-viewport{height:300px}}
 .factory-studio-view-reset{border:1px solid #b9c8da;border-radius:5px;padding:.25rem .55rem;font-size:.8rem;font-weight:500}
+
+@media(min-width:1024px){.factory-studio-board>.factory-studio-viewport{height:auto;flex:1 1 0}}

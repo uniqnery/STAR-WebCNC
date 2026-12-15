@@ -78,6 +78,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   const paint = [];
   const effects = [];
   let config;
+  const factoryBounds = new T.Box3();
   let pointer;
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
@@ -88,7 +89,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
     const aspect = width / height;
     const bounds = config.bounds ?? [config.factory.width / 1000, config.factory.depth / 1000];
     const radius = Math.max(1.2, Math.hypot(...bounds) / 2);
-    const half = radius * 1.05 / Math.min(1, aspect) / config.view.zoom;
+    let half = radius * 1.05 / Math.min(1, aspect) / config.view.zoom;
     const { yaw, pitch } = config.view;
     const distance = Math.max(12, radius * 4);
     camera.up.set(0, config.top ? 0 : 1, config.top ? -1 : 0);
@@ -97,6 +98,26 @@ export function createFactoryScene(host, callbacks, premium=false) {
     const offset = new T.Vector3().fromArray(config.view.offset ?? [0,0,0]);
     camera.position.add(offset);
     camera.lookAt(offset.x, offset.y + (config.top ? 0 : (config.bounds ? .6 : .8)), offset.z);
+    const desktop = premium && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches;
+    if (desktop && !factoryBounds.isEmpty()) {
+      camera.updateMatrixWorld(true);
+      const screen = new T.Box2();
+      const point = new T.Vector3();
+      for (const x of [factoryBounds.min.x, factoryBounds.max.x]) {
+        for (const y of [factoryBounds.min.y, factoryBounds.max.y]) {
+          for (const z of [factoryBounds.min.z, factoryBounds.max.z]) {
+            point.set(x,y,z).applyMatrix4(camera.matrixWorldInverse);
+            screen.expandByPoint(point);
+          }
+        }
+      }
+      const center = screen.getCenter(new T.Vector2());
+      const size = screen.getSize(new T.Vector2());
+      half = Math.max(size.y, size.x / aspect) * .55;
+      camera.translateX(center.x);
+      camera.translateY(center.y);
+      camera.updateMatrixWorld(true);
+    }
     camera.left = -half * aspect; camera.right = half * aspect;
     camera.bottom = -half; camera.top = half;
     camera.near = .01; camera.far = Math.max(100, distance * 3);
@@ -252,6 +273,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
         group.traverse(object=>{if(object.isMesh && object!==contact)object.layers.enable(3);});
       }
     }
+    if(premium)factoryBounds.setFromObject(world);
     scene.background = new T.Color(premium ? 0x111a29 : dark ? 0x182235 : 0xe8edf5);
     update(next);
   }
