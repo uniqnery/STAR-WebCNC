@@ -221,6 +221,7 @@ app.use(cors({
   },
   credentials: true,
 }));
+app.use('/api/settings/factory-studio', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
 
