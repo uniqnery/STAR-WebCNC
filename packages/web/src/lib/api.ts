@@ -1,4 +1,3 @@
-import type { FactoryDocument } from '../components/factory/types';
 // API Client
 
 import { useAuthStore } from '../stores/authStore';
@@ -767,9 +766,4 @@ export const diagnosticsApi = {
     }>(`/api/commands/${machineId}?wait=true&timeout=5000`, {
       command: 'PING',
     }),
-};
-
-export const factoryStudioApi = {
-  get: () => api.get<FactoryDocument | null>('/api/settings/factory-studio'),
-  save: (document: FactoryDocument) => api.put<FactoryDocument>('/api/settings/factory-studio', document),
 };

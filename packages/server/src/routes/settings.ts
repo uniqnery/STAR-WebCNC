@@ -10,8 +10,6 @@ import { INITIAL_OPERATOR_CODE } from '../auth/companyRegistration';
 import { asyncHandler } from '../middleware/error';
 import { CONTROL_LOCK_DURATION_KEY, getControlLockDuration, isControlLockDuration } from '../lib/controlLockSettings';
 
-import { factoryStudioSchema } from '../lib/factoryStudioSchema';
-
 const router = Router();
 
 const screenThemeKey = (userId: string) => `account.screenTheme.${userId}`;
@@ -182,48 +180,5 @@ router.put('/factory-layout', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']
     return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: '레이아웃 저장 실패' } });
   }
 });
-
-const STUDIO_KEY = 'factory.studio.v1';
-
-router.get('/factory-studio', authenticate, asyncHandler(async (_req, res) => {
-  const row = await prisma.globalSetting.findUnique({ where: { key: STUDIO_KEY } });
-  res.json({ success: true, data: row ? factoryStudioSchema.parse(typeof row.value === 'string' ? JSON.parse(row.value) : row.value) : null });
-}));
-
-router.put('/factory-studio', authenticate, requireRole(['HQ_ENGINEER']), asyncHandler(async (req, res) => {
-  const parsed = factoryStudioSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, error: { code: 'INVALID_LAYOUT', message: parsed.error.issues[0]?.message } });
-    return;
-  }
-  const row = await prisma.globalSetting.findUnique({ where: { key: STUDIO_KEY } });
-  const previous = row ? factoryStudioSchema.parse(typeof row.value === 'string' ? JSON.parse(row.value) : row.value) : null;
-  const conflict = () => res.status(409).json({
-    success: false, error: { code: 'LAYOUT_CHANGED', message: '다른 편집자가 변경했습니다. 저장본을 다시 열어 주세요.' },
-  });
-  if ((previous?.revision ?? 0) !== parsed.data.revision) { conflict(); return; }
-  const deviceIds = parsed.data.factory.placements.flatMap(item => item.deviceId ? [item.deviceId] : []);
-  if (deviceIds.length) {
-    const count = await prisma.machine.count({ where: { isActive: true, machineId: { in: deviceIds } } });
-    if (count !== deviceIds.length) {
-      res.status(400).json({ success: false, error: { code: 'UNKNOWN_MACHINE', message: '등록된 설비만 연결할 수 있습니다.' } });
-      return;
-    }
-  }
-  const saved = { ...parsed.data, revision: parsed.data.revision + 1 };
-  const record = { value: JSON.stringify(saved), updatedBy: req.user!.username };
-  if (row) {
-    if (typeof row.value !== 'string') throw new Error('Unexpected Factory Studio storage format');
-    const result = await prisma.globalSetting.updateMany({ where: { key: STUDIO_KEY, value: { equals: row.value } }, data: record });
-    if (!result.count) { conflict(); return; }
-  } else {
-    try { await prisma.globalSetting.create({ data: { key: STUDIO_KEY, ...record } }); }
-    catch (error) {
-      if (typeof error === 'object' && error && 'code' in error && error.code === 'P2002') { conflict(); return; }
-      throw error;
-    }
-  }
-  res.json({ success: true, data: saved });
-}));
 
 export default router;

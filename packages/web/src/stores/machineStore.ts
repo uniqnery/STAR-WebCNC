@@ -330,7 +330,6 @@ interface MachineState {
   machines: Machine[];
   selectedMachineId: string | null;
   telemetryMap: Record<string, TelemetryData>;
-  telemetryReceivedAt: Record<string, number>;
   dailyRunRates: Record<string, DailyRunSummary>;
   setDailyRunRates: (items: DailyRunSummary[]) => void;
   activeAlarms: Record<string, Alarm[]>;
@@ -517,7 +516,6 @@ export const useMachineStore = create<MachineState>((set, get) => ({
   machines: loadMachines() ?? [],
   selectedMachineId: null,
   telemetryMap: {},
-  telemetryReceivedAt: {},
   dailyRunRates: {},
   setDailyRunRates: (items) => set({ dailyRunRates: Object.fromEntries(items.map(item => [item.machineId, item])) }),
   activeAlarms: {},
@@ -576,7 +574,6 @@ export const useMachineStore = create<MachineState>((set, get) => ({
           }
         : data;
       return {
-        telemetryReceivedAt: { ...state.telemetryReceivedAt, [machineId]: Date.now() },
         telemetryMap: {
           ...state.telemetryMap,
           [machineId]: merged,
@@ -896,7 +893,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
       });
 
     const cleanupDisconnect = wsClient.onDisconnect(() => {
-      set({ wsConnected: false, telemetryReceivedAt: {} });
+      set({ wsConnected: false });
     });
 
     const cleanupMessage = wsClient.onMessage((msg) => {
@@ -1127,7 +1124,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
 
   destroyWebSocket: () => {
     wsClient.disconnect();
-    set({ wsConnected: false, telemetryReceivedAt: {} });
+    set({ wsConnected: false });
   },
 }));
 

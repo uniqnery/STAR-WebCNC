@@ -1,4 +1,4 @@
-import { useEffect, Component, ReactNode, useState, lazy, Suspense } from 'react';
+import { useEffect, Component, ReactNode, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { canViewAuditLog, useAuthStore } from './stores/authStore';
 import { useFeatureStore } from './stores/featureStore';
@@ -22,7 +22,6 @@ import { Settings } from './pages/Settings';
 import { AccountSettings } from './pages/AccountSettings';
 import { InstallationSettings } from './pages/InstallationSettings';
 import { TemplateEditor } from './pages/TemplateEditor';
-const FactoryStudioEditor = lazy(() => import('./components/factory/FactoryStudioEditor').then(module => ({ default: module.FactoryStudioEditor })));
 import { PanelEditor } from './pages/PanelEditor';
 import { MachineAdmin } from './pages/MachineAdmin';
 import { InterlockEditor } from './pages/InterlockEditor';
@@ -371,9 +370,6 @@ function App() {
         }
       />
 
-      <Route path="/admin/templates/factory-studio" element={
-        <ProtectedRoute><Suspense fallback={<p className="p-6">Factory Studio를 불러오는 중입니다.</p>}><FactoryStudioEditor /></Suspense></ProtectedRoute>
-      } />
       <Route
         path="/admin/panel-editor"
         element={
