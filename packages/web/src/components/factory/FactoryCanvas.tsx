@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createFactoryScene, type SceneConfig } from './scene';
 import type { Point, ViewPose } from './types';
 import './factoryStudio.css';
 
 interface Props extends SceneConfig {
   premium?: boolean;
+  fallback?: ReactNode;
   hoverLabels?: Record<string, string>;
   onView?: (view: ViewPose) => void;
   onPick?: (id: string | null, multi: boolean, floor: Point | null) => void;
@@ -34,7 +36,7 @@ export function FactoryCanvas(props: Props) {
   useEffect(() => { scene.current?.update(latest.current); }, [props.view,props.signals,props.top,props.selected,props.drawing,props.bounds,props.navigable]);
   return <div className={`factory-studio-viewport ${props.editable ? 'factory-studio-interactive' : ''}${hoverLabel ? ' factory-studio-has-hover' : ''}`} ref={host} aria-label="3D 공장 배치">
     {hoverLabel && <span className="factory-studio-machine-hover">{hoverLabel}</span>}
-    {failed && <p role="status">이 환경에서 3D를 표시할 수 없습니다. 설비 목록에서 상세보기를 열 수 있습니다.</p>}
+    {failed && <><p role="status">이 환경에서 3D를 표시할 수 없습니다. 설비 목록에서 상세보기를 열 수 있습니다.</p>{props.fallback}</>}
   </div>;
 }
 

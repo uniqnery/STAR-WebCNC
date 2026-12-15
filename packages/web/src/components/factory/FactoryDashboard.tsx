@@ -4,14 +4,13 @@ import { getStatusFromTelemetry } from '../../lib/machineUtils';
 import { useMachineStore } from '../../stores/machineStore';
 import type { Machine } from '../../stores/machineStore';
 import { FactoryCanvas, useFactoryDark } from './FactoryCanvas';
-import type { FactoryDocument, Signal, ViewPose } from './types';
+import type { FactoryDocument, Signal } from './types';
 
 export function FactoryDashboard({ machines, onSelect }: {
   machines: Machine[];
   onSelect: (machineId: string) => void;
 }) {
   const [document,setDocument]=useState<FactoryDocument|null>(null);
-  const [view,setView]=useState<ViewPose>();
   const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
   const dark=useFactoryDark();
   const telemetry=useMachineStore(state=>state.telemetryMap);
@@ -52,19 +51,14 @@ export function FactoryDashboard({ machines, onSelect }: {
     if(device && byId.has(device))onSelect(device);
   };
   return <section className="factory-studio-board" aria-label="3D 공장 현황">
-    <div className="factory-studio-heading"><h2>3D 공장 배치</h2>
-      <button className="factory-studio-view-reset" type="button" onClick={()=>setView(undefined)}>기본 시점</button>
-    </div>
-    <FactoryCanvas factory={document.factory} assets={document.assets} view={view ?? document.view}
-      dark={dark} signals={signals} selected={[]} top={false} editable={false} premium navigable hoverLabels={hoverLabels} onView={setView} onPick={openPlacement}/>
-    <div className="factory-studio-jumps" aria-label="설비 상세보기">
-      {document.factory.placements.flatMap(placement=>{
-        const machine=placement.deviceId && byId.get(placement.deviceId);
-        const state=placement.deviceId?signals[placement.deviceId] ?? 'offline':'offline';
-        const label={running:'가동 중',idle:'대기',alarm:'알람',offline:'오프라인'}[state];
-        return machine?[<button key={placement.id} type="button" title={label} aria-label={machine.name+' · '+label}
-          onClick={()=>onSelect(machine.machineId)}>{machine.name}</button>]:[];
-      })}
-    </div>
+    <div className="factory-studio-heading"><h2>3D 공장 배치</h2></div>
+    <FactoryCanvas factory={document.factory} assets={document.assets} view={document.view}
+      dark={dark} signals={signals} selected={[]} top={false} editable={false} premium hoverLabels={hoverLabels} onPick={openPlacement}
+      fallback={<div className="factory-studio-jumps" aria-label="설비 상세보기">
+        {document.factory.placements.flatMap(placement=>{
+          const machine=placement.deviceId && byId.get(placement.deviceId);
+          return machine ? [<button key={placement.id} type="button" onClick={()=>onSelect(machine.machineId)}>{machine.name}</button>] : [];
+        })}
+      </div>}/>
   </section>;
 }

@@ -201,13 +201,13 @@ export function Dashboard() {
         </>
       ) : (
         <div className="grid min-w-0 gap-3 lg:min-h-[34rem] lg:grid-cols-3">
-          <div className="min-w-0 lg:[&>section]:h-full">
-            <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} />
-          </div>
-          <div className="min-w-0 lg:col-span-2">
+          <div className="order-2 min-w-0 lg:order-1 lg:col-span-2">
             <Suspense fallback={<p>3D 배치를 불러오는 중입니다.</p>}>
               <FactoryDashboard machines={liveMachines} onSelect={openMachine} />
             </Suspense>
+          </div>
+          <div className="order-1 min-w-0 lg:order-2 lg:[&>section]:h-full">
+            <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} />
           </div>
         </div>
       )}

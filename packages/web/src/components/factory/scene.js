@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createPremiumLab } from './premiumRenderer';
 
 const lights = { running: 0x36e581, idle: 0xffc33c, alarm: 0xff4b58 };
+const premiumLights = { running: 0x149c48, idle: 0xe09712, alarm: 0xd52235 };
 const selectedColor = new T.Color(0xffb441);
 const radians = T.MathUtils.degToRad;
 
@@ -196,6 +197,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
       });
       const lens=mesh(tower,new T.CylinderGeometry(.12,.12,.125,16),0xffffff);
       lens.position.y=.237;
+      if(premium)lens.material.toneMapped=false;
       lens.userData.pick=key;
       const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,opacity:premium?.16:.93,depthWrite:false,toneMapped:false}));
       halo.position.y=.237;halo.scale.set(.91,.91,1);tower.add(halo);
@@ -259,11 +261,11 @@ export function createFactoryScene(host, callbacks, premium=false) {
       const state=config.signals[effect.device] ?? 'offline';
       if(effect.window) effect.window.material=state==='offline'?effect.unlit:litWindow;
       else {
-        const color=lights[state];
+        const color=(premium?premiumLights:lights)[state];
         effect.unlit.visible=color===undefined;effect.lens.visible=effect.halo.visible=color!==undefined;
         if(color!==undefined){
           effect.lens.material.color.setHex(color);effect.lens.material.emissive.setHex(color);
-          effect.lens.material.emissiveIntensity=premium?.9:2.25;effect.halo.material.color.setHex(color);
+          effect.lens.material.emissiveIntensity=premium?.34:2.25;effect.halo.material.color.setHex(color);
         }
       }
     }
@@ -288,7 +290,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   }
   const canvas=renderer.domElement;
   function down(event) {
-    if(!config || (event.button!==0 && event.button!==1))return;
+    if(!config || !event.isPrimary || (event.button!==0 && event.button!==1))return;
     if(event.button===1 && (!(config.editable || config.navigable) || config.top))return;
     event.preventDefault();
     clearHover();
@@ -306,9 +308,9 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if(config && callbacks.hover && !event.buttons && event.pointerType==='mouse')callbacks.hover(point(event).id);
       return;
     }
-    if(!(config?.editable || config?.navigable))return;
     if(!pointer.moved && Math.hypot(event.clientX-pointer.start[0],event.clientY-pointer.start[1])<4)return;
     pointer.moved=true;
+    if(!(config?.editable || config?.navigable))return;
     if(pointer.button===1){
       const yaw=config.view.yaw-(event.clientX-pointer.previous[0])*.01;
       const pitch=T.MathUtils.clamp(config.view.pitch+(event.clientY-pointer.previous[1])*.01,-1.4,1.4);
