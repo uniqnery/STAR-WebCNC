@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 // Template Editor - 숨김 경로 관리 도구 (/admin/templates)
 // HQ_ENGINEER 전용: 장비 템플릿 작성/편집/Import/Export
 
@@ -984,6 +985,7 @@ export function TemplateEditor() {
         <div className="p-3 border-b border-slate-200">
           <h2 className="text-sm font-bold text-slate-800">Template Editor</h2>
           <p className="text-[10px] text-gray-500 mt-0.5">장비 템플릿 관리</p>
+          <Link to="/admin/templates/factory-studio" className="mt-2 block rounded border border-slate-200 px-2 py-1 text-xs">Factory Studio</Link>
         </div>
 
         {/* Template list */}

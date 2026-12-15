@@ -1,6 +1,6 @@
 // Dashboard Component
 
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useMachineStore } from '../stores/machineStore';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { machineApi, productionApi } from '../lib/api';
@@ -8,7 +8,7 @@ import { parsePopData, type PopData } from '../lib/popData';
 import { dashboardDay, dashboardProductionByMachine } from '../lib/dashboardProduction';
 import { DashboardProductionSummary } from './DashboardProductionSummary';
 import { CardView } from './CardView';
-import { FactoryView } from './FactoryView';
+const FactoryDashboard = lazy(() => import('./factory/FactoryDashboard').then(module => ({ default: module.FactoryDashboard })));
 import { MachineDetail } from './MachineDetail';
 import { ProductionItemTable } from './pop/MachineProductionOverview';
 import { groupProductionItems } from '../lib/productionItems';
@@ -16,11 +16,11 @@ import { calculateMachineStats } from '../lib/machineUtils';
 
 type ViewMode = 'card' | 'factory';
 
-const VIEW_MODE_KEY = 'star-webcnc-dashboard-view-mode';
+const VIEW_MODE_KEY = 'star-webcnc-dashboard-view-mode-v3';
 
 export function Dashboard() {
   const [viewMode, setViewModeState] = useState<ViewMode>(() => {
-    return (localStorage.getItem(VIEW_MODE_KEY) as ViewMode) || 'card';
+    return localStorage.getItem(VIEW_MODE_KEY) === 'card' ? 'card' : 'factory';
   });
 
   const setViewMode = (mode: ViewMode) => {
@@ -30,7 +30,7 @@ export function Dashboard() {
 
   const {
     machines,
-    selectedMachineId,
+
     isLoading,
     error,
     fetchMachines,
@@ -173,7 +173,7 @@ export function Dashboard() {
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
               }`}
             >
-              레이아웃뷰
+              3D 배치
             </button>
           </div>
 
@@ -194,19 +194,21 @@ export function Dashboard() {
       {/* Summary Cards */}
       <DashboardProductionSummary data={todayProduction} stats={stats}
         updatedAt={todayProduction ? production?.at ?? null : null} error={productionError} />
-      <div className="mb-4"><ProductionItemTable rows={itemRows} today loaded={!!todayProduction} /></div>
-
-      {/* Main Content - View Based */}
       {viewMode === 'card' ? (
-        <CardView machines={machines} onSelectMachine={openMachine} productionByMachine={productionByMachine} />
+        <>
+          <div className="mb-4"><ProductionItemTable rows={itemRows} today loaded={!!todayProduction} /></div>
+          <CardView machines={machines} onSelectMachine={openMachine} productionByMachine={productionByMachine} />
+        </>
       ) : (
-        <div className="lg:h-[min(68vh,52rem)] lg:min-h-[26rem]">
-          <FactoryView
-            machines={machines}
-            onSelectMachine={openMachine}
-            selectedMachineId={selectedMachineId}
-            productionByMachine={productionByMachine}
-          />
+        <div className="grid min-w-0 gap-3 lg:min-h-[34rem] lg:grid-cols-3">
+          <div className="min-w-0 lg:[&>section]:h-full">
+            <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} />
+          </div>
+          <div className="min-w-0 lg:col-span-2">
+            <Suspense fallback={<p>3D 배치를 불러오는 중입니다.</p>}>
+              <FactoryDashboard machines={liveMachines} onSelect={openMachine} />
+            </Suspense>
+          </div>
         </div>
       )}
       {detailMachineId && <MachineDetail key={detailMachineId} machineId={detailMachineId}
