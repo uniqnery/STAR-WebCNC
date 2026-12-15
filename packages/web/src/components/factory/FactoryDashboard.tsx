@@ -34,6 +34,13 @@ export function FactoryDashboard({ machines, onSelect }: {
   if(status==='error')return <p className="factory-studio-empty" role="alert">공장 배치를 불러오지 못했습니다.</p>;
   if(!document)return <p className="factory-studio-empty">저장된 3D 공장 배치가 없습니다.</p>;
   const byId=new Map(machines.map(machine=>[machine.machineId,machine]));
+  const hoverLabels=Object.fromEntries(document.factory.placements.flatMap(placement=>{
+    const machine=placement.deviceId && byId.get(placement.deviceId);
+    if(!machine)return [];
+    const label=machine.modelName && !machine.name.includes(machine.modelName)
+      ? machine.name+' · '+machine.modelName : machine.name;
+    return [[placement.id,label.includes(machine.machineId)?label:label+' · '+machine.machineId]];
+  }));
   const now=Math.max(clock,Date.now());
   const signals:Record<string,Signal>=Object.fromEntries(machines.map(machine=>{
     const id=machine.machineId;
@@ -49,7 +56,7 @@ export function FactoryDashboard({ machines, onSelect }: {
       <button className="factory-studio-view-reset" type="button" onClick={()=>setView(undefined)}>기본 시점</button>
     </div>
     <FactoryCanvas factory={document.factory} assets={document.assets} view={view ?? document.view}
-      dark={dark} signals={signals} selected={[]} top={false} editable={false} navigable onView={setView} onPick={openPlacement}/>
+      dark={dark} signals={signals} selected={[]} top={false} editable={false} navigable hoverLabels={hoverLabels} onView={setView} onPick={openPlacement}/>
     <div className="factory-studio-jumps" aria-label="설비 상세보기">
       {document.factory.placements.flatMap(placement=>{
         const machine=placement.deviceId && byId.get(placement.deviceId);

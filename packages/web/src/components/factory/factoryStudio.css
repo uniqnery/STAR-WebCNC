@@ -4,6 +4,8 @@
 .factory-studio-heading{display:flex;justify-content:space-between;align-items:center;padding:.75rem 1rem;font-weight:650}
 .factory-studio-viewport{height:clamp(260px,57vh,660px);min-height:0;min-width:0;overflow:hidden;position:relative;touch-action:pan-y}.factory-studio-interactive{touch-action:none}
 .factory-studio-viewport canvas{display:block}
+.factory-studio-has-hover canvas{cursor:pointer}
+.factory-studio-machine-hover{position:absolute;top:12px;left:12px;max-width:calc(100% - 24px);padding:6px 10px;border-radius:6px;background:#10294c;color:#fff;font-size:.8125rem;font-weight:600;pointer-events:none}
 .factory-studio-viewport p,.factory-studio-empty{padding:1rem}
 .factory-studio-jumps,.factory-studio-actions{display:flex;flex-wrap:wrap;gap:.45rem;padding:.55rem}
 .factory-studio-editor{padding:1rem;color:var(--operator-ink)}

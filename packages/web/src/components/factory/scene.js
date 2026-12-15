@@ -225,6 +225,7 @@ export function createFactoryScene(host, callbacks) {
     if(!config || (event.button!==0 && event.button!==1))return;
     if(event.button===1 && (!(config.editable || config.navigable) || config.top))return;
     event.preventDefault();
+    clearHover();
     const origin=point(event);
     const multi=event.ctrlKey||event.shiftKey||event.metaKey;
     const ids=origin.id ? config.selected.includes(origin.id)?config.selected:[origin.id] : [];
@@ -235,7 +236,11 @@ export function createFactoryScene(host, callbacks) {
     canvas.setPointerCapture(event.pointerId);
   }
   function move(event) {
-    if(!pointer || !(config?.editable || config?.navigable))return;
+    if(!pointer){
+      if(config && callbacks.hover && !event.buttons && event.pointerType==='mouse')callbacks.hover(point(event).id);
+      return;
+    }
+    if(!(config?.editable || config?.navigable))return;
     if(!pointer.moved && Math.hypot(event.clientX-pointer.start[0],event.clientY-pointer.start[1])<4)return;
     pointer.moved=true;
     if(pointer.button===1){
@@ -279,10 +284,13 @@ export function createFactoryScene(host, callbacks) {
   function wheel(event){
     if(!(config?.editable || config?.navigable))return;
     event.preventDefault();
+    clearHover();
     callbacks.view({...config.view,zoom:T.MathUtils.clamp(config.view.zoom*Math.exp(-event.deltaY*.002),.4,12)});
   }
   const aux=event=>{if(event.button===1)event.preventDefault();};
-  const cancel=()=>{if(pointer){pointer=null;build(config);}};
+  const clearHover=()=>callbacks.hover?.(null);
+  const cancel=()=>{clearHover();if(pointer){pointer=null;build(config);}};
+  canvas.addEventListener('pointerleave',clearHover);
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);
   canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);
   canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('auxclick',aux);
