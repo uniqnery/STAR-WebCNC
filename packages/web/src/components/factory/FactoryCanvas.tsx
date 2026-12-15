@@ -4,6 +4,7 @@ import type { Point, ViewPose } from './types';
 import './factoryStudio.css';
 
 interface Props extends SceneConfig {
+  premium?: boolean;
   hoverLabels?: Record<string, string>;
   onView?: (view: ViewPose) => void;
   onPick?: (id: string | null, multi: boolean, floor: Point | null) => void;
@@ -25,7 +26,7 @@ export function FactoryCanvas(props: Props) {
         view: next => latest.current.onView?.(next),
         pick: (id,multi,point) => latest.current.onPick?.(id,multi,point),
         move: (ids,dx,dz) => latest.current.onMove?.(ids,dx,dz),
-      });
+      },props.premium);
     } catch { setFailed(true); }
     return () => { scene.current?.dispose(); scene.current=undefined; };
   }, []);

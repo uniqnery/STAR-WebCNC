@@ -19,7 +19,7 @@ export function createFactoryScene(host: HTMLElement, callbacks: {
   view: (view: ViewPose) => void;
   pick: (id: string | null, multi: boolean, floor: Point | null) => void;
   move: (ids: string[], dx: number, dz: number) => void;
-}): {
+}, premium?: boolean): {
   build: (config: SceneConfig) => void;
   update: (config: SceneConfig) => void;
   dispose: () => void;

@@ -56,7 +56,7 @@ export function FactoryDashboard({ machines, onSelect }: {
       <button className="factory-studio-view-reset" type="button" onClick={()=>setView(undefined)}>기본 시점</button>
     </div>
     <FactoryCanvas factory={document.factory} assets={document.assets} view={view ?? document.view}
-      dark={dark} signals={signals} selected={[]} top={false} editable={false} navigable hoverLabels={hoverLabels} onView={setView} onPick={openPlacement}/>
+      dark={dark} signals={signals} selected={[]} top={false} editable={false} premium navigable hoverLabels={hoverLabels} onView={setView} onPick={openPlacement}/>
     <div className="factory-studio-jumps" aria-label="설비 상세보기">
       {document.factory.placements.flatMap(placement=>{
         const machine=placement.deviceId && byId.get(placement.deviceId);

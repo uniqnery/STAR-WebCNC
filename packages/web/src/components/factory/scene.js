@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createPremiumLab } from './premiumRenderer';
 
 const lights = { running: 0x36e581, idle: 0xffc33c, alarm: 0xff4b58 };
 const selectedColor = new T.Color(0xffb441);
@@ -14,7 +15,7 @@ function texture(draw, width = 256, height = 160) {
   return result;
 }
 
-export function createFactoryScene(host, callbacks) {
+export function createFactoryScene(host, callbacks, premium=false) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   host.append(renderer.domElement);
@@ -22,10 +23,30 @@ export function createFactoryScene(host, callbacks) {
   const camera = new T.OrthographicCamera();
   const world = new T.Group();
   scene.add(world);
-  scene.add(new T.HemisphereLight(0xffffff, 0x657183, 1.5));
-  const sun = new T.DirectionalLight(0xffffff, 2);
+  const fill = new T.HemisphereLight(0xffffff, premium ? 0x9eafc3 : 0x657183, premium ? .84 : 1.5);
+  scene.add(fill);
+  const sun = new T.DirectionalLight(0xffffff, premium ? 2.6 : 2);
   sun.position.set(-7, 10, 12);
   scene.add(sun);
+  const contactTexture = premium ? texture((ink,w,h) => {
+    const shade=ink.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
+    shade.addColorStop(0,'rgba(10,18,30,.54)');
+    shade.addColorStop(.52,'rgba(10,18,30,.34)');
+    shade.addColorStop(1,'rgba(10,18,30,0)');
+    ink.fillStyle=shade;
+    ink.fillRect(0,0,w,h);
+  },128,128) : null;
+  const premiumRenderer = premium ? createPremiumLab(renderer,scene,camera,[fill,sun],contactTexture) : null;
+  if(premium){
+    renderer.toneMapping=T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.08;
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=T.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate=false;
+    sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.normalBias=.012;
+  }
 
   const badge = texture((ink) => {
     ink.fillStyle = '#fff';
@@ -79,8 +100,21 @@ export function createFactoryScene(host, callbacks) {
     camera.bottom = -half; camera.top = half;
     camera.near = .01; camera.far = Math.max(100, distance * 3);
     camera.updateProjectionMatrix();
-    if (renderer.domElement.clientWidth !== width || renderer.domElement.clientHeight !== height) renderer.setSize(width, height);
-    renderer.render(scene, camera);
+    if(premiumRenderer){
+      const mobile=window.matchMedia('(pointer: coarse)').matches || width<580;
+      const crowded=config.factory.placements.length>30;
+      premiumRenderer.render({
+        environmentStrength:.55,
+        reflection:crowded?0:mobile?.095:.22,
+        blur:3.5,
+        resolution:mobile?192:512,
+        aoStrength:mobile || crowded?0:.34,
+        pixelRatio:Math.min(window.devicePixelRatio,mobile?1:1.5),
+      },width,height);
+    }else{
+      if(renderer.domElement.clientWidth!==width || renderer.domElement.clientHeight!==height)renderer.setSize(width,height);
+      renderer.render(scene,camera);
+    }
   }
 
   function disposeWorld() {
@@ -110,7 +144,17 @@ export function createFactoryScene(host, callbacks) {
     const { factory, assets, dark, editingParts } = config;
     if (!editingParts) {
       const w = factory.width / 1000, d = factory.depth / 1000;
-      box(world, factory.floorColors[dark ? 'dark' : 'light'] ?? (dark ? '#526780' : '#e0e7ef'), w, .12, d, 0, -.06, 0);
+      const floor = box(world, premium ? (factory.floorColors.dark ?? '#414a56') :
+        (factory.floorColors[dark ? 'dark' : 'light'] ?? (dark ? '#526780' : '#e0e7ef')), w, .12, d, 0, -.06, 0);
+      if(premiumRenderer){
+        floor.receiveShadow=true;
+        premiumRenderer.resizeFloor(w,d);
+        const radius=Math.max(3,Math.hypot(w,d)/2);
+        sun.position.set(-radius*.45,radius*.86,radius*.63);
+        Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,far:radius*3});
+        sun.shadow.camera.updateProjectionMatrix();
+        renderer.shadowMap.needsUpdate=true;
+      }
       for (const side of factory.wall?.sides ?? []) {
         const horizontal = side === 'north' || side === 'south';
         const sign = side === 'north' || side === 'west' ? -1 : 1;
@@ -153,7 +197,7 @@ export function createFactoryScene(host, callbacks) {
       const lens=mesh(tower,new T.CylinderGeometry(.12,.12,.125,16),0xffffff);
       lens.position.y=.237;
       lens.userData.pick=key;
-      const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,opacity:.93,depthWrite:false,toneMapped:false}));
+      const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,opacity:premium?.16:.93,depthWrite:false,toneMapped:false}));
       halo.position.y=.237;halo.scale.set(.91,.91,1);tower.add(halo);
       effects.push({device:placement.deviceId,unlit,lens,halo});
     }
@@ -165,6 +209,7 @@ export function createFactoryScene(host, callbacks) {
       group.position.set(placement.x/1000,0,placement.z/1000);
       group.rotation.y=radians(placement.angle);
       world.add(group); entries.set(placement.id,group);
+      const footprint = premium ? new T.Box3() : null;
       asset.parts.forEach((part,index)=>{
         const key=editingParts?String(index):placement.id;
         if (part.shape==='beacon') { addTower(group,part,placement,key); return; }
@@ -181,10 +226,31 @@ export function createFactoryScene(host, callbacks) {
         object.position.set(part.x/1000,part.y/1000,part.z/1000);
         object.rotation.set(radians(part.tilt??0),radians(part.angle),radians(part.roll??0));
         track(object,key);
+        if(footprint){
+          if(part.shape!=='badge'){
+            object.material.roughness=part.shape==='window'?.31:.48;
+            object.material.metalness=part.shape==='window'?0:.07;
+            object.castShadow=true;
+            object.receiveShadow=true;
+          }
+          object.layers.enable(3);
+          object.updateMatrix();
+          geometry.computeBoundingBox();
+          footprint.union(geometry.boundingBox.clone().applyMatrix4(object.matrix));
+        }
         if(part.shape==='window')effects.push({device:placement.deviceId,window:object,unlit:object.material});
       });
+      if(footprint && !footprint.isEmpty()){
+        const center=footprint.getCenter(new T.Vector3()), size=footprint.getSize(new T.Vector3());
+        const contact=new T.Mesh(new T.PlaneGeometry(size.x+.18,size.z+.18),
+          new T.MeshBasicMaterial({map:contactTexture,transparent:true,depthWrite:false,opacity:.65}));
+        contact.rotation.x=-Math.PI/2;
+        contact.position.set(center.x,.003,center.z);
+        group.add(contact);
+        group.traverse(object=>{if(object.isMesh && object!==contact)object.layers.enable(3);});
+      }
     }
-    scene.background = new T.Color(dark ? 0x182235 : 0xe8edf5);
+    scene.background = new T.Color(premium ? 0x111a29 : dark ? 0x182235 : 0xe8edf5);
     update(next);
   }
   function update(next) {
@@ -197,7 +263,7 @@ export function createFactoryScene(host, callbacks) {
         effect.unlit.visible=color===undefined;effect.lens.visible=effect.halo.visible=color!==undefined;
         if(color!==undefined){
           effect.lens.material.color.setHex(color);effect.lens.material.emissive.setHex(color);
-          effect.lens.material.emissiveIntensity=2.25;effect.halo.material.color.setHex(color);
+          effect.lens.material.emissiveIntensity=premium?.9:2.25;effect.halo.material.color.setHex(color);
         }
       }
     }
@@ -298,6 +364,7 @@ export function createFactoryScene(host, callbacks) {
   return {build,update,dispose(){
     observer.disconnect();if(frame)cancelAnimationFrame(frame);
     disposeWorld();litWindow.dispose();glow.dispose();badge.dispose();chamber.dispose();
+    premiumRenderer?.dispose();contactTexture?.dispose();sun.shadow.dispose();
     renderer.dispose();canvas.remove();
   }};
 }
