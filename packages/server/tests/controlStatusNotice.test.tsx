@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
+  role: "ADMIN",
   failure: null as string | null,
   lock: null as { isOwner: boolean; ownerUsername: string; ownerDisplayName?: string; expiresAt: number } | null,
 }));
@@ -11,13 +12,13 @@ vi.mock('../../web/src/stores/machineStore', () => ({
   useMachineTelemetry: () => null,
   useControlLock: () => fixture.lock,
 }));
-vi.mock('../../web/src/stores/authStore', () => ({ useAuthStore: (selector: any) => selector({ user: { role: 'ADMIN' } }) }));
+vi.mock('../../web/src/stores/authStore', () => ({ useAuthStore: (selector: any) => selector({ user: { role: fixture.role } }) }));
 vi.mock('../../web/src/stores/templateStore', () => ({ useTemplateStore: () => ({ templates: [], loadTemplates: vi.fn() }) }));
 vi.mock('../../web/src/hooks/useRemoteInterlock', () => ({ useRemoteInterlock: () => fixture.failure }));
 vi.mock('../../web/src/lib/api', () => ({ machineApi: { releaseControl: vi.fn() } }));
 import { MachineTopBar } from '../../web/src/components/MachineTopBar';
 
-beforeEach(() => { fixture.failure = null; fixture.lock = null; });
+beforeEach(() => { fixture.role = "ADMIN"; fixture.failure = null; fixture.lock = null; });
 const render = () => renderToStaticMarkup(<MachineTopBar pageTitle="원격 조작반" pageId="remote" />);
 it('shows the generic yellow interlock notice without repeating the failed field', () => {
   fixture.failure = '도어 닫힘: 인터록 조건 불만족';
@@ -67,4 +68,18 @@ it('shows the display name for both own and other users’ locks', () => {
     expect(html).not.toContain('unique-login-id');
     expect(html).toContain('남은 시간');
   }
+});
+
+it.each([
+  ['remote', '장비 조작 권한이 없습니다.'],
+  ['scheduler', '스케줄러 작업 권한이 없습니다.'],
+] as const)('prioritizes the operator permission notice on %s', (pageId, notice) => {
+  fixture.role = 'USER';
+  fixture.failure = '도어 닫힘: 인터록 조건 불만족';
+  fixture.lock = { isOwner: false, ownerUsername: 'other-user', expiresAt: Date.now() + 60_000 };
+  const html = renderToStaticMarkup(<MachineTopBar pageTitle="시험" pageId={pageId} />);
+  expect(html).toContain(notice);
+  expect(html).not.toContain('제어권을 획득해야 조작할 수 있습니다');
+  expect(html).not.toContain('인터록 조건을 확인해 주세요');
+  expect(html).not.toContain('other-user');
 });

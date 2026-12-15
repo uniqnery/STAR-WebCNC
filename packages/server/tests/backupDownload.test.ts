@@ -50,6 +50,15 @@ test('creates a named backup, authenticates Agent upload and downloads a partial
     const disposition = download.headers.get('content-disposition') ?? '';
     expect(decodeURIComponent(disposition)).toContain(data.fileName);
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(payload);
+    const maintenance = await fetch(base + '/MC-002', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'SRAM' }),
+    });
+    expect(maintenance.status).toBe(200);
+    const { data: sram } = await maintenance.json();
+    expect(sram.fileName).toContain('SRAM_정비백업');
+    expect(mocks.publish.mock.lastCall?.[1]).toMatchObject({
+      command: 'CREATE_BACKUP', correlationId: sram.id, params: { type: 'SRAM', fileName: sram.fileName },
+    });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
     vi.unstubAllEnvs();

@@ -785,6 +785,11 @@ public class CommandHandler
                 Result = new { backupId, fileName, fileSize = bytes.Length, partial },
             };
         }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "CREATE_BACKUP rejected: {Id}", backupId);
+            return CreateFailureResult(command, "BACKUP_FAILED", ex.Message);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "CREATE_BACKUP failed: {Id}", backupId);

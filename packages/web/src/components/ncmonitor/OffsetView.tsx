@@ -278,7 +278,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
                     onClick={() => moveFocus(globalIdx, ai)}
                     className={`text-right px-1 cursor-pointer select-none transition-colors ${
                       isFocused
-                        ? 'bg-[#e9f0fa] text-[color:var(--operator-ink)] rounded-sm'
+                        ? 'bg-[#e9f0fa] text-[color:var(--operator-ink)] rounded-sm dark:bg-blue-600 dark:text-white'
                         : hasDisplayedValue
                         ? 'font-semibold offset-value'
                         : 'offset-zero'

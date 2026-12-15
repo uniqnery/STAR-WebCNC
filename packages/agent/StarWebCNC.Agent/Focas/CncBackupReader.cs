@@ -15,7 +15,7 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
 
     public (byte[] Bytes, bool Partial) Create(string type, string fileName)
     {
-        if (type is not ("PROGRAM" or "PCODE" or "PARAMETER" or "MACRO" or "PMC" or "FULL"))
+        if (type is not ("PROGRAM" or "PCODE" or "PARAMETER" or "MACRO" or "PMC" or "SRAM" or "FULL"))
             throw new ArgumentException("Unsupported backup type", nameof(type));
 
         var root = Path.GetFileNameWithoutExtension(fileName);
@@ -29,7 +29,8 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
                 throw new InvalidOperationException("CNC path discovery failed.");
             try
             {
-                if (type != "PMC")
+                if (type == "SRAM") Sram(zip, root);
+                if (type is not ("PMC" or "SRAM"))
                 {
                     for (short path = 1; path <= maximum; path++)
                     {
@@ -42,8 +43,8 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
                         string folder = $"PATH{path}";
                         if (type is "PROGRAM" or "FULL") Programs(zip, root, folder, path);
                         if (type is "PCODE" or "FULL") PCode(zip, root, folder);
-                        if (type is "PARAMETER" or "FULL") Parameters(zip, root, folder);
-                        if (type is "MACRO" or "FULL") Macros(zip, root, folder);
+                        if (type is "PARAMETER" or "FULL") NativeNc(zip, root, $"CNC_파라미터/{folder}/파라미터.txt", 2);
+                        if (type is "MACRO" or "FULL") NativeNc(zip, root, $"커스텀_변수/{folder}/커스텀_변수.txt", 4);
                     }
                 }
                 if (type is "PMC" or "FULL") Pmc(zip, root);
@@ -54,7 +55,11 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
                     throw new InvalidOperationException("CNC path restoration failed.");
             }
 
+            if (!counts.Any(row => row.Count > 0))
+                throw new InvalidOperationException(omissions.FirstOrDefault().Detail ?? "백업할 데이터가 없습니다.");
+
             using var report = OpenCsv(zip, root, "백업_결과.csv", "항목,상태,내용");
+            if (type is "PCODE" or "FULL") report.WriteLine("P코드,FOCAS 조회 내보내기,CSV");
             foreach (var row in counts) report.WriteLine($"{row.Scope},저장 건수,{row.Count}");
             foreach (var row in omissions) report.WriteLine($"{row.Scope},누락,{row.Detail}");
         }
@@ -80,18 +85,17 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
             string state = protectedProgram ? "보호 또는 보호 상태 확인 불가" : "읽기 실패";
             if (!protectedProgram && TimeAvailable)
             {
-                string? content = reader.TryDownloadProgram(program.Number, path);
-                if (!Select(path))
-                    throw new InvalidOperationException($"Cannot restore PATH{path} after program read.");
-                if (content != null)
+                int number = program.Number;
+                if (CaptureNative(zip, root, $"{scope}/O{number:D4}.nc",
+                    () => Focas1.cnc_upstart3(handle, 0, number, number), FocasUpload3.Read, Focas1.cnc_upend3))
                 {
-                    using var writer = new StreamWriter(zip.CreateEntry($"{root}/{scope}/O{program.Number:D4}.nc").Open());
-                    writer.Write(content);
                     state = "저장";
                     saved++;
                 }
             }
-            if (state != "저장") omissions.Add((scope, $"O{program.Number:D4} {state}"));
+            if (protectedProgram) omissions.Add((scope, $"O{program.Number:D4} {state}"));
+            else if (state != "저장" && !TimeAvailable)
+                omissions.Add((scope, $"O{program.Number:D4} 시간 제한"));
             csv.WriteLine($"O{program.Number:D4},{state}");
         }
         using var list = OpenCsv(zip, root, $"{scope}/프로그램목록.csv", "프로그램번호,상태");
@@ -181,167 +185,207 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
         counts.Add(($"{scope} 미설정 주소", vacant));
     }
 
-    private void Macros(ZipArchive zip, string root, string folder)
+    private delegate short ReadBlock(ushort session, ref int length, byte[] buffer);
+
+    private void NativeNc(ZipArchive zip, string root, string file, short type)
     {
-        string scope = $"커스텀_변수/{folder}";
-        using var file = OpenCsv(zip, root, $"{scope}/커스텀_변수.csv", "번호,원시값,소수점,상태");
-        var info = new Focas1.ODBMVINF();
-        short ret = Focas1.cnc_rdmacroinfo(handle, info);
-        (int Start, int End)[] ranges = info.use_no2 switch
+        CaptureNative(zip, root, file, () => Focas1.cnc_upstart3(handle, type, 0, 0),
+            FocasUpload3.Read, Focas1.cnc_upend3);
+    }
+
+    private bool CaptureNative(ZipArchive zip, string root, string file, Func<short> start,
+        ReadBlock read, Func<ushort, short> finish, Func<bool>? stateValid = null)
+    {
+        if (!TimeAvailable)
         {
-            0 => [(100, 149), (500, 549)],
-            1 => [(100, 199), (500, 999)],
-            2 => [(100, 149), (200, 499), (500, 549)],
-            3 => [(100, 499), (500, 999)],
-            4 => [(100, 199), (500, 999)],
-            5 => [(100, 499), (500, 999)],
-            _ => [],
-        };
-        if (ret != 0 || ranges.Length == 0)
-        {
-            omissions.Add((scope, $"지원 변수 범위 확인 실패 EW={ret}"));
-            return;
+            omissions.Add((file, "읽기 시간 제한"));
+            return false;
         }
-        if (info.use_no2 is 4 or 5) omissions.Add((scope, "#98000~#98499 확장 범위 미지원"));
-        var macro = new Focas1.ODBM();
-        int saved = 0;
-        foreach (var (start, end) in ranges)
+
+        short result = start();
+        if (result != Focas1.EW_OK)
         {
-            for (int no = start; no <= end; no++)
+            omissions.Add((file, $"FOCAS 출력 시작 실패 EW={result}"));
+            return false;
+        }
+
+        using var data = new MemoryStream();
+        var buffer = new byte[8192];
+        bool eof = false;
+        try
+        {
+            while (TimeAvailable && (stateValid?.Invoke() ?? true))
             {
-                if (!TimeAvailable)
+                int length = buffer.Length;
+                result = read(handle, ref length, buffer);
+                if (result == (short)Focas1.focas_ret.EW_RESET)
                 {
-                    omissions.Add((scope, $"#{no}~#{end} 시간 제한"));
+                    eof = true;
                     break;
                 }
-                ret = Focas1.cnc_rdmacro(handle, (short)no, 10, macro);
-                if (ret != 0) omissions.Add((scope, $"#{no} EW={ret}"));
-                saved += WriteVariable(file, no, ret, macro.mcr_val, macro.dec_val);
-            }
-        }
-        counts.Add((scope, saved));
-    }
-
-    private static int WriteVariable(StreamWriter file, int no, short ret, int value, short decimals)
-    {
-        if (ret != 0)
-        {
-            file.WriteLine($"{no},,,EW={ret}");
-            return 0;
-        }
-        file.WriteLine(value == int.MinValue && decimals == -1 ? $"{no},,,미설정" : $"{no},{value},{decimals},저장");
-        return 1;
-    }
-
-    private void Parameters(ZipArchive zip, string root, string folder)
-    {
-        string scope = $"CNC_파라미터/{folder}";
-        using var file = OpenCsv(zip, root, $"{scope}/파라미터.csv", "번호,축,속성,원시데이터_HEX,상태");
-        var range = new Focas1.ODBPARANUM();
-        if (Focas1.cnc_rdparanum(handle, range) != 0)
-        {
-            omissions.Add((scope, "파라미터 범위 확인 실패"));
-            return;
-        }
-
-        int saved = 0;
-        int seen = 0;
-        var info = new Focas1.ODBPARAIF();
-        short next = unchecked((short)range.para_min);
-        var data = new byte[12];
-        short axisCount = Focas1.MAX_AXIS;
-        if (Focas1.cnc_rdaxisname(handle, ref axisCount, new Focas1.ODBAXISNAME()) != 0) axisCount = 0;
-        short spindleCount = Focas1.MAX_AXIS;
-        if (Focas1.cnc_rdspdlname(handle, ref spindleCount, new Focas1.ODBSPDLNAME()) != 0) spindleCount = 0;
-        while (seen < range.total_no && TimeAvailable)
-        {
-            short ret = Focas1.cnc_rdparainfo(handle, next, 1, info);
-            if (ret != 0 || info.info_no != 1) break;
-            short no = info.info.info1.prm_no;
-            int attr = (ushort)info.info.info1.prm_type;
-            bool spindle = (attr & 256) != 0;
-            bool axis = (attr & 4) != 0 || spindle;
-            int number = (ushort)no;
-            int count = spindle ? spindleCount : axis ? axisCount : 1;
-            if (count < 1 || count > Focas1.MAX_AXIS)
-                omissions.Add((scope, $"{number} 축·스핀들 범위 확인 실패"));
-            else
-            {
-                int size = (attr & 3) switch { 0 or 1 => 1, 2 => 2, _ => (attr & 4096) != 0 ? 8 : 4 };
-                for (int index = 0; index < count; index++)
+                if (result == (short)Focas1.focas_ret.EW_BUFFER || (result == Focas1.EW_OK && length == 0))
                 {
-                    if (!TimeAvailable)
-                    {
-                        omissions.Add((scope, $"{number} 축 조회 시간 제한"));
-                        break;
-                    }
-                    short unit = (short)(axis ? index + 1 : 0);
-                    Array.Clear(data);
-                    ret = ReadParameter(handle, no, unit, (short)(4 + size), data);
-                    string raw = ret == 0 ? Convert.ToHexString(data.AsSpan(4, size)) : "";
-                    file.WriteLine($"{number},{(spindle ? "SP" : "")}{unit},{attr},{raw},{(ret == 0 ? "저장" : $"EW={ret}")}");
-                    if (ret == 0) saved++;
-                    else omissions.Add((scope, $"{number}/{unit} EW={ret}"));
+                    Thread.Sleep(20);
+                    continue;
                 }
+                if (result != Focas1.EW_OK || length < 0 || length > buffer.Length ||
+                    data.Length + length > 32 * 1024 * 1024) break;
+                data.Write(buffer, 0, length);
             }
-            seen++;
-            if ((ushort)info.next_no <= (ushort)no || (ushort)info.next_no > range.para_max) break;
-            next = info.next_no;
         }
-        if (seen < range.total_no) omissions.Add((scope, $"목록 미완료 {seen}/{range.total_no}"));
-        counts.Add((scope, saved));
+        finally
+        {
+            short end = finish(handle);
+            if (end != Focas1.EW_OK)
+            {
+                omissions.Add((file, $"FOCAS 출력 종료 실패 EW={end}"));
+                eof = false;
+            }
+        }
+
+        // EW_RESET alone can also mean a reset. Require complete tape framing.
+        var tape = data.GetBuffer().AsSpan(0, (int)data.Length);
+        int last = tape.Length - 1;
+        while (last >= 0 && tape[last] is (byte)'\r' or (byte)'\n' or (byte)' ' or (byte)'\t') last--;
+        if (!eof || last < 1 || tape[0] != (byte)'%' || tape[last] != (byte)'%' ||
+            !(stateValid?.Invoke() ?? true))
+        {
+            omissions.Add((file, $"FOCAS 원본 출력 미완료 EW={result}"));
+            return false;
+        }
+        using var entry = zip.CreateEntry($"{root}/{file}").Open();
+        data.WriteTo(entry);
+        counts.Add((file, 1));
+        return true;
     }
 
     private void Pmc(ZipArchive zip, string root)
     {
-        foreach (var (code, label) in new[] { ("T", "T_타이머"), ("K", "K_킵릴레이"), ("C", "C_카운터"), ("D", "D_데이터테이블") })
+        const string scope = "PMC_파라미터";
+        bool InEdit() => reader.ReadStatus() is { Aut: 3, Run: 0 };
+        if (!InEdit())
         {
-            string scope = $"PMC_파라미터/{label}";
-            using var file = OpenCsv(zip, root, $"{scope}/{label}.csv", "주소,바이트값,상태");
-            short area = (short)("TKCD".IndexOf(code, StringComparison.Ordinal) + 6);
-            var info = new byte[2 + 64 * 6];
-            short ret = ReadPmcInfo(handle, area, info);
-            int length = BitConverter.ToInt16(info, 0);
-            if (ret != 0 || length is < 1 or > 64)
-            {
-                omissions.Add((scope, $"주소 범위 확인 실패 EW={ret}"));
-                continue;
-            }
+            omissions.Add((scope, "정지된 EDIT 모드 필요"));
+            return;
+        }
 
-            int saved = 0;
-            var block = new Focas1.IODBPMC0();
-            for (int index = 0; index < length; index++)
+        int original = 0;
+        int count = 4;
+        int[] units = new int[count];
+        short current = Focas1.pmc_get_current_pmc_unit(handle, ref original);
+        short listed = Focas1.pmc_get_pmc_unit_types(handle, units, ref count);
+        if (current != Focas1.EW_OK || listed != Focas1.EW_OK || count < 1 || count > units.Length ||
+            !units.Take(count).Any(unit => unit is 1 or 2 or 3 or 9))
+        {
+            omissions.Add((scope, $"PMC 유닛 확인 불가 EW={current}/{listed}"));
+            return;
+        }
+
+        try
+        {
+            foreach (int unit in units.Take(count).Where(unit => unit is 1 or 2 or 3 or 9).Distinct())
             {
-                int offset = 2 + index * 6;
-                int start = BitConverter.ToUInt16(info, offset + 2);
-                int end = BitConverter.ToUInt16(info, offset + 4);
-                if (info[offset] != code[0] || end < start)
+                short result = Focas1.pmc_select_pmc_unit(handle, unit);
+                if (result != Focas1.EW_OK)
                 {
-                    omissions.Add((scope, "PMC 범위 데이터 불일치"));
+                    omissions.Add(($"{scope}/PMC{unit}", $"유닛 선택 실패 EW={result}"));
                     continue;
                 }
-                for (int first = start; first <= end; first += 5)
+                CaptureNative(zip, root, $"{scope}/PMC{unit}/PMC{unit}.txt",
+                    () => InEdit() ? Focas1.pmc_rdprmstart(handle) : (short)Focas1.focas_ret.EW_MODE,
+                    ReadPmcTape, Focas1.pmc_rdprmend, InEdit);
+            }
+        }
+        finally
+        {
+            if (Focas1.pmc_select_pmc_unit(handle, original) != Focas1.EW_OK)
+                throw new InvalidOperationException("PMC unit restoration failed.");
+        }
+    }
+
+    private void Sram(ZipArchive zip, string root)
+    {
+        bool InEmergency() => reader.ReadStatus() is { IsEmergency: true, Run: 0 };
+        if (!InEmergency())
+            throw new InvalidOperationException("SRAM 백업은 현장에서 비상정지 상태를 확인해야 합니다.");
+
+        var info = new Focas1.ODBSINFO();
+        short result = Focas1.cnc_getsraminfo(handle, info);
+        if (result != Focas1.EW_OK || info.sramnum is < 1 or > 8)
+            throw new InvalidOperationException($"SRAM 원본 파일 정보 조회 실패 EW={result}.");
+
+        var sets = new[] { info.info.info1, info.info.info2, info.info.info3, info.info.info4,
+            info.info.info5, info.info.info6, info.info.info7, info.info.info8 }.Take(info.sramnum).ToArray();
+        if (sets.Sum(set => (long)set.sramsize) > 64 * 1024 * 1024)
+            throw new InvalidOperationException("SRAM 백업 크기 한도를 초과합니다.");
+
+        var fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var set in sets)
+        {
+            int size = set.sramsize;
+            int divisions = set.divnumber;
+            string[] names = [set.fname1, set.fname2, set.fname3, set.fname4, set.fname5, set.fname6];
+            if (size <= 0 || divisions < 1 || divisions > names.Length || size % divisions != 0 ||
+                string.IsNullOrWhiteSpace(set.sramname))
+                throw new InvalidOperationException("SRAM 파일 분할 정보가 올바르지 않습니다.");
+            var selected = names.Take(divisions).Select(name => name.Trim()).ToArray();
+            if (selected.Any(name => !System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?\z") ||
+                !fileNames.Add(name)))
+                throw new InvalidOperationException("SRAM 파일 이름이 올바르지 않습니다.");
+
+            if (!TimeAvailable || !InEmergency())
+                throw new InvalidOperationException("SRAM 읽기 조건이 변경됐습니다.");
+            result = StartSram(handle, set.sramname.Trim());
+            if (result != Focas1.EW_OK)
+                throw new InvalidOperationException($"SRAM 읽기 시작 실패 EW={result}.");
+            using var data = new MemoryStream(size);
+            var buffer = new byte[8192];
+            short state = 1;
+            try
+            {
+                while (state == 1 && TimeAvailable && InEmergency())
                 {
-                    if (!TimeAvailable)
+                    int length = Math.Min(buffer.Length, size - (int)data.Length);
+                    if (length <= 0) break;
+                    result = ReadSram(handle, out state, buffer, ref length);
+                    if (result == (short)Focas1.focas_ret.EW_BUFFER)
                     {
-                        omissions.Add((scope, $"{first}~{end} 시간 제한"));
-                        break;
-                    }
-                    int count = Math.Min(5, end - first + 1);
-                    ret = Focas1.pmc_rdpmcrng(handle, area, 0, (ushort)first, (ushort)(first + count - 1), (ushort)(8 + count), block);
-                    if (ret != 0 || block.cdata == null || block.cdata.Length < count)
-                    {
-                        omissions.Add((scope, $"{first}~{first + count - 1} EW={ret}"));
+                        state = 1;
+                        Thread.Sleep(20);
                         continue;
                     }
-                    for (int i = 0; i < count; i++) file.WriteLine($"{code}{first + i},{block.cdata[i]},저장");
-                    saved += count;
+                    if (result != Focas1.EW_OK || length <= 0 || length > buffer.Length || data.Length + length > size)
+                        throw new InvalidOperationException($"SRAM 읽기 실패 EW={result}.");
+                    data.Write(buffer, 0, length);
                 }
             }
-            counts.Add((scope, saved));
+            finally
+            {
+                short end = Focas1.cnc_sramgetend(handle);
+                if (end != Focas1.EW_OK)
+                    throw new InvalidOperationException($"SRAM 읽기 종료 실패 EW={end}.");
+            }
+            if (state != 0 || data.Length != size || !InEmergency())
+                throw new InvalidOperationException("SRAM 데이터 길이 또는 완료 상태가 일치하지 않습니다.");
+
+            int fileSize = size / divisions;
+            for (int i = 0; i < divisions; i++)
+            {
+                using var entry = zip.CreateEntry($"{root}/SRAM/{selected[i]}").Open();
+                entry.Write(data.GetBuffer(), i * fileSize, fileSize);
+            }
+            counts.Add(("SRAM", divisions));
         }
-        omissions.Add(("PMC_파라미터", "기본 PMC 유닛의 원시 바이트 기준 · 추가 유닛과 표기 단위 미검증"));
     }
+
+    [DllImport("FWLIB64.dll", EntryPoint = "pmc_rdpmcparam")]
+    private static extern short ReadPmcTape(ushort handle, ref int length, [Out] byte[] buffer);
+
+    [DllImport("FWLIB64.dll", EntryPoint = "cnc_sramgetstart", CharSet = CharSet.Ansi)]
+    private static extern short StartSram(ushort handle, [MarshalAs(UnmanagedType.LPStr)] string name);
+
+    [DllImport("FWLIB64.dll", EntryPoint = "cnc_sramget")]
+    private static extern short ReadSram(ushort handle, out short state, [Out] byte[] buffer, ref int length);
 
     private static StreamWriter OpenCsv(ZipArchive zip, string root, string file, string header)
     {
@@ -367,9 +411,5 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
     [DllImport("FWLIB64.dll", EntryPoint = "cnc_rdpmacror2")]
     private static extern short ReadPCodeBlock(ushort handle, uint start, ref uint count, ushort type, [Out] double[] values);
 
-    [DllImport("FWLIB64.dll", EntryPoint = "cnc_rdparam")]
-    private static extern short ReadParameter(ushort handle, short number, short axis, short length, [Out] byte[] data);
 
-    [DllImport("FWLIB64.dll", EntryPoint = "pmc_rdpmcinfo")]
-    private static extern short ReadPmcInfo(ushort handle, short area, [Out] byte[] data);
 }

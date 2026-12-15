@@ -61,6 +61,10 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
     : lockDisabled ? '인터록 조건을 확인해 주세요' : null;
   const machine = machines.find((m) => m.machineId === selectedMachineId);
   const canManage = user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER';
+  const operationPermissionNotice = user && !canManage
+    ? pageId === 'remote' ? '장비 조작 권한이 없습니다.'
+      : pageId === 'scheduler' ? '스케줄러 작업 권한이 없습니다.' : undefined
+    : undefined;
 
   // 현재 선택된 장비에 할당된 templateId로 템플릿 조회
   const machineTemplateId = machine?.template?.templateId;
@@ -322,7 +326,9 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
       {/* Row 3: Control lock status */}
       <div
         className={`machine-topbar-interlock rounded-b-lg px-4 py-2 text-sm border-t ${
-          hasControlLock
+          operationPermissionNotice
+            ? 'bg-amber-50 text-amber-800 border-amber-100 dark:bg-amber-900/20 dark:text-amber-300 dark:border-amber-900/30'
+            : hasControlLock
             ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border-green-100 dark:border-green-900/30'
             : lockOwner
             ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border-red-100 dark:border-red-900/30'
@@ -331,7 +337,12 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
             : 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400 border-yellow-100 dark:border-yellow-900/30'
         }`}
       >
-        {hasControlLock ? (
+        {operationPermissionNotice ? (
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />
+            <span>{operationPermissionNotice}</span>
+          </div>
+        ) : hasControlLock ? (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />

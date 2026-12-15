@@ -17,6 +17,8 @@
 
 ### 개발 웹 단일 운영
 
+- CNC 백업 개발 변경: 프로그램은 PATH별 FOCAS 원본 .nc, CNC 파라미터와 커스텀 변수는 FOCAS 원본 텍스트, PMC는 정지된 EDIT 상태에서 유닛별 테이프 형식으로 저장한다. P코드는 공식 범위 읽기 CSV로 표시한다. SRAM은 별도 정비 선택지이며 현장 비상정지 상태와 CNC 제공 파일 이름·분할 크기를 확인한다. SRAM은 전체 백업에서 제외한다. 서버·웹·Agent 빌드 및 백업과 권한 테스트 119건 통과. 공유 웹 5180/API/Agent에 반영 후 /transfer HTTP 200 및 세 호기의 새 수집 기록을 확인했다. 실제 CNC 백업·NC 패널 파일 비교·복원은 미검증이다. 직전 웹 HTML과 Agent DLL은 output/staff-development/20261206164908/rollback-native-backup-20261215100254에 보관했다.
+
 - 대시보드와 POP의 품목 표는 저장된 생산 이력만 집계하며 생산 설비 열에는 실적을 남긴 설비를 표시한다. 웹 빌드, 관련 테스트 14건, 로컬·공개 대시보드 및 POP의 새 빌드 제공을 확인했다. 직전 HTML은 output/staff-development/20261206164908/rollback-production-history-only-20261211174854.html에 보존했다.
 
 - 프로그램 번호 옆의 주석을 품목명으로 우선 사용하고, 없으면 바로 다음 줄의 독립 주석만 사용하도록 서버 파일 처리와 CNC Agent를 수정했다. 기존 생산 이력은 소급 수정하지 않는다. 서버·Agent 빌드와 관련 테스트 10건이 통과했다. 사용자 승인 후 5180 API와 Agent를 교체했다. MQTT가 생략한 미측정 램프 필드는 null로 처리한다. API가 먼저 준비된 뒤 Agent를 다시 시작하여 장비 템플릿과 카운터 수집을 확인했다. 직전 Agent DLL은 output/staff-development/20261206164908/pending-program-title-20261211135256/StarWebCNC.Agent.previous.dll에 보존했다. 실제품의 다음 줄 주석이 화면에 표시되는지는 미검증이다.

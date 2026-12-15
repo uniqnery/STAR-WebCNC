@@ -19,7 +19,7 @@ router.get('/screen-theme', authenticate, asyncHandler(async (req, res) => {
     where: { key: screenThemeKey(req.user!.id) },
     select: { value: true },
   });
-  res.json({ success: true, data: { theme: saved?.value === 'dark' ? 'dark' : 'current' } });
+  res.json({ success: true, data: { theme: saved?.value === 'current' ? 'current' : 'dark' } });
 }));
 
 router.put('/screen-theme', authenticate, asyncHandler(async (req, res) => {

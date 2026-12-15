@@ -18,8 +18,8 @@ export async function counterReport(codes: string[], start: Date, now: Date, db:
         SELECT *, SUM(boundary) OVER(PARTITION BY machine_code ORDER BY start_at, end_at) AS section FROM marked
       ) SELECT machine_code AS "machineCode", state, MIN(start_at) AS "startAt", MAX(end_at) AS "endAt"
         FROM grouped GROUP BY machine_code, state, section ORDER BY machine_code, MIN(start_at)`),
-    db.$queryRaw<({ machineCode: string; observedAt: Date; countAfter: number | null; presetAfter: number | null; programNo: string | null; raw: Prisma.JsonValue })[]>(Prisma.sql`
-      SELECT DISTINCT ON(machine_code) machine_code AS "machineCode", observed_at AS "observedAt", count_after AS "countAfter", preset_after AS "presetAfter", program_no AS "programNo", raw
+    db.$queryRaw<({ machineCode: string; observedAt: Date; countAfter: number | null; presetAfter: number | null; programNo: string | null; programComment: string | null; raw: Prisma.JsonValue })[]>(Prisma.sql`
+      SELECT DISTINCT ON(machine_code) machine_code AS "machineCode", observed_at AS "observedAt", count_after AS "countAfter", preset_after AS "presetAfter", program_no AS "programNo", program_comment AS "programComment", raw
       FROM production_counter_events WHERE machine_code IN (${Prisma.join(codes)}) AND observed_at <= (${now}::timestamptz AT TIME ZONE 'UTC') AND kind <> 'correction' ORDER BY machine_code, observed_at DESC, created_at DESC`),
     includeDetails ? db.productionCounterEvent.findMany({ where: { machineCode: { in: codes }, observedAt: { gte: start, lte: now }, kind: { not: 'heartbeat' } }, orderBy: [{ observedAt: 'desc' }, { createdAt: 'desc' }], take: 100 }) : Promise.resolve([]),
     includeDetails ? db.productionCounterEvent.aggregate({ where: { machineCode: { in: codes }, observedAt: { gte: start, lte: now }, quality: 'review' }, _sum: { quantity: true } }) : Promise.resolve({ _sum: { quantity: null } }),
@@ -52,7 +52,7 @@ export async function counterReport(codes: string[], start: Date, now: Date, db:
     return { machineCode, ...seconds };
   });
   const timeline = segments.sort((a,b)=>b.startAt.getTime()-a.startAt.getTime());
-  return { states, segments: timeline.slice(0, 200), ...(includeTimeline && { timeline }), latest: latest.map(e => ({ machineCode: e.machineCode, observedAt: e.observedAt, count: e.countAfter, preset: e.presetAfter, programNo: e.programNo,
+  return { states, segments: timeline.slice(0, 200), ...(includeTimeline && { timeline }), latest: latest.map(e => ({ machineCode: e.machineCode, observedAt: e.observedAt, count: e.countAfter, preset: e.presetAfter, programNo: e.programNo, programComment: e.programComment,
     state: now.getTime() - e.observedAt.getTime() > 30000 ? 'unknown' : (e.raw as unknown as { current: { state: string } }).current.state })),
     events: events.map(({ raw, ...event }) => {
       const snapshots = raw as unknown as { current?: { counterSource?: string; operatorMessages?: string | null }; previous?: { operatorMessages?: string | null } };

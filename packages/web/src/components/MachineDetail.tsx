@@ -1,3 +1,4 @@
+import './MachineDetail.css';
 import { counterInteger, formatCounter, formatExpectedFinish, remainingCountSeconds } from '../lib/countDisplay';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -122,8 +123,10 @@ export function MachineDetail({ machineId, production, onClose }: {
     return () => { alive = false; clearInterval(timer); };
   }, [machineId]);
 
-  const photo = template?.systemInfo.photoUrl?.trim();
+  const isPreviewMachine = machine?.machineId === 'MC-001' && machine.modelName?.trim().toUpperCase() === 'SR-20R4E';
+  const photo = template?.systemInfo.photoUrl?.trim() || (isPreviewMachine ? '/images/mc-001-sr-20r4e-preview.png' : undefined);
   const photoSrc = photo && (/^https:\/\//i.test(photo) || /^\/(?!\/)/.test(photo)) ? photo : null;
+  const showPhoto = photoSrc && !badPhoto;
   useEffect(() => { setBadPhoto(false); }, [photoSrc]);
 
   if (!machine) return null;
@@ -132,34 +135,42 @@ export function MachineDetail({ machineId, production, onClose }: {
   const status = getStatusFromTelemetry(telemetry, online);
   const programs = dashboardPrograms(telemetry);
   const main = programs[0]?.number;
+  const latest = data?.latest?.find(row => row.machineCode === machineId);
+  const currentComment = main && programKey(main) === programKey(latest?.programNo) ? latest?.programComment?.trim() : undefined;
   const matchesLast = Boolean(main) && programKey(main) === programKey(production?.recentProgram);
-  const name = telemetry?.productName?.trim() || programs[0]?.comment || (matchesLast ? production?.recentName : '') || '품목 미지정';
-  const observed = data?.latest?.find(row => row.machineCode === machineId)?.observedAt;
+  const name = telemetry?.productName?.trim() || programs[0]?.comment || currentComment || (matchesLast ? production?.recentName : '') || '품목 미지정';
+  const observed = latest?.observedAt;
 
   return <dialog ref={dialog} onCancel={onClose} onClose={onClose} aria-labelledby="machine-detail-title"
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}
     className="operator-main m-auto max-h-[90dvh] w-[min(96vw,52rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white text-[color:var(--operator-ink)] shadow-xl backdrop:bg-black/55">
     <div className="p-4 sm:p-5">
-      <header className={`mb-4 flex items-start justify-between gap-3 max-sm:-mx-4 max-sm:-mt-4 max-sm:border-t-2 max-sm:px-4 max-sm:py-3 sm:border-0 sm:!bg-transparent sm:!text-[color:var(--operator-ink)] ${mobileHeaderStatus[status][1]}`}>
-        <div className="flex min-w-0 items-center gap-3">
-          {photoSrc && !badPhoto && <img src={photoSrc} alt={machine.name} onError={() => setBadPhoto(true)}
-            referrerPolicy="no-referrer" className="h-20 w-28 rounded bg-slate-50 object-contain sm:h-24 sm:w-36" />}
-          <div className="min-w-0">
+      <header className={`machine-detail-header mb-4 flex items-start justify-between gap-3 max-sm:-mx-4 max-sm:-mt-4 max-sm:border-t-2 max-sm:px-4 max-sm:py-3 sm:border-0 sm:!bg-transparent sm:!text-[color:var(--operator-ink)] ${mobileHeaderStatus[status][1]}`}>
+        <div className="machine-detail-header-main flex min-w-0 items-center gap-3">
+          <div className="machine-detail-identity min-w-0">
             <h2 id="machine-detail-title" className="break-words text-xl font-semibold max-sm:!text-inherit">{machine.name}</h2>
             <p className="text-sm opacity-90 sm:text-slate-600">{machine.machineId}{machine.modelName ? ` · ${machine.modelName}` : ''}</p>
             <p role="status" className="mt-1.5 flex items-center gap-1.5 text-sm font-bold sm:hidden">
               <span aria-hidden="true">{mobileHeaderStatus[status][0]}</span>
               {statusBadge[status][0]}
             </p>
-            <p className={`mt-2 hidden items-center gap-2 rounded-md px-3 py-1.5 text-sm font-bold sm:inline-flex ${statusBadge[status][1]}`}><span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${getStatusColor(status)}`} />{statusBadge[status][0]}</p>
+            <p className={`machine-detail-status mt-2 hidden items-center gap-2 rounded-md px-3 py-1.5 text-sm font-bold sm:inline-flex ${statusBadge[status][1]}`}><span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${getStatusColor(status)}`} />{statusBadge[status][0]}</p>
           </div>
         </div>
         <button type="button" className="shrink-0 rounded border border-current/20 px-3 py-1.5 text-sm sm:border-slate-200" onClick={onClose}>닫기</button>
       </header>
-      <div className="space-y-3">
-        <section className="rounded-lg border border-slate-200 bg-white p-3">
-          <h3 className="mb-2 font-semibold">현재 생산</h3>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="machine-detail-intro">
+        <div className="machine-detail-photo-panel rounded-lg border border-slate-200 bg-white p-3">
+          {showPhoto ? (
+            <picture>
+              <source media="(min-width: 1024px) and (hover: hover) and (pointer: fine)" srcSet={photoSrc} />
+              <img alt={machine.name} onError={() => setBadPhoto(true)} referrerPolicy="no-referrer" />
+            </picture>
+          ) : <p className="text-sm text-slate-600">장비 사진 미등록</p>}
+        </div>
+        <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
+          <h3 className="mb-2 font-semibold">생산 정보</h3>
+          <dl className="grid grid-cols-2 gap-2">
             <Metric label="가공 품목">{telemetry ? name : '—'}</Metric>
             <Metric label="설비 사이클 타임">{telemetry ? cycle(telemetry.cycleTime) : '—'}</Metric>
             <Metric label="메인 프로그램">{main || '—'}</Metric>
@@ -167,6 +178,8 @@ export function MachineDetail({ machineId, production, onClose }: {
           </dl>
           <ProductionProgress key={machineId} machineId={machineId} />
         </section>
+      </div>
+      <div className="space-y-3">
         <MachineRunTimeline data={data} machineId={machineId} />
         {error && <p role="status" className="text-xs text-amber-700">가동 이력 갱신에 실패했습니다.</p>}
         <section className="rounded-lg border border-slate-200 bg-white p-3">
@@ -179,7 +192,7 @@ export function MachineDetail({ machineId, production, onClose }: {
         </section>
         <details className="rounded-lg border border-slate-200 bg-white p-3">
           <summary className="cursor-pointer font-semibold">장비 정보</summary>
-          <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <dl className="mt-2 grid grid-cols-2 gap-2">
             <Metric label="시리얼 번호">{machine.serialNumber || '—'}</Metric>
             <Metric label="CNC 모델">{[machine.template?.cncType, machine.template?.seriesName].filter(Boolean).join(' ') || '—'}</Metric>
             <Metric label="마지막 가동 데이터 수신">{observed ? timestamp(observed) : '—'}</Metric>

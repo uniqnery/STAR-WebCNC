@@ -1,0 +1,54 @@
+.machine-detail-intro {
+  margin-bottom: 0.75rem;
+}
+
+.machine-detail-photo-panel {
+  display: none;
+}
+
+/* Exclude touch-first devices, including phones rotated into landscape. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .machine-detail-header,
+  .machine-detail-identity {
+    align-items: center;
+  }
+
+  .machine-detail-identity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .machine-detail-header-main,
+  .machine-detail-identity,
+  .machine-detail-status {
+    flex: 1;
+  }
+
+  .machine-detail-status {
+    min-width: max-content;
+  }
+
+  .machine-detail-identity > p:last-child {
+    margin-top: 0;
+  }
+
+  .machine-detail-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1rem;
+  }
+
+  .machine-detail-photo-panel {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+  }
+
+  .machine-detail-photo-panel img {
+    display: block;
+    width: 100%;
+    max-height: 14rem;
+    object-fit: contain;
+  }
+}

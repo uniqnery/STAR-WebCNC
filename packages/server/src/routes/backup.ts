@@ -29,8 +29,9 @@ const backupLabels = {
   MACRO: '커스텀_변수',
   PMC: 'PMC_파라미터',
   FULL: '전체백업',
+  SRAM: 'SRAM_정비백업',
 } as const;
-type BackupType = keyof typeof backupLabels | 'SRAM';
+type BackupType = keyof typeof backupLabels;
 
 function safeName(value: string): string {
   return value.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 45);

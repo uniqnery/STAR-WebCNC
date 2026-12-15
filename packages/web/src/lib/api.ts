@@ -373,7 +373,7 @@ export const backupApi = {
   getHistory: (machineId: string, page = 1, limit = 20) =>
     api.get(`/api/backup/${machineId}?page=${page}&limit=${limit}`),
 
-  create: (machineId: string, type: 'PARAMETER' | 'PROGRAM' | 'PCODE' | 'MACRO' | 'PMC' | 'FULL') =>
+  create: (machineId: string, type: 'PARAMETER' | 'PROGRAM' | 'PCODE' | 'MACRO' | 'PMC' | 'FULL' | 'SRAM') =>
     api.post(`/api/backup/${machineId}`, { type }),
 
   download: async (backupId: string) => {

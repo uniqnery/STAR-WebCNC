@@ -40,14 +40,16 @@ test('only the current authenticated account can update its theme', async () => 
       body: JSON.stringify({ theme, userId: 'account-b' }),
     });
     expect((await fetch(url)).status).toBe(401);
-    expect(await read('account-a')).toBe('current');
+    expect(await read('account-a')).toBe('dark');
     expect((await write('dark')).status).toBe(200);
     expect(await read('account-a')).toBe('dark');
-    expect(await read('account-b')).toBe('current');
+    expect(await read('account-b')).toBe('dark');
     expect((await write('invalid')).status).toBe(400);
     expect(await read('account-a')).toBe('dark');
     expect((await write('current')).status).toBe(200);
     expect(await read('account-a')).toBe('current');
+    expect(await read('account-b')).toBe('dark');
+    expect(values.has('account.screenTheme.account-b')).toBe(false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
   }

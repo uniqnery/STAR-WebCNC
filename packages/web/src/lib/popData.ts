@@ -4,7 +4,7 @@ export interface CounterHistory { eventId: string; machineCode: string; observed
 export interface PopData { stats: { machineId: string; machineName: string; totalParts: number; targetParts: number; confirmedParts?: number; estimatedParts?: number; correctedParts?: number }[]; chart: { date: string; production: number }[]; products: ProductRun[]; recent: Completion[]; mesEnabled: boolean;
   states?: { machineCode: string; running: number; idle: number; alarm_stop: number; offline?: number; unknown: number }[];
   segments?: { machineCode: string; state: string; startAt: string; endAt: string }[];
-  latest?: { machineCode: string; observedAt: string; count: number | null; preset: number | null; programNo?: string; state: string }[];
+  latest?: { machineCode: string; observedAt: string; count: number | null; preset: number | null; programNo?: string; programComment?: string | null; state: string }[];
   timeline?: PopData['segments'];
   periodStart?: string;
   periodEnd?: string;

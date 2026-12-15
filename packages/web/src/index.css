@@ -316,6 +316,11 @@ body {
   background-color: #1d4ed8;
 }
 
+/* Keep the original native checkbox palette in both app themes. */
+.dark input[type="checkbox"] {
+  color-scheme: normal;
+}
+
 .dark .operator-main :is(.bg-white, .bg-slate-50, .bg-gray-50) {
   background-color: #1f2937;
 }
@@ -365,10 +370,8 @@ body {
 :root {
   --program-surface: #f7f7f7;
   --program-muted: #606a77;
-  --program-command: #0c2752;
-  --program-machine: #345783;
-  --program-speed: #2c625c;
-  --program-tool: #745239;
+  --program-command: #0057d9;
+  --program-alternate: #111111;
   --chart-grid: #e2e8f0;
   --chart-label: #475569;
   --chart-tooltip: #fff;
@@ -379,23 +382,19 @@ body {
 .dark {
   --program-surface: #111827;
   --program-muted: #9ca3af;
-  --program-command: #bfdbfe;
-  --program-machine: #93c5fd;
-  --program-speed: #a7dace;
-  --program-tool: #e2c6a8;
+  --program-command: #93c5fd;
+  --program-alternate: #fff;
   --chart-grid: #374151;
   --chart-label: #d1d5db;
   --chart-tooltip: #1f2937;
-  --offset-data: #93c5fd;
+  --offset-data: #fff;
   --offset-zero: #9ca3af;
 }
 
 .program-surface { background-color: var(--program-surface); }
 .program-token-muted { color: var(--program-muted); }
 .program-token-command { color: var(--program-command); }
-.program-token-machine { color: var(--program-machine); }
-.program-token-speed { color: var(--program-speed); }
-.program-token-tool { color: var(--program-tool); }
+.program-token-alternate { color: var(--program-alternate); }
 .offset-value { color: var(--offset-data); }
 .offset-zero { color: var(--offset-zero); }
 

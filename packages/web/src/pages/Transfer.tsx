@@ -875,7 +875,7 @@ function TransferSection({ machineId, canTransfer }: { machineId: string; canTra
 // ============================================================
 function BackupSection({ machineId, canTransfer }: { machineId: string; canTransfer: boolean }) {
   const [backups, setBackups] = useState<BackupRecord[]>([]);
-  const [backupType, setBackupType] = useState<Exclude<BackupRecord['type'], 'SRAM'>>('FULL');
+  const [backupType, setBackupType] = useState<BackupRecord['type']>('FULL');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -982,12 +982,14 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
               className="px-3 py-2 border border-slate-300 rounded-lg bg-slate-100 text-slate-900"
             >
               <option value="FULL">전체 백업</option>
-              <option value="PCODE">P코드 리스트</option>
+              <option value="PCODE">P코드 리스트 (CSV)</option>
               <option value="MACRO">커스텀 변수</option>
               <option value="PMC">PMC 파라미터</option>
               <option value="PARAMETER">파라미터</option>
               <option value="PROGRAM">프로그램</option>
+              <option value="SRAM">SRAM 정비 백업</option>
             </select>
+            {backupType === "SRAM" && <p className="mt-2 text-xs text-slate-600">현장에서 비상정지 상태를 확인한 뒤 실행하세요.</p>}
           </div>
           <button
             onClick={handleBackup}
@@ -1074,7 +1076,7 @@ function BackupTypeBadge({ type }: { type: string }) {
   };
   return (
     <span className={`px-2 py-1 rounded text-xs font-medium ${styles[type] || styles.FULL}`}>
-      {({ FULL: '전체 백업', PROGRAM: '프로그램', PCODE: 'P코드', PARAMETER: 'CNC 파라미터', MACRO: '커스텀 변수', PMC: 'PMC 파라미터' } as Record<string, string>)[type] ?? type}
+      {({ SRAM: 'SRAM 정비 백업', FULL: '전체 백업', PROGRAM: '프로그램', PCODE: 'P코드', PARAMETER: 'CNC 파라미터', MACRO: '커스텀 변수', PMC: 'PMC 파라미터' } as Record<string, string>)[type] ?? type}
     </span>
   );
 }

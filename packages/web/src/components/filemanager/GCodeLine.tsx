@@ -1,25 +1,19 @@
 import { useMemo } from 'react';
 
-const word = /\([^)]*(?:\)|$)|;.*$|[GMSTON][+-]?(?:\d+(?:\.\d*)?|\.\d+)/gi;
-const colors: Record<string, string> = {
-  '(': 'program-token-muted',
-  ';': 'program-token-muted',
-  N: 'program-token-muted',
-  O: 'program-token-command',
-  G: 'program-token-command',
-  M: 'program-token-machine',
-  S: 'program-token-speed',
-  T: 'program-token-tool',
-};
+const word = /\([^)]*(?:\)|$)|;.*$|[A-Z][ \t]*[+-]?(?:\d+(?:\.\d*)?|\.\d+|#\d+)/gi;
 
 export function GCodeLine({ text }: { text: string }) {
   const parts = useMemo(() => {
     const result: Array<{ text: string; color?: string }> = [];
     let offset = 0;
+    let addressIndex = 0;
     for (const match of text.matchAll(word)) {
       const token = match[0];
       if (match.index > offset) result.push({ text: text.slice(offset, match.index) });
-      result.push({ text: token, color: colors[token[0].toUpperCase()] });
+      const isComment = token.startsWith('(') || token.startsWith(';');
+      const color = isComment ? 'program-token-muted'
+        : addressIndex++ % 2 === 0 ? 'program-token-alternate' : 'program-token-command';
+      result.push({ text: token, color });
       offset = match.index + token.length;
     }
     if (offset < text.length) result.push({ text: text.slice(offset) });

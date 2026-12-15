@@ -31,7 +31,11 @@ export function describeWorkActivity(action: string, detail?: string | null): st
     const readable = target && label.startsWith('오프셋')
       ? `오프셋 ${target[1]}번 ${target[2].toUpperCase()}값 변경${outcome}`
       : label;
-    return final ? `${readable} · ${before ? `${before[1]} → ` : ''}${final[1]}` : readable;
+    const finalNumber = Number(final?.[1]);
+    const finalValue = label.startsWith('오프셋') && Number.isFinite(finalNumber)
+      ? finalNumber.toFixed(4)
+      : final?.[1];
+    return final ? `${readable} · ${before ? `${before[1]} → ` : ''}${finalValue}` : readable;
   }
 
   if (/프로그램 (선택|전송)/.test(label)) {
