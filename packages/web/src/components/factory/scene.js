@@ -25,7 +25,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   scene.add(world);
   const fill = new T.HemisphereLight(0xffffff, premium ? 0x9eafc3 : 0x657183, premium ? .84 : 1.5);
   scene.add(fill);
-  const sun = new T.DirectionalLight(0xffffff, premium ? 2.6 : 2);
+  const sun = new T.DirectionalLight(0xffffff, premium ? 2.34 : 2);
   sun.position.set(-7, 10, 12);
   scene.add(sun);
   const contactTexture = premium ? texture((ink,w,h) => {
