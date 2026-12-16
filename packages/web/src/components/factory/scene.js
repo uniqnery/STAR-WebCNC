@@ -111,7 +111,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
         blur:3.5,
         resolution:mobile?192:512,
         aoStrength:mobile || crowded?0:.34,
-        pixelRatio:Math.min(window.devicePixelRatio,mobile?1:1.5),
+        pixelRatio:Math.min(window.devicePixelRatio,1.5),
       },width,height);
     }else{
       if(renderer.domElement.clientWidth!==width || renderer.domElement.clientHeight!==height)renderer.setSize(width,height);

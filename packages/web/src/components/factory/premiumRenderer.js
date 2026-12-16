@@ -123,7 +123,14 @@ export function createPremiumLab(renderer, scene, camera, lights, contactTexture
     }
     if (aoStrength > 0) {
       if (!composer) {
-        composer = new EffectComposer(renderer);
+        const gl = renderer.getContext();
+        const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
+        const samples = Math.max(0, ...Array.from(supported ?? []).filter(count => count <= 4));
+        const colorTarget = new T.WebGLRenderTarget(
+          Math.floor(w * ratio), Math.floor(h * ratio),
+          { type: T.HalfFloatType, samples },
+        );
+        composer = new EffectComposer(renderer, colorTarget);
         composer.addPass(new RenderPass(scene, camera));
         ao = new GTAOPass(scene, camera, w, h, undefined, { radius: .65, samples: 8 });
         const visibility = ao.overrideVisibility.bind(ao);
