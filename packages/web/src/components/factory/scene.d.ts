@@ -10,7 +10,7 @@ export interface SceneConfig {
   dragRotate?: boolean;
   editingParts?: boolean;
 
-  bounds?: [number, number];
+  modelFitRevision?: number;
   drawing?: boolean;
   selected: string[];
   signals: Record<string, Signal>;

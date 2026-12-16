@@ -52,6 +52,8 @@ function Editor() {
   const [asset,setAsset]=useState<Asset|null>(null);
   const [selected,setSelected]=useState<string[]>([]);
   const [view,setView]=useState<ViewPose>(baseView);
+  const [modelView,setModelView]=useState<ViewPose>(baseView);
+  const [modelFitRevision,setModelFitRevision]=useState(0);
   const [top,setTop]=useState(true);
   const [tool,setTool]=useState<'line'|'square'|'round'|null>(null);
   const [points,setPoints]=useState<Point[]>([]);
@@ -93,10 +95,6 @@ function Editor() {
     placements:asset?[{id:'model',asset:asset.id,name:asset.name,x:0,z:0,angle:0}]:[],
   }),[asset]);
   const modelAssets=useMemo(()=>asset?[asset]:[],[asset]);
-  const modelBounds=useMemo<[number,number]>(()=>[
-    Math.max(2400,...(asset?.parts.map(p=>Math.abs(p.x)*2+p.width) ?? []))/1000,
-    Math.max(1600,...(asset?.parts.map(p=>Math.abs(p.z)*2+p.depth) ?? []))/1000,
-  ],[asset]);
   const renderedFactory=useMemo(()=>{
     if(modelMode)return modelFactory;
     if(!factory || tool!=='line' || points.length<2)return factory;
@@ -171,7 +169,7 @@ function Editor() {
       const chosen=draft?.assets.find(item=>item.id===choice);
       if(chooser==='open'&&!chosen)return;
       setAsset(chooser==='open'&&chosen?structuredClone(chosen):{id:crypto.randomUUID(),name:'',kind:kind==='all'?'machine':kind,parts:[]});
-      setModelUndo([]);setSelected([]);setTop(false);
+      setModelUndo([]);setSelected([]);fitModelView();
     } else if(chooser==='insert'){
       const chosen=draft?.assets.find(item=>item.id===choice);
       if(!chosen)return;
@@ -226,6 +224,11 @@ function Editor() {
     if(top){setStatus('3D 미리보기에서 각도를 맞추세요.');return;}
     if(window.confirm('현재 각도와 확대율을 대시보드에 적용할까요?'))void persist({...saved,view});
   }
+  function fitModelView() {
+    setModelView(baseView);
+    setModelFitRevision(revision=>revision+1);
+    setTop(false);
+  }
   function changeMode(next:'model'|'layout') {
     setMode(next);setTop(next==='layout');setSelected([]);setTool(null);setPoints([]);
   }
@@ -240,9 +243,9 @@ function Editor() {
     ...factory.columns.map(item=>[item.id,'기둥 · '+item.name]),
   ];
   const floorTheme=dark?'dark':'light';
-  const canvas=<FactoryCanvas factory={renderedFactory} assets={modelMode?modelAssets:draft.assets} dark={dark} view={view} top={top}
-    editable editingParts={modelMode} bounds={modelMode?modelBounds:undefined} drawing={Boolean(tool)}
-    selected={selected} signals={emptySignals} onView={setView} onPick={pick} onMove={move}/>;
+  const canvas=<FactoryCanvas factory={renderedFactory} assets={modelMode?modelAssets:draft.assets} dark={dark} view={modelMode?modelView:view} top={top}
+    editable editingParts={modelMode} modelFitRevision={modelFitRevision} drawing={Boolean(tool)}
+    selected={selected} signals={emptySignals} onView={modelMode?setModelView:setView} onPick={pick} onMove={move}/>;
   return <div className="factory-studio-editor">
     <div className="factory-studio-heading"><h1>Factory Studio</h1><Link to="/admin/templates">템플릿 편집</Link></div>
     {controls(<>
@@ -304,7 +307,9 @@ function Editor() {
         {controls(<>
           <button aria-pressed={top} onClick={()=>setTop(true)}>평면도</button>
           <button aria-pressed={!top} onClick={()=>setTop(false)}>3D 미리보기</button>
-          <button onClick={()=>{setView(saved?.view??baseView);setTop(false);}}>기본 각도</button>
+          <button onClick={modelMode?fitModelView:()=>{setView(saved?.view??baseView);setTop(false);}}>
+            {modelMode?'모델 화면 맞춤':'기본 각도'}
+          </button>
           {!modelMode&&<>
             <button disabled={top||layoutDirty||!saved?.revision} onClick={()=>setPreview(true)}>대시보드 미리보기</button>
             <button disabled={busy||top||layoutDirty||!saved?.revision} onClick={applyView}>대시보드 뷰어에 적용</button>

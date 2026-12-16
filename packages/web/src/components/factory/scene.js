@@ -79,6 +79,10 @@ export function createFactoryScene(host, callbacks, premium=false) {
   const effects = [];
   let config;
   let pointer;
+  let modelFitRevision;
+  const modelFrame = new T.Box3();
+  const modelCenter = new T.Vector3();
+  let modelRadius = 1.3;
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
   function draw() {
@@ -86,8 +90,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
     if (!config || !host.clientWidth || !host.clientHeight) return;
     const width = host.clientWidth, height = host.clientHeight;
     const aspect = width / height;
-    const bounds = config.bounds ?? [config.factory.width / 1000, config.factory.depth / 1000];
-    const radius = Math.max(1.2, Math.hypot(...bounds) / 2);
+    const radius = config.editingParts ? modelRadius
+      : Math.max(1.2, Math.hypot(config.factory.width, config.factory.depth) / 2000);
     const dashboardScale = premium && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches ? .9 : 1;
     const half = radius * 1.05 / Math.min(1, aspect) / (config.view.zoom * dashboardScale);
     const { yaw, pitch } = config.view;
@@ -96,8 +100,9 @@ export function createFactoryScene(host, callbacks, premium=false) {
     if (config.top) camera.position.set(0, distance, 0);
     else camera.position.set(distance * Math.sin(yaw) * Math.cos(pitch), distance * Math.sin(pitch), distance * Math.cos(yaw) * Math.cos(pitch));
     const offset = new T.Vector3().fromArray(config.view.offset ?? [0,0,0]);
+    if(config.editingParts)offset.add(modelCenter);
     camera.position.add(offset);
-    camera.lookAt(offset.x, offset.y + (config.top ? 0 : (config.bounds ? .6 : .8)), offset.z);
+    camera.lookAt(offset.x, offset.y + (config.top || config.editingParts ? 0 : .8), offset.z);
     camera.left = -half * aspect; camera.right = half * aspect;
     camera.bottom = -half; camera.top = half;
     camera.near = .01; camera.far = Math.max(100, distance * 3);
@@ -252,6 +257,12 @@ export function createFactoryScene(host, callbacks, premium=false) {
         group.add(contact);
         group.traverse(object=>{if(object.isMesh && object!==contact)object.layers.enable(3);});
       }
+    }
+    if(editingParts && (modelFitRevision!==next.modelFitRevision || modelFrame.isEmpty())){
+      modelFitRevision=next.modelFitRevision;
+      modelFrame.setFromObject(world, true);
+      modelFrame.getCenter(modelCenter);
+      modelRadius=Math.max(1.3,modelFrame.getSize(new T.Vector3()).length()/2);
     }
     scene.background = new T.Color(premium ? 0x111a29 : dark ? 0x182235 : 0xe8edf5);
     update(next);
