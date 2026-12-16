@@ -6,6 +6,8 @@ import { itemKey, type ItemRow } from '../lib/productionItems';
 
 const panel = 'min-w-0 rounded-lg border border-slate-200 bg-white p-3 sm:p-4';
 const hourMs = 3_600_000;
+const dayMs = 24 * hourMs;
+const dayTicks = ['00:00', '06:00', '12:00', '18:00', '24:00'];
 const clock = (time: number) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(time);
 const stateColors: Record<string, string> = {
@@ -29,16 +31,16 @@ export function DashboardRunHistory({ data, machines }: {
     </div>
     {available ? <div className="mt-2 min-h-0 flex-1 overflow-auto">
       <div className="grid grid-cols-[minmax(4rem,7rem)_minmax(0,1fr)_minmax(4rem,6rem)] items-center gap-x-2 gap-y-1.5 text-xs">
-        <span /><div className="flex justify-between text-slate-600"><span>{clock(start)}</span><span>{clock(end)}</span></div><span />
+        <span /><div className="flex justify-between text-[10px] text-slate-600">{dayTicks.map(tick=><span key={tick}>{tick}</span>)}</div><span />
         {machines.map(machine => {
-          const pieces = popTimeline(data?.timeline, machine.machineId, start, end);
+          const pieces = popTimeline(data?.timeline, machine.machineId, start, Math.min(end, start + dayMs));
           const seconds = data?.states?.find(row => row.machineCode === machine.machineId)?.running;
           return <div key={machine.machineId} className="contents">
             <span className="truncate" title={machine.name}>{machine.name}</span>
             <div className="relative h-3 overflow-hidden rounded bg-slate-100" aria-label={machine.name + ' 가동 이력'}>
               {pieces.map(piece => <span key={piece.start} className={'absolute inset-y-0 ' + stateColors[piece.state]}
                 title={popStateNames[piece.state] + ' ' + clock(piece.start) + '–' + clock(piece.end)}
-                style={{left:`${100 * (piece.start - start) / (end - start)}%`, width:`${100 * (piece.end - piece.start) / (end - start)}%`}} />)}
+                style={{left:`${100 * (piece.start - start) / dayMs}%`, width:`${100 * (piece.end - piece.start) / dayMs}%`}} />)}
             </div>
             <span className="text-right tabular-nums">{seconds == null ? '—' : compactDuration(seconds)}</span>
           </div>;
