@@ -5,6 +5,7 @@ export interface PopData { stats: { machineId: string; machineName: string; tota
   states?: { machineCode: string; running: number; idle: number; alarm_stop: number; offline?: number; unknown: number }[];
   segments?: { machineCode: string; state: string; startAt: string; endAt: string }[];
   latest?: { machineCode: string; observedAt: string; count: number | null; preset: number | null; programNo?: string; programComment?: string | null; state: string }[];
+  productHours?: (Pick<ProductRun, 'machineId' | 'productCode' | 'programNo' | 'productionName'> & { hour: string; quantity: number })[];
   timeline?: PopData['segments'];
   periodStart?: string;
   periodEnd?: string;

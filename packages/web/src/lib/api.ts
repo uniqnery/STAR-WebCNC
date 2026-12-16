@@ -397,9 +397,10 @@ export const productionApi = {
   setFeatures: (mesEnabled: boolean) => api.put<{ mesEnabled: boolean }>('/api/production/features', { mesEnabled }),
   getAssignment: (machineId: string) => api.get<{ assignment: { workOrderId: string } | null; orders: { id: string; orderNumber: string; productName?: string; programNumber?: string }[] }>(`/api/production/assignments/${machineId}`),
   setAssignment: (machineId: string, workOrderId: string | null) => api.put(`/api/production/assignments/${machineId}`, { workOrderId }),
-  getStats: (timeRange: 'today' | 'week' | 'month' | 'last7' | 'last30', machineId?: string) => {
+  getStats: (timeRange: 'today' | 'week' | 'month' | 'last7' | 'last30', machineId?: string, dashboard = false) => {
     const params = new URLSearchParams({ timeRange });
     if (machineId) params.append('machineId', machineId);
+    if (dashboard) params.set('dashboard', 'true');
     return api.get(`/api/production/stats?${params.toString()}`);
   },
 

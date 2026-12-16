@@ -88,7 +88,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
     const aspect = width / height;
     const bounds = config.bounds ?? [config.factory.width / 1000, config.factory.depth / 1000];
     const radius = Math.max(1.2, Math.hypot(...bounds) / 2);
-    const half = radius * 1.05 / Math.min(1, aspect) / config.view.zoom;
+    const dashboardScale = premium && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches ? .9 : 1;
+    const half = radius * 1.05 / Math.min(1, aspect) / (config.view.zoom * dashboardScale);
     const { yaw, pitch } = config.view;
     const distance = Math.max(12, radius * 4);
     camera.up.set(0, config.top ? 0 : 1, config.top ? -1 : 0);

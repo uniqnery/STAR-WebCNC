@@ -7,6 +7,7 @@ import { machineApi, productionApi } from '../lib/api';
 import { parsePopData, type PopData } from '../lib/popData';
 import { dashboardDay, dashboardProductionByMachine } from '../lib/dashboardProduction';
 import { DashboardProductionSummary } from './DashboardProductionSummary';
+import { DashboardRunHistory, DashboardProductTrend } from './DashboardHistory';
 import { CardView } from './CardView';
 const FactoryDashboard = lazy(() => import('./factory/FactoryDashboard').then(module => ({ default: module.FactoryDashboard })));
 import { MachineDetail } from './MachineDetail';
@@ -43,6 +44,7 @@ export function Dashboard() {
   const [detailMachineId, setDetailMachineId] = useState<string | null>(null);
   const openMachine = (id: string) => { selectMachine(id); setDetailMachineId(id); };
   const [production, setProduction] = useState<{ data: PopData; at: number } | null>(null);
+  const [selectedProductKey, setSelectedProductKey] = useState<string>();
   const [productionError, setProductionError] = useState(false);
   const [productionDay, setProductionDay] = useState(() => dashboardDay(Date.now()));
   const todayProduction = production && dashboardDay(production.at) === productionDay ? production.data : null;
@@ -55,7 +57,7 @@ export function Dashboard() {
     if (!row) return;
     const fitHeight = () => {
       const top = row.getBoundingClientRect().top + window.scrollY;
-      row.style.setProperty('--factory-row-height', Math.max(400, window.innerHeight - top - 24) + 'px');
+      row.style.setProperty('--factory-row-height', Math.max(490, window.innerHeight - top - 24) + 'px');
     };
     const observer = new ResizeObserver(fitHeight);
     if (row.parentElement) observer.observe(row.parentElement);
@@ -77,7 +79,7 @@ export function Dashboard() {
       busy = true;
       try {
         const requestDay = dashboardDay(Date.now());
-        const response = await productionApi.getStats('today');
+        const response = await productionApi.getStats('today', undefined, true);
         if (!response.success) throw new Error('Production unavailable');
         const data = parsePopData(response.data);
         if (!cancelled && requestDay === dashboardDay(Date.now())) {
@@ -138,6 +140,7 @@ export function Dashboard() {
   } }));
   const stats = calculateMachineStats(liveMachines);
   const itemRows = groupProductionItems(todayProduction?.products ?? []);
+  const selectedProduct = itemRows.find(row => row.key === selectedProductKey) ?? itemRows[0];
 
   if (isLoading) {
     return (
@@ -220,13 +223,15 @@ export function Dashboard() {
         </>
       ) : (
         <div ref={factoryRow} className="grid min-w-0 gap-3 lg:h-[var(--factory-row-height,34rem)] lg:grid-cols-3 lg:grid-rows-1">
-          <div className="order-2 min-w-0 lg:order-1 lg:col-span-2 lg:min-h-0">
+          <div className="order-2 min-w-0 lg:order-1 lg:col-span-2 lg:min-h-0 lg:grid lg:grid-rows-[minmax(0,7fr)_minmax(0,3fr)] lg:gap-3">
             <Suspense fallback={<p>3D 배치를 불러오는 중입니다.</p>}>
               <FactoryDashboard machines={liveMachines} onSelect={openMachine} />
             </Suspense>
+            <DashboardRunHistory data={todayProduction} machines={machines} />
           </div>
-          <div className="order-1 min-w-0 lg:order-2 lg:min-h-0 lg:[&>section]:flex lg:[&>section]:h-full lg:[&>section]:flex-col lg:[&>section>div]:min-h-0 lg:[&>section>div]:max-h-none">
-            <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} />
+          <div className="order-1 grid min-w-0 gap-3 lg:order-2 lg:min-h-0 lg:grid-rows-[minmax(0,45fr)_minmax(0,55fr)] lg:[&>section]:flex lg:[&>section]:min-h-0 lg:[&>section]:flex-col">
+            <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} selectedKey={selectedProduct?.key} onSelect={setSelectedProductKey} />
+            <DashboardProductTrend data={todayProduction} product={selectedProduct} />
           </div>
         </div>
       )}

@@ -12,7 +12,7 @@ export type ItemRow = {
   quantity: number;
 };
 
-function itemKey(product: Pick<ProductRun, 'productCode' | 'machineId' | 'programNo' | 'productionName'>) {
+export function itemKey(product: Pick<ProductRun, 'productCode' | 'machineId' | 'programNo' | 'productionName'>) {
   const code = product.productCode?.trim();
   return code ? JSON.stringify(['product', code]) : JSON.stringify(['unassigned', product.machineId,
     programKey(product.programNo), product.productionName]);

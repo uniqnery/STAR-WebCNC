@@ -64,10 +64,10 @@ export function MachineRunTimeline({ data, machineId }: { data: PopData | null; 
   </section>;
 }
 
-export function ProductionItemTable({ rows, today = false, loaded = true }: { rows: ItemRow[]; today?: boolean; loaded?: boolean }) {
+export function ProductionItemTable({ rows, today = false, loaded = true, selectedKey, onSelect }: { rows: ItemRow[]; today?: boolean; loaded?: boolean; selectedKey?: string; onSelect?: (key: string) => void }) {
   return <section className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
     <h3 className="font-semibold">품목별 생산 현황</h3>
-    <div className={`mt-2 overflow-auto ${today ? 'max-h-44' : ''}`}>
+    <div className={`mt-2 overflow-auto ${onSelect ? 'min-h-0 flex-1' : today ? 'max-h-44' : ''}`}>
       <table className="w-full text-left text-xs sm:text-sm">
         <thead><tr className="text-slate-600"><th scope="col" className="py-1">품목</th>
           <th scope="col" className="py-1">생산 설비</th>
@@ -75,7 +75,8 @@ export function ProductionItemTable({ rows, today = false, loaded = true }: { ro
         </tr></thead>
         <tbody className="divide-y divide-slate-200">
           {rows.map(row => <tr key={row.key}>
-            <th scope="row" className="py-2 pr-2 font-medium">{row.name}
+            <th scope="row" className="py-2 pr-2 font-medium">{onSelect ? <button type="button" className="text-left underline-offset-2 hover:underline aria-pressed:font-bold"
+                aria-pressed={row.key === selectedKey} onClick={()=>onSelect(row.key)}>{row.name}</button> : row.name}
               <span className="block text-xs font-normal text-slate-600">{[row.code, [...row.programs].join(', ')].filter(Boolean).join(' · ')}</span>
             </th>
             <td className="py-2 pr-2">{[...row.machines].join(" · ") || "—"}</td>
