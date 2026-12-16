@@ -1,4 +1,4 @@
-import type { FactoryDocument } from '../components/factory/types';
+import type { FactoryDocument, ViewPose } from '../components/factory/types';
 // API Client
 
 import { useAuthStore } from '../stores/authStore';
@@ -773,4 +773,9 @@ export const diagnosticsApi = {
 export const factoryStudioApi = {
   get: () => api.get<FactoryDocument | null>('/api/settings/factory-studio'),
   save: (document: FactoryDocument) => api.put<FactoryDocument>('/api/settings/factory-studio', document),
+};
+
+export const factoryViewApi = {
+  get: () => api.get<{ view: ViewPose | null }>('/api/settings/factory-view'),
+  save: (view: ViewPose) => api.put<{ view: ViewPose }>('/api/settings/factory-view', view),
 };

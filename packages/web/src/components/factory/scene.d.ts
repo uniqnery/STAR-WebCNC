@@ -7,6 +7,7 @@ export interface SceneConfig {
   top: boolean;
   editable: boolean;
   navigable?: boolean;
+  dragRotate?: boolean;
   editingParts?: boolean;
 
   bounds?: [number, number];

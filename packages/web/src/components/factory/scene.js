@@ -300,7 +300,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
     const ids=origin.id ? config.selected.includes(origin.id)?config.selected:[origin.id] : [];
     const pan=event.button===0 && !multi && !config.drawing &&
       (config.navigable || (config.editable && !origin.id));
-    pointer={button:event.button,origin,multi,pan,view:{...config.view},start:[event.clientX,event.clientY],
+    pointer={id:event.pointerId,button:event.button,origin,multi,pan,view:{...config.view},start:[event.clientX,event.clientY],
       previous:[event.clientX,event.clientY],ids,dx:0,dz:0,moved:false};
     canvas.setPointerCapture(event.pointerId);
   }
@@ -309,13 +309,15 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if(config && callbacks.hover && !event.buttons && event.pointerType==='mouse')callbacks.hover(point(event).id);
       return;
     }
+    if(pointer.id!==event.pointerId)return;
     if(!pointer.moved && Math.hypot(event.clientX-pointer.start[0],event.clientY-pointer.start[1])<4)return;
     pointer.moved=true;
     if(!(config?.editable || config?.navigable))return;
-    if(pointer.button===1){
-      const yaw=config.view.yaw-(event.clientX-pointer.previous[0])*.01;
-      const pitch=T.MathUtils.clamp(config.view.pitch+(event.clientY-pointer.previous[1])*.01,-1.4,1.4);
-      callbacks.view({...config.view,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),pitch});
+    if(pointer.button===1 || (config.navigable && config.dragRotate)){
+      const yaw=pointer.view.yaw-(event.clientX-pointer.previous[0])*.01;
+      const pitch=T.MathUtils.clamp(pointer.view.pitch+(event.clientY-pointer.previous[1])*.01,-1.4,1.4);
+      pointer.view={...pointer.view,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),pitch};
+      callbacks.view(pointer.view);
       pointer.previous=[event.clientX,event.clientY];
       return;
     }
@@ -344,6 +346,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
     pointer.dx=dx;pointer.dz=dz;schedule();
   }
   function up(event) {
+    if(pointer?.id!==event.pointerId)return;
     const gesture=pointer;pointer=null;
     if(!gesture || gesture.button!==0)return;
     if(gesture.moved && (gesture.dx||gesture.dz))callbacks.move(gesture.ids,gesture.dx,gesture.dz);

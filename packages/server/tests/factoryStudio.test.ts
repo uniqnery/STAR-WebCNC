@@ -4,11 +4,12 @@ import type { NextFunction, Request, Response } from 'express';
 import { factoryStudioSchema } from '../src/lib/factoryStudioSchema';
 import sample from '../../web/src/components/factory/sample.json';
 
-const values=vi.hoisted(()=>new Map<string,string>());
+const values=vi.hoisted(()=>new Map<string,unknown>());
 vi.mock('../src/lib/prisma',()=>({ prisma:{
   machine:{count:async({where}:{where:{machineId:{in:string[]}}})=>where.machineId.in.filter(id=>id==='MC-QA').length},
   globalSetting:{
     findUnique:async({where}:{where:{key:string}})=>values.has(where.key)?{value:values.get(where.key)}:null,
+    upsert:async({where,create}:{where:{key:string};create:{value:unknown}})=>{values.set(where.key,create.value);},
     create:async({data}:{data:{key:string;value:string}})=>{
       if(values.has(data.key))throw Object.assign(new Error('Already exists'),{code:'P2002'});
       values.set(data.key,data.value);
@@ -20,7 +21,7 @@ vi.mock('../src/lib/prisma',()=>({ prisma:{
   },
 }}));
 vi.mock('../src/middleware/auth',()=>({
-  authenticate:(req:Request,res:Response,next:NextFunction)=>{if(!req.get('X-Test-Role'))res.sendStatus(401);else {Object.assign(req,{user:{id:'qa',username:'qa',role:req.get('X-Test-Role')}});next();}},
+  authenticate:(req:Request,res:Response,next:NextFunction)=>{if(!req.get('X-Test-Role'))res.sendStatus(401);else {Object.assign(req,{user:{id:req.get('X-Test-Account') ?? 'qa',username:'qa',role:req.get('X-Test-Role')}});next();}},
   requireRole:(roles:string[])=>(req:Request,res:Response,next:NextFunction)=>{
     if(roles.includes(req.get('X-Test-Role') ?? ''))next();else res.sendStatus(403);
   },
@@ -57,5 +58,16 @@ test('Factory Studio validates shared layouts, enforces editor role, and preserv
     expect(final.revision).toBe(2);
     expect(final.view.offset).toEqual([2,0,-1]);
     expect(values.get('factory.layout')).toBe('{"legacy":true}');
+    const viewUrl=url.replace('factory-studio','factory-view');
+    const accountA={'X-Test-Role':'USER','X-Test-Account':'view-a','Content-Type':'application/json'};
+    const accountB={...accountA,'X-Test-Account':'view-b'};
+    const personal={yaw:.2,pitch:.7,zoom:2,offset:[1,2,3]};
+    expect((await fetch(viewUrl)).status).toBe(401);
+    expect((await fetch(viewUrl,{method:'PUT',headers:accountA,body:JSON.stringify({...personal,zoom:20})})).status).toBe(400);
+    expect((await fetch(viewUrl,{method:'PUT',headers:accountA,body:JSON.stringify(personal)})).status).toBe(200);
+    expect((await (await fetch(viewUrl,{headers:accountA})).json()).data.view).toEqual(personal);
+    expect((await (await fetch(viewUrl,{headers:accountB})).json()).data.view).toBeNull();
+    expect((await (await fetch(url,{headers:accountA})).json()).data.view).toEqual(final.view);
+
   }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });

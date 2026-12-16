@@ -14,6 +14,13 @@ const part = z.object({
   x: coordinate, y: coordinate, z: coordinate, width: dimension, height: dimension, depth: dimension,
   angle, tilt: angle.optional(), roll: angle.optional(), color,
 });
+export const factoryViewSchema = z.object({
+    yaw: z.number().finite().min(-Math.PI).max(Math.PI),
+    pitch: z.number().finite().min(-1.45).max(1.45),
+    zoom: z.number().finite().min(.4).max(12),
+    offset: z.tuple([dimensionOffset, dimensionOffset, dimensionOffset]).optional(),
+});
+
 export const factoryStudioSchema = z.object({
   version: z.literal(1),
   revision: z.number().int().nonnegative(),
@@ -29,12 +36,7 @@ export const factoryStudioSchema = z.object({
     wall: z.object({ sides: z.array(side).min(1).max(2), height: dimension.max(30000), color }).nullable(),
     floorColors: z.object({ light: color.optional(), dark: color.optional() }),
   }),
-  view: z.object({
-    yaw: z.number().finite().min(-Math.PI).max(Math.PI),
-    pitch: z.number().finite().min(-1.45).max(1.45),
-    zoom: z.number().finite().min(.4).max(12),
-    offset: z.tuple([dimensionOffset, dimensionOffset, dimensionOffset]).optional(),
-  }),
+  view: factoryViewSchema,
 }).superRefine((document, context) => {
   const assets = new Map(document.assets.map(asset => [asset.id, asset.kind]));
   const ids = [...document.factory.placements, ...document.factory.lines, ...document.factory.columns].map(item => item.id);

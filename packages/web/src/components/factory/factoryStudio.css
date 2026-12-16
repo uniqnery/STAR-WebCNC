@@ -27,3 +27,12 @@
 .factory-studio-view-reset{border:1px solid #b9c8da;border-radius:5px;padding:.25rem .55rem;font-size:.8rem;font-weight:500}
 
 @media(min-width:1024px){.factory-studio-board>.factory-studio-viewport{height:auto;flex:1 1 0}}
+
+.factory-studio-personal-heading,.factory-studio-view-actions,.factory-studio-view-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.factory-studio-personal-board{position:relative}
+.factory-studio-view-tools,.factory-studio-view-notice{position:absolute;z-index:1;left:.65rem;background:#172b46;color:#fff;border-radius:5px;padding:.35rem .5rem}
+.factory-studio-view-tools{bottom:.65rem}
+.factory-studio-view-notice{bottom:3rem;font-size:.75rem}
+.factory-studio-view-tools button{border:1px solid #b9c8da;border-radius:5px;padding:.2rem .45rem;font-size:.75rem}
+.factory-studio-view-tools button[aria-pressed=true]{background:#21406a;color:#fff}
+.factory-studio-view-actions button:disabled,.factory-studio-view-tools button:disabled{opacity:.5}
