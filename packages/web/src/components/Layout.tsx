@@ -51,23 +51,23 @@ export function Layout({ children }: LayoutProps) {
   };
 
   const menuItems = [
-    { path: '/', label: 'Dashboard', icon: DashboardIcon },
-    { path: '/pop', label: 'POP', icon: POPIcon },
-    { path: '/work-orders', label: 'Work Orders', icon: WorkOrderIcon },
-    { path: '/alarms', label: 'Alarms', icon: AlarmIcon },
-    { path: '/audit', label: 'Audit Log', icon: AuditIcon },
-    { path: '/settings', label: 'Settings', icon: SettingsIcon },
+    { path: '/', label: '대시보드', icon: DashboardIcon },
+    { path: '/pop', label: '생산 현황(POP)', icon: POPIcon },
+    { path: '/work-orders', label: '작업 지시', icon: WorkOrderIcon },
+    { path: '/alarms', label: '알람', icon: AlarmIcon },
+    { path: '/audit', label: '감사 로그', icon: AuditIcon },
+    { path: '/settings', label: '설정', icon: SettingsIcon },
   ].filter(item => (item.path !== '/audit' || canViewAuditLog(user)) && (item.path !== '/work-orders' || mesEnabled));
 
   const machineSubMenus = [
-    { path: '/remote', label: 'Remote Panel', icon: RemotePanelIcon, desktopOnly: false },
-    { path: '/scheduler', label: 'Scheduler', icon: SchedulerIcon, desktopOnly: false },
-    { path: '/monitoring', label: 'Monitoring', icon: MonitoringIcon, desktopOnly: false },
+    { path: '/remote', label: '원격 조작반', icon: RemotePanelIcon, desktopOnly: false },
+    { path: '/scheduler', label: '스케줄러', icon: SchedulerIcon, desktopOnly: false },
+    { path: '/monitoring', label: '모니터링', icon: MonitoringIcon, desktopOnly: false },
   ];
 
   const navigationGroups = [
-    { key: 'machines', label: 'Machines', icon: MachineIcon, items: machineSubMenus },
-    { key: 'transfer', label: 'File Transfer', icon: TransferIcon, items: [
+    { key: 'machines', label: '장비 조작', icon: MachineIcon, items: machineSubMenus },
+    { key: 'transfer', label: '파일 전송', icon: TransferIcon, items: [
       { path: '/transfer/programs', label: '프로그램 입출력', icon: TransferIcon, desktopOnly: false },
       { path: '/transfer/backup', label: '데이터 백업', icon: TransferIcon, desktopOnly: false },
     ] },
@@ -135,7 +135,7 @@ export function Layout({ children }: LayoutProps) {
                 }`}
               >
                 <DashboardIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
-                <span>Dashboard</span>
+                <span>대시보드</span>
               </Link>
             </li>
 
@@ -219,7 +219,7 @@ export function Layout({ children }: LayoutProps) {
                   >
                     <div className="flex items-center gap-3">
                       <AdminIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
-                      <span>Admin</span>
+                      <span>관리</span>
                     </div>
                     <ChevronIcon className={`w-4 h-4 max-lg:w-5 max-lg:h-5 transition-transform ${expandedMenus.admin ? 'rotate-90' : ''}`} />
                   </button>
