@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { useTemplateStore, type ToolLifeColumn, type ToolLifeEntry } from '../../stores/templateStore';
 import { machineApi, ncDataApi } from '../../lib/api';
+import { counterInteger, formatCounter } from '../../lib/countDisplay';
 import { wsClient } from '../../lib/wsClient';
 
 interface ToolDataEntry {
@@ -113,7 +114,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
         const response = await ncDataApi.writeToolLifeVar(machineId, varNo, newValue, col.varType, col.dataType, activePath);
         if (writeGeneration !== generation.current) return;
         const finalValue = (response.data as { value?: number } | undefined)?.value;
-        if (!response.success || typeof finalValue !== 'number') {
+        if (!response.success || typeof finalValue !== 'number' || !Number.isFinite(finalValue)) {
           alert(response.error?.message ?? '공구수명 최종 반영값 확인 불가. 재조회하세요.');
           return;
         }
@@ -284,14 +285,14 @@ function CellValue({ value, editable, onCommit }: {
 
   const startEdit = useCallback(() => {
     if (!editable) return;
-    setEditValue(String(value));
+    setEditValue(formatCounter(value));
     setEditing(true);
   }, [editable, value]);
 
   const commitEdit = useCallback(() => {
     setEditing(false);
     const parsed = parseFloat(editValue);
-    if (!isNaN(parsed) && parsed !== value) onCommit(parsed);
+    if (Number.isFinite(parsed) && editValue !== formatCounter(value) && parsed !== value) onCommit(parsed);
   }, [editValue, value, onCommit]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -320,7 +321,7 @@ function CellValue({ value, editable, onCommit }: {
         editable ? 'cursor-pointer pl-1 hover:bg-slate-100/50' : ''
       }`}
     >
-      {value === null ? '—' : Math.trunc(value).toLocaleString()}
+      {value === null || !Number.isFinite(value) ? '—' : counterInteger(value).toLocaleString()}
     </span>
   );
 }

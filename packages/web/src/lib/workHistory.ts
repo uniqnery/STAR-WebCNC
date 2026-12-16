@@ -1,3 +1,5 @@
+import { formatCounter } from './countDisplay';
+
 const dateTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -25,17 +27,18 @@ export function describeWorkActivity(action: string, detail?: string | null): st
 
   if (/^(오프셋|카운터|공구수명) 수정/.test(label)) {
     const target = detail.match(/(?:공구|오프셋)\s*(\d+)\s*\/\s*([XYZR])\b/i);
-    const final = detail.match(/최종\s+([+-]?\d+(?:\.\d+)?)/);
-    const before = detail.match(/이전\s+([+-]?\d+(?:\.\d+)?)/);
+    const final = detail.match(/최종\s+([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/i);
+    const before = detail.match(/이전\s+([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/i);
     const outcome = label.match(/ (실패|결과 확인 불가)$/)?.[0] ?? '';
     const readable = target && label.startsWith('오프셋')
       ? `오프셋 ${target[1]}번 ${target[2].toUpperCase()}값 변경${outcome}`
       : label;
-    const finalNumber = Number(final?.[1]);
-    const finalValue = label.startsWith('오프셋') && Number.isFinite(finalNumber)
-      ? finalNumber.toFixed(4)
-      : final?.[1];
-    return final ? `${readable} · ${before ? `${before[1]} → ` : ''}${finalValue}` : readable;
+    const formatValue = (rawValue: string) => {
+      const value = Number(rawValue);
+      if (!Number.isFinite(value)) return '—';
+      return label.startsWith('오프셋') ? value.toFixed(4) : formatCounter(value);
+    };
+    return final ? `${readable} · ${before ? `${formatValue(before[1])} → ` : ''}${formatValue(final[1])}` : readable;
   }
 
   if (/프로그램 (선택|전송)/.test(label)) {
