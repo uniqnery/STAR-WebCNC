@@ -117,6 +117,7 @@ function AccountFactoryDashboard({ machines, onSelect }: Props) {
       <button type="button" aria-pressed={touchRotate} disabled={saving} onClick={() => setTouchRotate(true)}>드래그 회전</button>
       <button type="button" aria-label="확대" disabled={saving} onClick={() => zoom(1.16)}>+</button>
       <button type="button" aria-label="축소" disabled={saving} onClick={() => zoom(1 / 1.16)}>−</button>
+      <button type="button" disabled={saving} onClick={() => setDraft(document.view)}>기본값</button>
     </div>}
     {notice && <p role="status" className="factory-studio-view-notice">{notice}</p>}
     <FactoryCanvas factory={document.factory} assets={document.assets} view={draft ?? savedView ?? document.view}
