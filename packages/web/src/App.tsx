@@ -1,3 +1,4 @@
+import { authApi } from './lib/api';
 import { useEffect, Component, ReactNode, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { canViewAuditLog, useAuthStore } from './stores/authStore';
@@ -140,6 +141,28 @@ function WsConnector() {
     const load = () => { void useFeatureStore.getState().load().catch(() => undefined); };
     load(); const timer = setInterval(load, 15000); return () => clearInterval(timer);
   }, [isAuthenticated, accessToken, mustChangePassword]);
+  const activityUserId = useAuthStore(s => s.user?.id);
+  const canRecordActivity = isAuthenticated && !!accessToken && !mustChangePassword;
+  useEffect(() => {
+    if (!activityUserId || !canRecordActivity) return;
+    let pending = false;
+    const record = async () => {
+      if (document.visibilityState !== 'visible' || pending) return;
+      pending = true;
+      try { await authApi.recordActivity(); }
+      catch { /* Retry on the next foreground visit or timer tick. */ }
+      finally { pending = false; }
+    };
+    void record();
+    window.addEventListener('online', record);
+    document.addEventListener('visibilitychange', record);
+    const timer = setInterval(record, 5 * 60 * 1000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', record);
+      document.removeEventListener('visibilitychange', record);
+    };
+  }, [activityUserId, canRecordActivity]);
   const logout = useAuthStore((s) => s.logout);
   const initWebSocket = useMachineStore((s) => s.initWebSocket);
   const destroyWebSocket = useMachineStore((s) => s.destroyWebSocket);

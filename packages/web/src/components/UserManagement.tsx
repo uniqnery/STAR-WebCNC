@@ -98,7 +98,7 @@ export function UserManagement() {
           </div>
           <div className="text-sm text-gray-500 break-all mt-1">{user.email}</div>
           <div className="text-xs text-gray-500 mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            <span>가입 {dateTime(user.createdAt)}</span><span>최근 로그인 {dateTime(user.lastLoginAt)}</span>
+            <span>가입 {dateTime(user.createdAt)}</span><span>최근 활동 {dateTime(user.lastActivityAt ?? user.lastLoginAt)}</span>
           </div>
           <div className="flex flex-wrap gap-2 mt-2">
             {canManage && <>

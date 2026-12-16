@@ -12,7 +12,7 @@ function fixture() {
   const app = path.join(root, 'app'), data = path.join(root, 'data');
   function write(file: string, value: unknown) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value)); }
   const baseline = 'verified SQL baseline', schemaHash = sha(baseline);
-  const metadata = { version: '2.0.0.6', schemaHash, supportedUpgradeVersions: ['2.0.0.4', '2.0.0.5'], schemaUpdates: [] as any[] };
+  const metadata = { version: '2.0.0.6', schemaHash, supportedUpgradeVersions: ['2.0.0.4', '2.0.0.5'], programFiles: [{ path: 'install.json', sha256: sha('fixture'), bytes: 4096 }], schemaUpdates: [] as any[] };
   const installed = { version: '2.0.0.5', data, installationId: 'owned' };
   const settings = { product: 'SmartThinkingPro', id: 'owned', installDirectory: app, databasePassword: 'private-db-secret', ports: { database: 17301 } };
   write(path.join(app, 'install.json'), installed); write(path.join(data, 'installation.json'), settings);
@@ -123,4 +123,21 @@ it('saves a verified program snapshot alongside the completed data backup before
   for (const entry of files) expect(createHash('sha256').update(fs.readFileSync(path.join(operation.programBackup, entry.path))).digest('hex')).toBe(entry.sha256);
   expect(fs.readFileSync(path.join(f.app, 'install.json'), 'utf8')).toBe(installedBefore);
   expect(operation.stage).not.toBe('healthy');
+});
+
+it('repeatedly blocks a low-space update before writing a journal or starting a backup', () => {
+  const f = fixture();
+  const report = path.join(f.root, 'disk-report.txt');
+  const file = path.join(f.root, 'product.json');
+  f.write(file, { ...f.metadata, programFiles: [{ bytes: 1024 ** 4 }] });
+  const before = fs.readFileSync(path.join(f.app, 'install.json'), 'utf8');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = spawnSync(process.execPath, [policy, f.app, file, report], { encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('UPDATE_DISK_SPACE_LOW');
+    expect(fs.readFileSync(report, 'utf8')).toContain('저장 공간이 부족');
+    expect(fs.existsSync(path.join(f.data, 'install-operation.json'))).toBe(false);
+    expect(fs.existsSync(path.join(f.data, 'backups'))).toBe(false);
+    expect(fs.readFileSync(path.join(f.app, 'install.json'), 'utf8')).toBe(before);
+  }
 });

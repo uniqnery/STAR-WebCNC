@@ -137,6 +137,7 @@ export const api = new ApiClient(API_BASE_URL);
 
 // Auth API
 export const authApi = {
+  recordActivity: () => api.post('/api/auth/activity'),
   setTestRole: (role: RoleTestTarget) =>
     api.post<{ role: 'USER' | 'ADMIN' | 'HQ_ENGINEER'; testRole?: RoleTestTarget; releasedMachines: string[] }>('/api/auth/role-test', { role }),
   login: (username: string, password: string, rememberMe = false) =>
@@ -680,6 +681,7 @@ export interface ManagedUser extends User {
   isActive: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  lastActivityAt?: string | null;
 }
 
 export const usersApi = {

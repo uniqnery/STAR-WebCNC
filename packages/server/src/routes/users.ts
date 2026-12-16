@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireRole } from '../middleware/auth';
 import { wsService } from '../lib/websocket';
+import { accountActivityTimes, compareAccountActivity } from '../lib/accountActivity';
 import { displayNameOf } from '../auth/identity';
 import type { Prisma } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
@@ -38,8 +39,11 @@ function fail(res: import('express').Response, error: unknown) {
 
 router.get('/', async (req, res) => {
   try {
-    const items = await prisma.user.findMany({ where: { deletedAt: null, ...(req.user!.role === 'HQ_ENGINEER' ? {} : { role: { not: 'HQ_ENGINEER' as const } }) },
-      select: userFields, orderBy: [{ isRepresentative: 'desc' }, { createdAt: 'desc' }] });
+    const users = await prisma.user.findMany({ where: { deletedAt: null, ...(req.user!.role === 'HQ_ENGINEER' ? {} : { role: { not: 'HQ_ENGINEER' as const } }) },
+      select: userFields });
+    const times = await accountActivityTimes(users.map(user => user.id));
+    const items = users.map(user => ({ ...user, lastActivityAt: times.get(user.id) ?? user.lastLoginAt }))
+      .sort(compareAccountActivity);
     return res.json({ success: true, data: { items } });
   } catch (error) { return fail(res, error); }
 });

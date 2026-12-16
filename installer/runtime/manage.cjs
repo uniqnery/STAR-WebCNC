@@ -1,3 +1,4 @@
+const { appendLog } = require('./bounded-log.cjs');
 const fs = require('node:fs'), path = require('node:path'), net = require('node:net');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
@@ -23,7 +24,10 @@ function installation() {
   return { ...install, data, settings, release: path.join(app, 'releases', install.version), project: `smartthinkingpro-${settings.id}` };
 }
 function pipeName(i) { return `\\\\.\\pipe\\smartthinkingpro-${i.settings.id}`; }
-function log(i, message) { fs.appendFileSync(path.join(i.data, 'logs', 'launcher.log'), `${new Date().toISOString()} ${message}\n`); }
+function log(i, message) {
+  try { appendLog(path.join(i.data, 'logs', 'launcher.log'), `${new Date().toISOString()} ${message}\n`); }
+  catch (error) { if (error.code !== 'ENOSPC') console.error('Launcher log output failed:', error.code); }
+}
 async function docker(args, options = {}) {
   try { return await exec('docker.exe', args, { windowsHide: true, timeout: 180000, maxBuffer: 1024 * 1024, ...options }); }
   catch (error) { throw new Error(`DOCKER_OPERATION_FAILED: ${String(error.stderr || error.message).slice(0, 2000)}`); }
@@ -31,11 +35,12 @@ async function docker(args, options = {}) {
 const compose = (i, args) => docker(['compose', '-p', i.project, '-f', path.join(i.data, 'compose.json'), ...args]);
 function writeCompose(i) {
   const root = i.data.replaceAll('\\', '/'); const s = i.settings;
+  const logging = { driver: 'json-file', options: { 'max-size': '20m', 'max-file': '3' } };
   const bind = (folder, target) => `${root}/${folder}:${target}`;
   writeJson(path.join(i.data, 'compose.json'), { services: {
-    database: { image: 'postgres:17.6-alpine', restart: 'unless-stopped', environment: { POSTGRES_USER: 'smartthinkingpro', POSTGRES_PASSWORD: s.databasePassword, POSTGRES_DB: 'smartthinkingpro' }, ports: [`127.0.0.1:${s.ports.database}:5432`], volumes: [bind('database', '/var/lib/postgresql/data')] },
-    redis: { image: 'redis:7.4.5-alpine', restart: 'unless-stopped', command: ['redis-server', '--appendonly', 'yes'], ports: [`127.0.0.1:${s.ports.redis}:6379`], volumes: [bind('redis', '/data')] },
-    mqtt: { image: 'eclipse-mosquitto:2.0.22', restart: 'unless-stopped', ports: [`127.0.0.1:${s.ports.mqtt}:1883`], volumes: [bind('mosquitto.conf', '/mosquitto/config/mosquitto.conf:ro'), bind('mqtt', '/mosquitto/data')] }
+    database: { logging, image: 'postgres:17.6-alpine', restart: 'unless-stopped', environment: { POSTGRES_USER: 'smartthinkingpro', POSTGRES_PASSWORD: s.databasePassword, POSTGRES_DB: 'smartthinkingpro' }, ports: [`127.0.0.1:${s.ports.database}:5432`], volumes: [bind('database', '/var/lib/postgresql/data')] },
+    redis: { logging, image: 'redis:7.4.5-alpine', restart: 'unless-stopped', command: ['redis-server', '--appendonly', 'yes'], ports: [`127.0.0.1:${s.ports.redis}:6379`], volumes: [bind('redis', '/data')] },
+    mqtt: { logging, image: 'eclipse-mosquitto:2.0.22', restart: 'unless-stopped', ports: [`127.0.0.1:${s.ports.mqtt}:1883`], volumes: [bind('mosquitto.conf', '/mosquitto/config/mosquitto.conf:ro'), bind('mqtt', '/mosquitto/data')] }
   } });
 }
 function environment(i) {
@@ -254,9 +259,14 @@ async function run(i) {
         const serverLog = path.join(i.data, 'logs', 'server.log');
         serverLogFrom = fs.existsSync(serverLog) ? fs.statSync(serverLog).size : 0;
         crashCounted = false;
-        const fd = fs.openSync(serverLog, 'a');
-        child = spawn(process.execPath, [path.join(app, 'runtime', 'api-host.cjs')], { cwd: path.join(i.release, 'server'), env: environment(i), windowsHide: true, stdio: ['ignore', fd, fd] });
-        fs.closeSync(fd); apiSignature = signature;
+        child = spawn(process.execPath, [path.join(app, 'runtime', 'api-host.cjs')], { cwd: path.join(i.release, 'server'), env: environment(i), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        const append = chunk => {
+          try { if (appendLog(serverLog, chunk)) serverLogFrom = 0; }
+          catch (error) { if (error.code !== 'ENOSPC') console.error('Server log output failed:', error.code); }
+        };
+        child.stdout.on('data', append);
+        child.stderr.on('data', append);
+        apiSignature = signature;
         child.on('error', error => log(i, `Server process launch failed: ${redact(error.message, i.settings)}`));
         log(i, 'Server process launch requested; waiting for health check.');
       }
@@ -270,8 +280,13 @@ async function run(i) {
       const operationFile = path.join(i.data, 'install-operation.json');
       if (fs.existsSync(operationFile)) {
         const operation = readJson(operationFile);
-        if (operation.installationId === i.settings.id && operation.targetVersion === i.version && operation.stage !== 'healthy')
+        if (operation.installationId === i.settings.id && operation.targetVersion === i.version && operation.stage !== 'healthy') {
           writeJson(operationFile, { ...operation, stage: 'healthy', verifiedAt: new Date().toISOString(), verificationScope: 'web-health-installation-id-database-redis-mqtt' });
+          if (operation.backup) try {
+            const count = require('./backup-retention.cjs').keepRecentUpdateBackups(path.join(i.data, 'backups'), i.settings.id, operation.backup);
+            if (count) log(i, `Removed ${count} superseded automatic update backups.`);
+          } catch { log(i, 'Automatic update backup retention could not complete.'); }
+        }
       }
       if (!healthy) { log(i, 'Server ready: health, installation identity, database, Redis and MQTT verified.'); healthy = true; }
       let agentCount = 0, cameraCount = 0, agentError, cameraError;

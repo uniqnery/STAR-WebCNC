@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {execFileSync,spawn}=require('node:child_process'),{createRequire}=require('node:module');
 const {waitTestDatabase}=require('./wait-test-database.cjs');
+const {cleanUpdateFixture}=require('./update-fixture-cleanup.cjs');
 const root=path.resolve(__dirname,'..'), payload=path.resolve(process.env.STP_NEW_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const baseline=path.resolve(process.env.STP_TEST3_PAYLOAD||path.join(root,'output/installer-build/payload'));
 const product=JSON.parse(fs.readFileSync(path.join(payload,'product.json'))),baselineProduct=JSON.parse(fs.readFileSync(path.join(baseline,'product.json')));
@@ -112,4 +113,20 @@ async function main(){
  const current=docker(['ps','--format','{{.ID}}']).split(/\s+/);assert(original.every(id=>current.includes(id)));checks.push('existing development containers and fixture container IDs unchanged');
  const report={success:true,version:product.version,previousVersion:baselineProduct.version,sourceCommit:product.sourceCommit,legacyBackupPipeVerified:exerciseLegacyBackupPipe,checks,actualExeWizardVerified:false,physicalCncContacted:false,rebootVerified:false};fs.writeFileSync(path.join(folder,'result.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }
-main().catch(e=>{fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,'failure.json'),JSON.stringify({checks,error:String(e.message).slice(0,1500)},null,2));console.error('Update verification failed; see '+path.join(folder,'failure.json'));process.exitCode=1;}).finally(()=>{if(active){try{cli(['stop']);}catch{daemon?.kill();}}if(settings){const ids=docker(['ps','--filter',`label=com.docker.compose.project=smartthinkingpro-${settings.id}`,'--format','{{.ID}}']).split(/\s+/).filter(Boolean);if(ids.length)docker(['stop','--time','20',...ids]);}});
+main().catch(error => {
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'failure.json'), JSON.stringify({ checks, error: String(error.message).slice(0, 1500) }, null, 2));
+  console.error('Update verification failed; see ' + path.join(folder, 'failure.json'));
+  process.exitCode = 1;
+}).finally(() => {
+  if (active) {
+    try { cli(['stop']); } catch { daemon?.kill(); }
+  }
+  try {
+    if (fs.existsSync(folder)) cleanUpdateFixture(root, folder, docker);
+  } catch (error) {
+    fs.writeFileSync(path.join(folder, 'cleanup-error.log'), String(error.message));
+    console.error('Update fixture cleanup failed; see ' + path.join(folder, 'cleanup-error.log'));
+    process.exitCode = 1;
+  }
+});

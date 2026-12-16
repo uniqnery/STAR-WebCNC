@@ -1,5 +1,6 @@
 // Used by Setup before overwriting any installed files. No database mutation here.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+const { tmpdir } = require('node:os');
 const { execFileSync } = require('node:child_process');
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const json = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -80,6 +81,64 @@ function assess(app, metadata, dataDirectory, requestedMode = 'auto') {
   }
   return { ...plan, action, targetVersion: metadata.version, integrity };
 }
+const GiB = 1024 ** 3;
+
+function treeBytes(folder) {
+  const stat = fs.lstatSync(folder, { throwIfNoEntry: false });
+  if (!stat || stat.isSymbolicLink()) return 0;
+  if (stat.isFile()) return stat.size;
+  return stat.isDirectory() ? fs.readdirSync(folder).reduce((size, name) => size + treeBytes(path.join(folder, name)), 0) : 0;
+}
+
+function volumeSpace(location) {
+  const root = path.parse(path.resolve(location)).root;
+  const { bavail, bsize } = fs.statfsSync(root);
+  return { root, available: bavail * bsize };
+}
+
+function checkDiskSpace(app, data, metadata, options = {}) {
+  const { existing = false, probe = volumeSpace, measure = treeBytes, dockerPaths = [] } = options;
+  const programBytes = (metadata.programFiles ?? []).reduce((total, file) =>
+    total + (Number.isSafeInteger(file.bytes) && file.bytes > 0 ? file.bytes : 0), 0);
+  const needs = new Map();
+  const add = (location, bytes) => {
+    if (!location) return;
+    const { root, available } = probe(location);
+    const key = root.toLowerCase();
+    const drive = needs.get(key) ?? { root, available, required: 2 * GiB };
+    drive.required += bytes;
+    needs.set(key, drive);
+  };
+  add(app, programBytes || GiB);
+  if (data) {
+    const backupBytes = existing
+      ? measure(path.join(app, 'runtime')) + measure(path.join(app, 'releases'))
+        + ['database', 'templates', 'files', 'network', 'agents'].reduce((sum, name) => sum + measure(path.join(data, name)), 0)
+      : 0;
+    add(data, backupBytes);
+  }
+  for (const location of new Set(dockerPaths)) add(location, 0);
+  return [...needs.values()];
+}
+
+function dockerStoragePaths() {
+  const paths = [];
+  if (process.env.LOCALAPPDATA) {
+    const location = path.join(process.env.LOCALAPPDATA, 'Docker', 'wsl');
+    if (fs.existsSync(location)) paths.push(location);
+  }
+  if (process.env.APPDATA) {
+    for (const name of ['settings-store.json', 'settings.json']) {
+      try {
+        const settings = json(path.join(process.env.APPDATA, 'Docker', name));
+        if (typeof settings.diskImageLocation === 'string' && path.isAbsolute(settings.diskImageLocation))
+          paths.push(settings.diskImageLocation);
+      } catch { /* Docker Desktop may not be installed yet. */ }
+    }
+  }
+  return paths;
+}
+
 function verifyDatabase(app, plan) {
   const settings = json(path.join(plan.installed.data, 'installation.json'));
   const server = path.join(app, 'releases', plan.installed.version, 'server');
@@ -138,6 +197,16 @@ if (require.main === module) {
   const report = process.argv[inspect ? 5 : 4];
   try {
     const metadata = json(metadataFile), plan = assess(app, metadata, process.argv[inspect ? 6 : 5], process.argv[inspect ? 7 : 6]);
+    const drives = checkDiskSpace(app, plan.installed?.data ?? process.argv[inspect ? 6 : 5], metadata,
+      { existing: Boolean(plan.installed), dockerPaths: [...dockerStoragePaths(), tmpdir()] });
+    const insufficient = drives.filter(drive => drive.available < drive.required);
+    if (insufficient.length) {
+      const detail = insufficient.map(drive =>
+        `${drive.root} 여유 ${(drive.available / GiB).toFixed(2)} GiB / 필요 ${(drive.required / GiB).toFixed(2)} GiB`).join('\n');
+      if (report) fs.writeFileSync(report, '\uFEFF' + '저장 공간이 부족해 설치를 중단했습니다.\n' + detail, 'utf8');
+      console.error('UPDATE_DISK_SPACE_LOW');
+      process.exit(1);
+    }
     if (report) fs.writeFileSync(report, '\uFEFF' + describe(plan), 'utf8');
     if (inspect || !plan.installed) process.exit(0);
     verifyDatabase(app, plan);
@@ -173,6 +242,9 @@ if (require.main === module) {
     for (const name of ['runtime', 'product.json', 'install.json', 'cloudflare-runtime.json']) if (fs.existsSync(path.join(app, name))) copy(path.join(app, name), path.join(program, name));
     copy(path.join(app, 'releases', plan.installed.version), path.join(program, 'releases', plan.installed.version));
     writeJson(path.join(backup, 'program-files.json'), files);
+    writeJson(path.join(backup, 'auto-update.json'), {
+      installationId: plan.installed.installationId, at: new Date().toISOString(),
+    });
     writeJson(journal, { ...json(journal), stage: 'prepared', backup, programBackup: program });
     console.log('Update preflight and pre-update backup completed.');
   } catch (error) {
@@ -181,4 +253,4 @@ if (require.main === module) {
     console.error(code); process.exitCode = 1;
   }
 }
-module.exports = { updatePlan, assess, compareVersions, verifyDatabase, describe, inspectFiles, verifyBackupArchive, finishLegacyBackup };
+module.exports = { checkDiskSpace, updatePlan, assess, compareVersions, verifyDatabase, describe, inspectFiles, verifyBackupArchive, finishLegacyBackup };

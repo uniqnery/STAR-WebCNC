@@ -97,7 +97,7 @@ function buildPackage() {
       const file = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) throw new Error('PAYLOAD_LINK_NOT_ALLOWED');
       if (entry.isDirectory()) inventory(file);
-      else if (file !== path.join(payload, 'product.json')) programFiles.push({ path: path.relative(payload, file).replaceAll('\\', '/'), sha256: hash(file) });
+      else if (file !== path.join(payload, 'product.json')) programFiles.push({ path: path.relative(payload, file).replaceAll('\\', '/'), sha256: hash(file), bytes: fs.statSync(file).size });
     }
   }
   inventory(payload); metadata.programFiles = programFiles;

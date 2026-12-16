@@ -1,5 +1,6 @@
 // Windows logon coordinator for the staff web on loopback:5180.
 const fs = require('node:fs');
+const { appendLog } = require('../installer/runtime/bounded-log.cjs');
 const path = require('node:path');
 const net = require('node:net');
 const { execFile, spawn } = require('node:child_process');
@@ -30,7 +31,7 @@ const pending = new Map();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function log(message) {
-  fs.appendFileSync(path.join(runtime, 'startup.log'), `${new Date().toISOString()} ${message}\n`);
+  appendLog(path.join(runtime, 'startup.log'), `${new Date().toISOString()} ${message}\n`);
 }
 
 async function command(file, args, timeout = 20000) {
@@ -49,14 +50,20 @@ function listening(port) {
 
 function launch(key, file, args, cwd, env = process.env, retryMs = 30000) {
   if (Date.now() - (pending.get(key) ?? 0) < retryMs) return;
-  const output = fs.openSync(path.join(runtime, `${key}.log`), 'a');
-  try {
-    const child = spawn(file, args, { cwd, env, windowsHide: true, stdio: ['ignore', output, output] });
-    child.on('error', () => log(`${key}: launch failed`));
-    child.unref();
-    pending.set(key, Date.now());
-    log(`${key}: start requested`);
-  } finally { fs.closeSync(output); }
+  const output = path.join(runtime, `${key}.log`);
+  const child = spawn(file, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const write = chunk => {
+    try { appendLog(output, chunk); }
+    catch (error) { if (error.code !== 'ENOSPC') console.error(`${key}: log write failed`, error.code); }
+  };
+  child.stdout.on('data', write);
+  child.stderr.on('data', write);
+  child.on('error', () => log(`${key}: launch failed`));
+  child.unref();
+  child.stdout.unref?.();
+  child.stderr.unref?.();
+  pending.set(key, Date.now());
+  log(`${key}: start requested`);
 }
 
 function checkPaths() {
@@ -160,7 +167,7 @@ async function main() {
     lock.listen(`\\\\.\\pipe\\star-webcnc-startup-${suffix}`, resolve);
   });
   try {
-    let previous = '';
+    let previous = '', previousDiskWarning;
     while (fs.existsSync(enabledFile)) {
       let report;
       try { report = await cycle(env); }
@@ -170,7 +177,19 @@ async function main() {
       }
       const text = JSON.stringify(report);
       if (text !== previous) { log(text); previous = text; }
-      fs.writeFileSync(path.join(runtime, 'status.json'), JSON.stringify({ ...report, checkedAt: new Date().toISOString() }));
+      let disk;
+      try {
+        const drive = path.parse(root).root;
+        const { bavail, bsize } = fs.statfsSync(drive);
+        const availableBytes = bavail * bsize;
+        const low = availableBytes < 3 * 1024 ** 3;
+        disk = { drive, availableBytes, low };
+        if (low !== previousDiskWarning && (low || previousDiskWarning)) {
+          log(low ? 'DEVELOPMENT_DISK_SPACE_LOW' : 'DEVELOPMENT_DISK_SPACE_RECOVERED');
+        }
+        previousDiskWarning = low;
+      } catch { /* Disk reporting must not stop supervision. */ }
+      fs.writeFileSync(path.join(runtime, 'status.json'), JSON.stringify({ ...report, disk, checkedAt: new Date().toISOString() }));
       await sleep(15000);
     }
   } finally { lock.close(); }

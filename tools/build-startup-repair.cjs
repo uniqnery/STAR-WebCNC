@@ -29,7 +29,7 @@ for (const [key, value] of Object.entries(installedLock.packages).filter(([key])
 }
 fs.writeFileSync(path.join(payload, 'server/package.json'), JSON.stringify(manifest, null, 2) + '\n');
 fs.writeFileSync(path.join(payload, 'server/package-lock.json'), JSON.stringify(lock, null, 2) + '\n');
-const runtime = ['manage.cjs', 'api-host.cjs', 'dependencies.cjs', 'startup-state.cjs', 'launcher.cjs', 'startup-error.vbs', 'launch.vbs'];
+const runtime = ['manage.cjs', 'bounded-log.cjs', 'backup-retention.cjs', 'api-host.cjs', 'dependencies.cjs', 'startup-state.cjs', 'launcher.cjs', 'startup-error.vbs', 'launch.vbs'];
 fs.mkdirSync(path.join(payload, 'runtime'), { recursive: true });
 for (const file of runtime) fs.copyFileSync(path.join(root, 'installer/runtime', file), path.join(payload, 'runtime', file));
 fs.mkdirSync(path.join(output, 'support'), { recursive: true });

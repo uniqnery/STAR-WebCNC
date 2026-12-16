@@ -10,6 +10,8 @@ import {
   generateRefreshToken,
   verifyRefreshToken
 } from '../auth/jwt';
+import { asyncHandler } from '../middleware/error';
+import { recordAccountActivity } from '../lib/accountActivity';
 import { authenticate } from '../middleware/auth';
 import { resolveTestRole, validTestRole } from '../auth/roleTest';
 import { displayNameOf } from '../auth/identity';
@@ -27,6 +29,11 @@ import {
 } from '../types';
 
 const router = Router();
+
+router.post('/activity', authenticate, asyncHandler(async (req, res) => {
+  await recordAccountActivity(req.user!.id);
+  res.json({ success: true });
+}));
 
 router.post('/find-id', async (req, res) => {
   const parsed = z.object({ name: z.string().trim().min(1).max(80), email: z.string().trim().email().max(320).transform(v => v.toLowerCase()) }).safeParse(req.body);
