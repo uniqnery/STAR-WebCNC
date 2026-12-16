@@ -52,7 +52,7 @@ export function Layout({ children }: LayoutProps) {
 
   const menuItems = [
     { path: '/', label: '대시보드', icon: DashboardIcon },
-    { path: '/pop', label: '생산 현황(POP)', icon: POPIcon },
+    { path: '/pop', label: '생산 현황', icon: POPIcon },
     { path: '/work-orders', label: '작업 지시', icon: WorkOrderIcon },
     { path: '/alarms', label: '알람', icon: AlarmIcon },
     { path: '/audit', label: '감사 로그', icon: AuditIcon },
