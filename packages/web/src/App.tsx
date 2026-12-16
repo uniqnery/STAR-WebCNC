@@ -300,6 +300,15 @@ function App() {
       />
 
       <Route
+        path="/transfer/programs"
+        element={<ProtectedRoute><Transfer /></ProtectedRoute>}
+      />
+      <Route
+        path="/transfer/backup"
+        element={<ProtectedRoute><Transfer activeTab="backup" /></ProtectedRoute>}
+      />
+
+      <Route
         path="/simtos"
         element={
           <ProtectedRoute>

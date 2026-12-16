@@ -28,12 +28,10 @@ interface BackupRecord {
   createdBy: string;
 }
 
-export function Transfer() {
+export function Transfer({ activeTab = 'transfer' }: { activeTab?: TransferTab }) {
   const user = useAuthStore((state) => state.user);
   const { selectedMachineId } = useMachineStore();
   const canTransfer = user?.role === 'ADMIN' || user?.role === 'HQ_ENGINEER';
-
-  const [activeTab, setActiveTab] = useState<TransferTab>('transfer');
 
   const machineId = selectedMachineId || '';
 
@@ -42,38 +40,12 @@ export function Transfer() {
       {/* MachineTopBar */}
       <div className="flex-shrink-0">
         <MachineTopBar
-          pageTitle="프로그램 전송"
+          pageTitle={activeTab === 'transfer' ? '프로그램 입출력' : '데이터 백업'}
           pageId={activeTab === 'transfer' ? 'transfer' : 'backup'}
           readOnlyNotice={canTransfer ? undefined : activeTab === 'transfer'
             ? '파일 목록은 조회할 수 있습니다. 전송·수정은 관리자 또는 본사 엔지니어 권한이 필요합니다.'
             : '백업 이력은 조회할 수 있습니다. 백업 실행은 관리자 또는 본사 엔지니어 권한이 필요합니다.'}
         />
-      </div>
-
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 mb-4 flex-shrink-0">
-        <button
-          onClick={() => setActiveTab('transfer')}
-          className={`flex items-center gap-2 px-4 py-3 font-medium border-b-2 transition-colors ${
-            activeTab === 'transfer'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-gray-500 hover:text-gray-300'
-          }`}
-        >
-          <TransferIcon className="w-5 h-5" />
-          파일 전송
-        </button>
-        <button
-          onClick={() => setActiveTab('backup')}
-          className={`flex items-center gap-2 px-4 py-3 font-medium border-b-2 transition-colors ${
-            activeTab === 'backup'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-gray-500 hover:text-gray-300'
-          }`}
-        >
-          <BackupIcon className="w-5 h-5" />
-          백업
-        </button>
       </div>
 
       {machineId && (
@@ -82,14 +54,16 @@ export function Transfer() {
             <TransferSection machineId={machineId} canTransfer={canTransfer} />
           )}
           {activeTab === 'backup' && (
-            <BackupSection machineId={machineId} canTransfer={canTransfer} />
+            <div className="min-h-0 flex-1 overflow-auto">
+              <BackupSection machineId={machineId} canTransfer={canTransfer} />
+            </div>
           )}
         </>
       )}
 
 
       {/* G-Code 뷰어 모달 */}
-      <GCodeViewer />
+      {activeTab === 'transfer' && <GCodeViewer />}
     </div>
   );
 }
@@ -1103,21 +1077,4 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-// ── Icons ──
-function TransferIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-    </svg>
-  );
-}
-
-function BackupIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-    </svg>
-  );
 }

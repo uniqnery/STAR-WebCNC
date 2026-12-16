@@ -63,8 +63,16 @@ export function Layout({ children }: LayoutProps) {
     { path: '/remote', label: 'Remote Panel', icon: RemotePanelIcon, desktopOnly: false },
     { path: '/scheduler', label: 'Scheduler', icon: SchedulerIcon, desktopOnly: false },
     { path: '/monitoring', label: 'Monitoring', icon: MonitoringIcon, desktopOnly: false },
-    { path: '/transfer', label: 'File Transfer', icon: TransferIcon, desktopOnly: false },
   ];
+
+  const navigationGroups = [
+    { key: 'machines', label: 'Machines', icon: MachineIcon, items: machineSubMenus },
+    { key: 'transfer', label: 'File Transfer', icon: TransferIcon, items: [
+      { path: '/transfer/programs', label: '프로그램 입출력', icon: TransferIcon, desktopOnly: false },
+      { path: '/transfer/backup', label: '데이터 백업', icon: TransferIcon, desktopOnly: false },
+    ] },
+  ];
+  const activePath = location.pathname === '/transfer' ? '/transfer/programs' : location.pathname;
 
   return (
     <div className="flex h-full bg-gray-100 dark:bg-gray-900">
@@ -131,43 +139,49 @@ export function Layout({ children }: LayoutProps) {
               </Link>
             </li>
 
-            {/* Machines - 펼침 메뉴 */}
-            <li>
-              <button
-                onClick={() => toggleMenu('machines')}
-                className="w-full flex items-center justify-between px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg text-slate-200 hover:bg-[#1a365e] transition-colors max-lg:text-xl max-lg:font-bold"
-              >
-                <div className="flex items-center gap-3">
-                  <MachineIcon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
-                  <span>Machines</span>
-                </div>
-                <ChevronIcon className={`w-4 h-4 max-lg:w-5 max-lg:h-5 transition-transform ${expandedMenus.machines ? 'rotate-90' : ''}`} />
-              </button>
+            {navigationGroups.map(group => {
+              const expanded = expandedMenus[group.key] ?? group.items.some(item => item.path === activePath);
+              return (
+                <li key={group.key}>
+                  <button
+                    onClick={() => setExpandedMenus(previous => ({ ...previous, [group.key]: !expanded }))}
+                    aria-expanded={expanded}
+                    className="w-full flex items-center justify-between px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg text-slate-200 hover:bg-[#1a365e] transition-colors max-lg:text-xl max-lg:font-bold"
+                  >
+                    <div className="flex items-center gap-3">
+                      <group.icon className="w-5 h-5 max-lg:w-6 max-lg:h-6" />
+                      <span>{group.label}</span>
+                    </div>
+                    <ChevronIcon className={`w-4 h-4 max-lg:w-5 max-lg:h-5 transition-transform ${expanded ? 'rotate-90' : ''}`} />
+                  </button>
 
-              {expandedMenus.machines && (
-                <ul className="mt-1 ml-4 space-y-1 border-l border-white/15 pl-3">
-                  {machineSubMenus.map((item) => {
-                    const isActive = location.pathname === item.path;
-                    return (
-                      <li key={item.path} className={item.desktopOnly ? 'max-lg:hidden' : undefined}>
-                        <Link
-                          to={item.path}
-                          onClick={handleNavClick}
-                          className={`flex items-center gap-3 px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
-                            isActive
-                              ? 'bg-[#24436d] text-white'
-                              : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
-                          }`}
-                        >
-                          <item.icon className="w-4 h-4 max-lg:w-5 max-lg:h-5" />
-                          <span>{item.label}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </li>
+                  {expanded && (
+                    <ul className="mt-1 ml-4 space-y-1 border-l border-white/15 pl-3">
+                      {group.items.map((item) => {
+                        const isActive = activePath === item.path;
+                        return (
+                          <li key={item.path} className={item.desktopOnly ? 'max-lg:hidden' : undefined}>
+                            <Link
+                              to={item.path}
+                              onClick={handleNavClick}
+                              aria-current={isActive ? 'page' : undefined}
+                              className={`flex items-center gap-3 px-3 py-2 max-lg:px-4 max-lg:py-3.5 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${
+                                isActive
+                                  ? 'bg-[#24436d] text-white'
+                                  : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'
+                              }`}
+                            >
+                              <item.icon className="w-4 h-4 max-lg:w-5 max-lg:h-5" />
+                              <span>{item.label}</span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
 
             {/* 나머지 메뉴 */}
             {menuItems.slice(1).map((item) => {
