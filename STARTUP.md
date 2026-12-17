@@ -1246,3 +1246,45 @@ curl http://localhost:3000/api/diagnostics \
 - 실행 예시는 `node tools/verify-development-db.cjs verification.sql public.production_counter_events`이다. 테이블을 지정하지 않으면 5180 전체 DB를 추출한다. 검증 SQL에는 검토한 쿼리를 사용하고 로그에는 집계 결과만 출력한다.
 - 운영 DB에서 읽은 덤프를 임시 시험 DB에 복원한 후 해당 실행의 시험 DB와 덤프만 제거한다. 실행 폴더의 result.json과 verification.log를 보관한다.
 - 실제 PostgreSQL에서 정상 조회와 복원 후 시험 테이블 데이터 삽입 뒤 SQL 오류를 각각 재현했다. 두 실행 모두 시험 DB와 임시 덤프가 사라졌으며 운영·이관 DB 식별자와 5180 HTTP 200 상태를 확인했다.
+
+
+### CNC 모니터 100ms 목표 개발 검증
+- 복구 기준 커밋 aeaca70. 변경은 개발 소스에 반영했다. Agent .NET 8 빌드, 서버·웹 TypeScript 검사 및 웹 프로덕션 빌드가 통과했다. 테스트 32건과 Edge의 모의 PATH 1·2 표시, 역순 제거, 일반 복귀, 호기 변경, 화면 종료 해제를 확인했다.
+- 사용자 복귀는 모니터의 일반 버튼, 서버 전체 차단은 STP_FAST_MONITOR_DISABLED=1이다. 수집 요청에는 8초 만료가 있으며 고속 데이터가 보이지 않을 때 일반 텔레메트리가 표시된다.
+- 현재 표시 성능은 PATH별 화면 반영 샘플 Hz, Agent 읽기 P95, 브라우저 수신부터 프레임 콜백까지 P95와 CSV다. 실제 CNC 전송 및 기존 제어 명령 대기, PMC 지연, 장시간 부하와 실기 처리량, 프로세스 간 ACK는 검증 항목으로 남아 있다. 설치본 생성 및 운영 Agent 교체는 하지 않았다.
+
+### 5180 고속 모니터 개발 적용 및 2호기 확인
+- 공유 /monitoring HTTP 200 및 신규 웹 자산 확인. API를 감독 프로세스에서 재기동했다. 2호기는 EDIT·정지 및 스케줄러/제어권 미사용을 확인하고 IPC로 재시작했다. 1·3호기 프로세스 PID는 유지했다.
+- 처음 적용에서 7.5초 동안 일반 텔레메트리 23개, 추가 수집 0개를 확인했다. 기존 각 PATH 읽기가 끝나는 시점에 바로 발행하는 조기 전달 경로를 추가했고, 실제 2호기 정지 상태에서 일반 23개, 조기 전달 46개(PATH 1·2), 추가 수집 0개를 확인했다. MQTT 수신 시각 기준 다음 일반 패킷 대비 조기 수신 관측 중앙값은 PATH 1 124ms(23쌍), PATH 2 62ms(16쌍)였다. 브라우저 렌더/가공 중의 성능과 PMC 지연은 미측정이다.
+- 복구 사본은 output/staff-development/20261206164908/rollback-fast-monitor-20261216225243의 index.html과 StarWebCNC.Agent.dll이다. 공용 실행 경로 DLL이 바뀌었으므로 1·3호기도 이후 Agent가 자동으로 재기동되면 새 DLL을 사용한다. 현재는 두 프로세스를 재시작하지 않았다.
+
+### 5180 1호기 PATH 1 실행 블록 우선 수집
+- 고속 구독 중 기존 FOCAS 스레드에서 PATH 1임을 확인한 뒤 프로그램·시퀀스·실행 블록 창만 먼저 읽는다. 같은 프로그램에서 65ms 이내에 확보한 실행 정보는 일반 묶음에서 재사용한다. 좌표·F/S와 PATH 2는 기존 주기와 읽기 경로를 유지한다. 일반 모드에서는 추가 블록 수집을 하지 않는다.
+- Agent Release 빌드 통과. 개발 런타임 DLL을 교체하고 기존 IPC로 1호기만 재기동했으며 2·3호기 프로세스와 5180 공유 페이지 응답을 확인했다. 직전 DLL은 output/staff-development/20261206164908/rollback-path1-monitor-20261216230520에 보존했다.
+- 1호기 가공 상태에서 일반 60초는 PATH 1 관측 145건, 블록 전환 32회, PMC 최대 간격 431ms였다. 이어 고속 60초는 PATH 1 관측 167건(추가 블록 읽기 19건 포함), 블록 전환 62회, PMC 최대 333ms였다. 두 구간의 관측 프로그램 수가 달라 블록 전환 32→62를 개선률로 사용하지 않는다. PMC는 각 텔레메트리 묶음의 최대 간격을 다시 집계한 값이다.
+- 동일 가공 60초 동시 비교에서 일반 경로 PATH 1 표본 148건·블록 종류 38개·전환 37회, 고속 경로 표본 167건(추가 19건)·블록 종류 39개·전환 38회를 관측했다. PMC 최대 간격 358ms였고 중단 기준에 도달하지 않았다. 이는 MQTT 관측치이며 실제 브라우저 렌더와 동일 프로그램 반복 구간의 장시간 재현은 미검증이다.
+
+### 1호기 실행 위치 FOCAS 후보 실측
+- 실제 MC-001 MEM 가공 중 45초간 PATH 1을 확인하고 비교했다. 일반 실행 문자열은 103개 표본에서 13종·22회 전환, 같은 일반 묶음의 시퀀스 번호는 3종·2회 전환이었다.
+- cnc_rdseqnum 32회 정상, 3종·2회 전환, API 중앙값 16.0ms·최대 34.7ms. cnc_rddynamic2 단일축 32회 정상, 프로그램·시퀀스 조합 3종·2회 전환, API 중앙값 20.0ms·최대 25.5ms. 인접 일반 패킷에서 번호가 같은 경우 각각 31/31, 30/30 일치했다. cnc_rdblkcount는 32회 전부 반환 코드 -7이었다.
+- 샘플은 기존 FOCAS 스레드의 여유 시간에 API를 번갈아 읽은 결과다. 실행 문자열을 갱신하는 조건으로 시퀀스 번호를 사용하면 이 가공에서 다수의 블록 변화를 놓친다. dynamic2 좌표 정확도나 일괄 좌표 대체는 검증하지 않았다.
+- 계측 종료 시 임대 해제. 일반 수집 103건 전부 가동 상태, PMC 최대 간격 385ms, 중단 기준 미도달. 5180 HTTP 200 확인. 이전 DLL은 output/staff-development/20261206164908/rollback-execution-probe-20261216231247에 보존했다.
+
+### 1호기 dynamic2 전축 및 속도 비교
+- MC-001 가공 상태 45초. 기본 C# 8축 구조의 cnc_rddynamic2 전축 호출은 32회 모두 EW_LENGTH(2). 같은 구간 기존 API 중앙값은 cnc_rdposition 28.4ms, cnc_actf 15.9ms, cnc_acts 16.0ms였다. 각각 따로 계측한 값으로 합계를 실제 연속 호출 시간으로 취급하지 않는다.
+- Fwlib64.h FS30D 기본 32축 구조로 다시 빌드해 계측했다. 첫 전축 호출은 정상 상태코드 0, 51ms, 축 필드 -1이었다. 기존 축수와 비교하는 검사를 통과하지 않았고, 같은 구간 PMC 최대 간격이 759ms로 중단 기준 600ms를 초과해 요청을 즉시 해제했다. 한 표본만으로 PMC 지연의 원인을 확정하지 않는다. 좌표·소수점·속도 일치와 실제 시간 절감은 미검증이며 기존 수집 방식을 유지한다.
+- 계측 해제 뒤 10초 동안 가공 상태 텔레메트리 24건, 추가 계측 0건, PMC 최대 367ms, 공유 /monitoring HTTP 200 확인. 계측은 MC-001 및 명시적 만료 요청으로 한정했다. 직전 DLL은 output/staff-development/20261206164908/rollback-coordinate-probe-20261216231702에 보존했다.
+
+### 1호기 일반 텔레메트리 MQTT 대기 계측
+- 기존 동기 발행과 CNC 수집 주기를 유지했다. 1호기 Agent의 단조 시계 값으로 직전 주기 수집, PATH 읽기, MQTT 발행 대기를 계측했다. 45초 가공 상태 일반 표본 106개에서 MQTT 대기 중앙값 10.49ms·P95 36.08ms·최대 88.18ms. 수집 전체 중앙값 279.78ms·P95 325.74ms, PATH 읽기 중앙값 256.01ms·P95 307.99ms. MQTT 대기는 수집과 발행 대기 합계의 5.00%였다.
+- 브로커에서 관측한 일반 발행 간격 중앙값은 423.11ms였다. 발행 분리는 적용하지 않았다. 가장 큰 구간은 양쪽 PATH 읽기다. 정식 설치본 미생성, 5180 및 3대 Agent ready 확인. 이전 DLL은 output/staff-development/20261206164908/rollback-mqtt-timing-20261216233521에 보존했다.
+
+### 2026-12-17 CNC 모니터 고속화 1차 취소 및 되돌림
+- 사용자 결정으로 고속화 1차(위 4개 절)를 취소했다. 체감 개선이 작고, 일반 220ms 텔레메트리 경로를 유지한다.
+- 보관: 미커밋 변경 전체를 output/archive/fast-monitor-20261217/fast-monitor.patch(기준 aeaca70)로 저장하고 신규 파일 useFastMonitor.ts, fastMonitor.test.ts 원본을 같은 폴더에 두었다.
+- 소스: Agent(DataCollectorService, FocasDataReader, MqttService), 서버(index.ts, lib/mqtt.ts, lib/websocket.ts), 웹(Monitoring.tsx)을 aeaca70으로 되돌리고 신규 파일 2개를 삭제했다. 저장소 Git에 core.autocrlf=false를 지정해 LF 작업본을 유지한다.
+- 빌드: output/dev-tools/dotnet SDK 8.0.428로 Agent Release 빌드 오류 0, 서버 tsc --noEmit 통과, 웹 tsc 및 vite build 통과. 새 DLL과 웹 번들에 monitor_lease/monitor_fast 문자열이 없음을 확인했다.
+- 적용: public-web의 assets 추가 및 index.html 교체, runtime-2.0.0.11/agent의 StarWebCNC.Agent.dll 교체(잠긴 기존 DLL은 같은 폴더 StarWebCNC.Agent.dll.fastmonitor-old로 이름 변경). 직전 index.html과 DLL은 output/staff-development/20261206164908/rollback-revert-fast-monitor-20261217에 보존했다.
+- 재시작: 스케줄 실행 0건, 1·3호기 정지(run=1), 2호기 CNC 미연결 상태에서 Agent별 종료 파이프 IPC로 MC-002, MC-003, MC-001 순서로 재시작해 staff-agents가 새 DLL로 재기동했다. API는 프로세스 종료 후 감독 프로세스가 재기동했다.
+- 검증: 감독 상태 ready·Agent 3대, /health ok(mqtt·redis), 5180 /, /monitoring, /transfer/programs HTTP 200, 1·3호기 텔레메트리 TTL 갱신, MC-001 텔레메트리에 계측 필드 없음. 실제 화면 조작과 2호기 CNC 연결은 미확인(2호기는 되돌림 전부터 -16 재접속 반복).
+- 별도 문제: 1호기 프로그램 입출력 목록은 12-17 11:50부터 12~15초(이전 0.1~5초)이고 실패 5건이 있다. 고속화와 무관하며, 1호기 사용자 프로그램 증가(23개) 후 LIST_PROGRAMS 코멘트 보강(upload3, 예산 8초·캐시 5분)과 직후 FOCAS -16 재접속이 원인 후보다. 목록 조회마다 1호기 카운터에 count_unavailable/unknown 구간이 생긴다. 후속 수정 대상.

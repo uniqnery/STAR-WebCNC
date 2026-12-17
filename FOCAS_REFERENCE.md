@@ -409,7 +409,7 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 
 ### 스케줄러와 DNC 관련 현재 상태
 
-> DNC의 상세 구현 계획, 진행 체크리스트, 실기기 검증 결과와 작업 이력은 `docs/DNC.md`에서 관리한다. 이 문서는 DNC 작업에 적용되는 FOCAS 공통 기술 기준을 제공한다.
+> DNC는 보류된 작업이다. 과거 구현 계획·체크리스트·실기기 검증 결과는 `docs/DNC.md`에 역사 기록으로만 남아 있으며, 사용자가 DNC 작업을 명시적으로 요청하지 않는 한 참조하거나 갱신하지 않는다.
 
 구현 위치: `SchedulerManager.cs`, `FocasDataReader.cs`, server scheduler route
 
