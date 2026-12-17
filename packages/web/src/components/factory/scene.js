@@ -32,11 +32,11 @@ function finishPart(material, shape) {
     return;
   }
   const hsl = material.color.getHSL({}, T.SRGBColorSpace);
-  if (hsl.s > .35) material.color.setHSL(hsl.h, hsl.s * .6, hsl.l * .95 + .02, T.SRGBColorSpace);
+  if (hsl.s > .45) material.color.setHSL(hsl.h, hsl.s * .85, hsl.l, T.SRGBColorSpace);
   const lightness = material.color.getHSL({}, T.SRGBColorSpace).l;
   if (lightness > .62) { material.roughness = .34; material.metalness = .12; }
   else if (lightness < .22) { material.roughness = .7; material.metalness = .04; }
-  else { material.roughness = .42; material.metalness = .38; }
+  else { material.roughness = .48; material.metalness = .14; }
 }
 
 function roundedRect(path, width, depth, radius) {
@@ -96,14 +96,26 @@ export function createFactoryScene(host, callbacks, premium=false) {
     sun.shadow.normalBias=.012;
   }
 
-  const badge = texture((ink) => {
+  // Official Star mark (the same file the app header uses), painted white for the blue machine panel.
+  const badge = texture(() => {}, 1024, 360);
+  badge.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  let disposed = false;
+  const logo = new Image();
+  logo.onload = () => {
+    if (disposed) return;
+    const canvas = badge.image, ink = canvas.getContext('2d');
+    const scale = Math.min(canvas.width / logo.width, canvas.height / logo.height);
+    const w = logo.width * scale, h = logo.height * scale;
+    ink.clearRect(0, 0, canvas.width, canvas.height);
+    ink.drawImage(logo, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    ink.globalCompositeOperation = 'source-in';
     ink.fillStyle = '#fff';
-    ink.font = 'italic 900 100px Arial';
-    ink.fillText('star', 35, 92);
-    for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
-      ink.beginPath(); ink.arc(110 + col * 17, 109 + row * 15, 4, 0, Math.PI * 2); ink.fill();
-    }
-  });
+    ink.fillRect(0, 0, canvas.width, canvas.height);
+    ink.globalCompositeOperation = 'source-over';
+    badge.needsUpdate = true;
+    schedule();
+  };
+  logo.src = '/star.png';
   const chamber = texture((ink, w, h) => {
     const light = ink.createRadialGradient(w / 2, 15, 5, w / 2, 38, 145);
     light.addColorStop(0, '#f5eddb'); light.addColorStop(.5, '#aab4b7'); light.addColorStop(1, '#424f59');
@@ -120,7 +132,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   }, 64, 64);
   // Premium: a powered machine shows a faintly lit glass door instead of a painted chamber picture.
   const litWindow = premium
-    ? new T.MeshStandardMaterial({ color: 0x22313b, emissive: 0xb8c7cf, emissiveIntensity: .22, roughness: .08, metalness: .35 })
+    ? new T.MeshStandardMaterial({ color: 0x1b2730, emissive: 0x9fc3d6, emissiveIntensity: .1, roughness: .08, metalness: .35 })
     : new T.MeshBasicMaterial({ map: chamber, toneMapped: false });
   let floorMap = null;
   function floorTexture(w, d) {
@@ -523,6 +535,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('auxclick',aux);
   const observer=new ResizeObserver(schedule);observer.observe(host);
   return {build,update,dispose(){
+    disposed=true;logo.onload=null;
     observer.disconnect();if(frame)cancelAnimationFrame(frame);clearTimeout(pulseTimer);
     disposeWorld();litWindow.dispose();glow.dispose();badge.dispose();chamber.dispose();
     premiumRenderer?.dispose();contactTexture?.dispose();sun.shadow.dispose();

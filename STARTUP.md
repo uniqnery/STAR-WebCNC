@@ -1315,3 +1315,15 @@ curl http://localhost:3000/api/diagnostics \
 - 검증: 웹 tsc·vite build 통과. 저장된 공장 배치로 띄운 임시 미리보기에서 가동·알람·대기 이름표 위치와 링 색, 알람 링만 불투명도 0.31~0.88로 변하고 나머지는 0.75로 고정됨을 확인. 운영 로그인 화면 확인은 사용자 확인 대기.
 - 적용: public-web에 assets 추가·index.html 교체(새 진입 index-D6HfJl0E.js 응답 200). API·Agent 변경 없음.
 - 복구: output/staff-development/20261206164908/rollback-factory-labels-20261217/index.html을 public-web/index.html로 되돌린다.
+
+### 2026-12-17 3D 장비·바피더 모델 사진 기준 재제작, 공식 로고
+- 기준: 사용자가 준 SR-20JII type B 장비 사진과 OS12REII 바피더 사진. 정면 +z, 조작반 쪽 -x로 기존 모델 방향을 유지했다.
+- 장비(current-cnc, 이름 SR-20JII type B, 부품 70→45): 받침대·지게차 홈, 하부 캐비닛 3도어(문틈·손잡이·전원 스위치·경고 표지), 중간 띠(라벨), 왼쪽 상부 커버, 조작반(화면·기능 키·입력 키·비상정지·손잡이), 파란 기둥(공식 로고·점 6개), 남색 가공실 도어(창틀·창·손잡이), 오른쪽 커버·측면 부속, 칩·쿨런트 탱크, 경광등(왼쪽 상부 뒤).
+- 바피더(current-feeder, 이름 OS12REII 바피더, 부품 8→17): 흰 원통형 상부 커버(홈·손잡이), 차콜 몸체, 양 끝 캡, 다리 2개·받침판, 매달린 제어 박스(서랍), 구동부, 왼쪽 리모컨.
+- 배치 유지: 새 모델의 좌우 끝(장비는 왼쪽, 바피더는 오른쪽)과 앞뒤 중심을 기존 모델에 맞춰 배치 위치·설비 연결·시점은 바꾸지 않았다.
+- 데이터 반영: DB global_settings factory.studio.v1을 리비전 43→44로 갱신(updated_by claude-code-asset-update, 리비전 43일 때만 적용하는 조건부 UPDATE). 저장 형식(JSON 문자열)과 서버 zod 스키마 통과를 반영 전후로 확인했다.
+- 로고(web factory/scene.js): 로고 부품을 Arial 글씨 대신 앱 공식 로고 public/star.png를 흰색으로 칠한 텍스처로 그린다. 배치 편집기도 같은 로고를 쓴다. 재질 보정: 채도 조정을 0.45 초과 색만 15% 낮추도록 줄였고, 중간 밝기 재질의 금속도를 0.38→0.14로 낮춰 남색이 연보라로 뜨지 않게 했다. 가동 중 창 발광을 더 어둡게 했다.
+- 검증: 웹 tsc·vite build 통과. 임시 미리보기에서 정면 확대·저장 시점으로 사진과 비교(로고·점·조작반·도어 창 확인). 5180 새 진입 index-DH83BF3i.js와 /star.png 응답 200. 운영 로그인 화면 확인은 사용자 확인 대기.
+- 백업·재현: output/archive/factory-assets-20261217에 반영 전(factory.studio.v1.before.json)·후 JSON과 생성 스크립트(make-assets.mjs) 보관. 직전 웹 index.html은 output/staff-development/20261206164908/rollback-factory-logo-20261217.
+- 복구: 데이터는 before.json의 내용을 리비전을 올려 다시 저장하고(편집기 저장 시 리비전 충돌 주의), 웹은 rollback 폴더 index.html을 public-web/index.html로 되돌린다.
+- 후속: 1호기는 SR-20R4A라 외형이 다르다. 사진이 생기면 별도 모델로 만든다. 모델명 글씨(SR-20JII type B)는 렌더러 변경이 필요해 넣지 않았다.
