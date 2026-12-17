@@ -1358,3 +1358,9 @@ curl http://localhost:3000/api/diagnostics \
 - FactoryCanvas.tsx: offset이 있으면 `factory-studio-label-beside`(translate(0,-50%))와 left = x + offset + 6px. scene.d.ts에 offset 추가.
 - 검증: tsc·vite build 통과. 임시 미리보기 저장 시점·확대·뒤쪽 회전에서 경광등이 가려지지 않음 확인. 5180 새 진입 index-CkNFQ2Dh.js 응답 200. 운영 화면 확인은 사용자 확인 대기.
 - 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-beside-20261217.
+
+### 2026-12-17 이름표를 장비 오른쪽으로, 경광등 목·캡·브래킷
+- 사용자 요청으로 이름표 위치를 경광등 옆에서 장비 오른쪽으로 다시 옮김. 기준점은 `{point, corners}`: 높이는 경광등 램프(없으면 장비 윗면 가운데), corners는 장비 외곽 상자 8꼭짓점. 그릴 때 꼭짓점들의 화면상 최대 x까지를 `offset`으로 넘겨 이름표가 장비 외곽 바로 오른쪽(6px)에 붙는다. 시점을 돌려도 화면 기준 오른쪽. 화면 오른쪽에 다른 장비가 있으면 그 위에 걸칠 수 있다(저장 시점에서 2·3호기 이름표가 옆 장비 바닥 테두리 근처).
+- 경광등(scene.js addTower): 받침을 넓은 브래킷 판(0.22)+원형 보스로, 흰 목(지름 약 5cm), 회색 램프 받침 링, 램프 묶음 위 흰 캡 추가. 켜진 램프는 꺼진 묶음보다 짧아 램프 자체에 캡을 따로 달았다(켜졌을 때만 보임). 모든 경광등 모델·배치 편집기에 공통 적용.
+- 검증: tsc·vite build 통과, 임시 미리보기 저장 시점·근접 확인. 5180 새 진입 index-D2QRoPK7.js 응답 200. 운영 화면 확인은 사용자 확인 대기.
+- 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-right-20261217.

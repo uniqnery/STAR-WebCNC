@@ -20,7 +20,7 @@ export function createFactoryScene(host: HTMLElement, callbacks: {
   view: (view: ViewPose) => void;
   pick: (id: string | null, multi: boolean, floor: Point | null) => void;
   move: (ids: string[], dx: number, dz: number) => void;
-  /** `offset`: on-screen radius (px) of the beacon the label sits beside; absent = label goes above the point. */
+  /** `offset`: how far (px) the machine's outline reaches right of the anchor; the label sits past it. */
   anchors?: (points: { id: string; x: number; y: number; visible: boolean; offset?: number }[]) => void;
 }, premium?: boolean): {
   build: (config: SceneConfig) => void;

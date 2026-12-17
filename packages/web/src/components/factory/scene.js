@@ -170,7 +170,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const entries = new Map();
   const anchors = new Map();
-  const projected = new T.Vector3(), anchorEdge = new T.Vector3(), cameraRight = new T.Vector3();
+  const projected = new T.Vector3(), anchorEdge = new T.Vector3();
   let pulseTimer = 0;
   const paint = [];
   const effects = [];
@@ -219,20 +219,16 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if(renderer.domElement.clientWidth!==width || renderer.domElement.clientHeight!==height)renderer.setSize(width,height);
       renderer.render(scene,camera);
     }
-    // Screen positions of machine labels, in CSS pixels of the host. A label anchored on a beacon also
-    // gets `offset`: the beacon's on-screen radius, so the label can sit just right of the light.
+    // Screen positions of machine labels, in CSS pixels of the host. `offset` is how far the machine's
+    // outline reaches right of the anchor on screen, so the label can sit just outside the machine.
     if(callbacks.anchors){
       const points=[];
-      cameraRight.setFromMatrixColumn(camera.matrixWorld,0);
       for(const [id,anchor] of anchors){
         projected.copy(anchor.point).project(camera);
-        const point={id,x:(projected.x+1)/2*width,y:(1-projected.y)/2*height,
-          visible:Math.abs(projected.x)<=1 && Math.abs(projected.y)<=1};
-        if(anchor.radius){
-          anchorEdge.copy(anchor.point).addScaledVector(cameraRight,anchor.radius).project(camera);
-          point.offset=Math.abs(anchorEdge.x-projected.x)/2*width;
-        }
-        points.push(point);
+        let right=projected.x;
+        for(const corner of anchor.corners)right=Math.max(right,anchorEdge.copy(corner).project(camera).x);
+        points.push({id,x:(projected.x+1)/2*width,y:(1-projected.y)/2*height,offset:(right-projected.x)/2*width,
+          visible:Math.abs(projected.x)<=1 && Math.abs(projected.y)<=1});
       }
       callbacks.anchors(points);
     }
@@ -328,8 +324,13 @@ export function createFactoryScene(host, callbacks, premium=false) {
       const tower = new T.Group(); group.add(tower);
       tower.position.set(part.x/1000,part.y/1000,part.z/1000);
       tower.scale.set(part.width/210,part.height/360,part.depth/210);
-      track(box(tower,0x3b4149,.16,.05,.16,0,.025,0),key);
+      // Bracket plate and boss on the machine, a white neck, then a grey seat under the lamp stack.
+      track(box(tower,0x3b4149,.22,.02,.22,0,.01,0),key);
+      const boss=mesh(tower,new T.CylinderGeometry(.05,.06,.04,16),0x3b4149); boss.position.y=.04; track(boss,key);
+      const neck=mesh(tower,new T.CylinderGeometry(.026,.026,.102,12),0xe8eaee); neck.position.y=.111; track(neck,key);
+      const seat=mesh(tower,new T.CylinderGeometry(.112,.112,.012,16),0x9aa0a8); seat.position.y=.168; track(seat,key);
       const unlit = new T.Group(); tower.add(unlit);
+      const cap=mesh(unlit,new T.CylinderGeometry(.1,.106,.028,16),0xeef0f2); cap.position.y=.4005; track(cap,key);
       [0x536c62,0x776e51,0x76575d].forEach((color,index)=>{
         const lens=mesh(unlit,new T.CylinderGeometry(.105,.105,.065,16),color);
         lens.position.y=.208+index*.073;
@@ -339,6 +340,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
       lens.position.y=.237;
       if(premium)lens.material.toneMapped=false;
       lens.userData.pick=key;
+      // The lit lens is shorter than the dark stack, so it carries its own cap (shown only while lit).
+      const litCap=mesh(lens,new T.CylinderGeometry(.1,.106,.028,16),0xeef0f2); litCap.position.y=.0765; track(litCap,key);
       const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,opacity:premium?.89:.93,depthWrite:false,toneMapped:false}));
       if(premium)halo.material.opacity=.5;
       halo.position.y=.237;halo.scale.set(premium?.5:.91,premium?.5:.91,1);tower.add(halo);
@@ -409,11 +412,13 @@ export function createFactoryScene(host, callbacks, premium=false) {
           }
           effects.push({device:placement.deviceId,ring:[ring,fill]});
           group.updateMatrixWorld(true);
-          // Name tag beside the beacon's lit lens (clearing its glow), else above the machine's middle.
-          anchors.set(placement.id,beacon
-            ? {point:group.localToWorld(new T.Vector3(beacon.x/1000,beacon.y/1000+.237*beacon.height/360,beacon.z/1000)),
-              radius:.2*beacon.width/210}
-            : {point:group.localToWorld(new T.Vector3(center.x,footprint.max.y+.45,center.z)),radius:0});
+          // Name tag right of the machine, level with the beacon's lit lens (else with the machine's top).
+          const corners=[];
+          for(const x of [footprint.min.x,footprint.max.x])for(const y of [footprint.min.y,footprint.max.y])
+            for(const z of [footprint.min.z,footprint.max.z])corners.push(group.localToWorld(new T.Vector3(x,y,z)));
+          anchors.set(placement.id,{corners,point:group.localToWorld(beacon
+            ? new T.Vector3(beacon.x/1000,beacon.y/1000+.237*beacon.height/360,beacon.z/1000)
+            : new T.Vector3(center.x,footprint.max.y,center.z))});
         }
       }
     }
