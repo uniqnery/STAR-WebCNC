@@ -15,13 +15,19 @@ export interface SceneConfig {
   selected: string[];
   signals: Record<string, Signal>;
 }
+export interface LabelAnchor {
+  id: string;
+  visible: boolean;
+  machine: { right: number; y: number };
+  beacon: { x: number; y: number; right: number; top: number; bottom: number };
+}
 export function createFactoryScene(host: HTMLElement, callbacks: {
   hover?: (id: string | null) => void;
   view: (view: ViewPose) => void;
   pick: (id: string | null, multi: boolean, floor: Point | null) => void;
   move: (ids: string[], dx: number, dz: number) => void;
-  /** `offset`: how far (px) the machine's outline reaches right of the anchor; the label sits past it. */
-  anchors?: (points: { id: string; x: number; y: number; visible: boolean; offset?: number }[]) => void;
+  /** Per placement, in host CSS pixels: machine outline right edge and middle; beacon lamp centre, glow-clearing right edge, cap top and base. */
+  anchors?: (points: LabelAnchor[]) => void;
 }, premium?: boolean): {
   build: (config: SceneConfig) => void;
   update: (config: SceneConfig) => void;

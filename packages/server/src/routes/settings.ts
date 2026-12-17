@@ -10,7 +10,7 @@ import { INITIAL_OPERATOR_CODE } from '../auth/companyRegistration';
 import { asyncHandler } from '../middleware/error';
 import { CONTROL_LOCK_DURATION_KEY, getControlLockDuration, isControlLockDuration } from '../lib/controlLockSettings';
 
-import { factoryStudioSchema, factoryViewSchema } from '../lib/factoryStudioSchema';
+import { factoryPersonalViewSchema, factoryStudioSchema } from '../lib/factoryStudioSchema';
 
 const router = Router();
 
@@ -44,12 +44,12 @@ const factoryViewKey = (userId: string) => `account.factoryView.${userId}`;
 
 router.get('/factory-view', authenticate, asyncHandler(async (req, res) => {
   const saved = await prisma.globalSetting.findUnique({ where: { key: factoryViewKey(req.user!.id) }, select: { value: true } });
-  const parsed = factoryViewSchema.safeParse(saved?.value);
+  const parsed = factoryPersonalViewSchema.safeParse(saved?.value);
   res.json({ success: true, data: { view: parsed.success ? parsed.data : null } });
 }));
 
 router.put('/factory-view', authenticate, asyncHandler(async (req, res) => {
-  const parsed = factoryViewSchema.safeParse(req.body);
+  const parsed = factoryPersonalViewSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, error: { code: 'INVALID_FACTORY_VIEW', message: '3D 시점 설정을 확인해 주세요.' } });
     return;

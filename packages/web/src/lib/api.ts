@@ -1,4 +1,4 @@
-import type { FactoryDocument, ViewPose } from '../components/factory/types';
+import type { FactoryDocument, PersonalView } from '../components/factory/types';
 // API Client
 
 import { useAuthStore } from '../stores/authStore';
@@ -778,6 +778,6 @@ export const factoryStudioApi = {
 };
 
 export const factoryViewApi = {
-  get: () => api.get<{ view: ViewPose | null }>('/api/settings/factory-view'),
-  save: (view: ViewPose) => api.put<{ view: ViewPose }>('/api/settings/factory-view', view),
+  get: () => api.get<{ view: PersonalView | null }>('/api/settings/factory-view'),
+  save: (view: PersonalView) => api.put<{ view: PersonalView }>('/api/settings/factory-view', view),
 };

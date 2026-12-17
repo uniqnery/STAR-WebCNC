@@ -12,6 +12,14 @@ export interface Placement { id: string; asset: string; name: string; x: number;
 export interface FloorLine { id: string; name: string; width: number; color: string; points: Point[] }
 export interface Column { id: string; name: string; shape: 'square' | 'round'; x: number; z: number; width: number; depth: number; height: number; color: string }
 export interface ViewPose { yaw: number; pitch: number; zoom: number; offset?: [number, number, number] }
+/** Where a machine's name tag sits; chosen per user, per placement. */
+export type LabelAt = 'beacon-below' | 'beacon-above' | 'beacon-right' | 'machine-right';
+export const labelAtNames: Record<LabelAt, string> = {
+  'beacon-below': '경광등 아래', 'beacon-above': '경광등 위', 'beacon-right': '경광등 오른쪽', 'machine-right': '장비 오른쪽',
+};
+export const defaultLabelAt: LabelAt = 'beacon-below';
+/** A user's own dashboard view: camera pose plus name tag positions keyed by placement id. */
+export interface PersonalView extends ViewPose { labels?: Record<string, LabelAt> }
 export interface FactoryDocument {
   version: 1;
   revision: number;

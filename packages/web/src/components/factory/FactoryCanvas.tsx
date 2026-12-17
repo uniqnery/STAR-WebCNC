@@ -1,19 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { createFactoryScene, type SceneConfig } from './scene';
-import type { Point, Signal, ViewPose } from './types';
+import { createFactoryScene, type LabelAnchor, type SceneConfig } from './scene';
+import { defaultLabelAt } from './types';
+import type { LabelAt, Point, Signal, ViewPose } from './types';
 import './factoryStudio.css';
 
-type Anchor = { id: string; x: number; y: number; visible: boolean; offset?: number };
 const labelGap = 6;
+const roundAnchor = (anchor: LabelAnchor): LabelAnchor => ({
+  id: anchor.id, visible: anchor.visible,
+  machine: { right: Math.round(anchor.machine.right), y: Math.round(anchor.machine.y) },
+  beacon: { x: Math.round(anchor.beacon.x), y: Math.round(anchor.beacon.y), right: Math.round(anchor.beacon.right),
+    top: Math.round(anchor.beacon.top), bottom: Math.round(anchor.beacon.bottom) },
+});
+/** Tag position (left/top in px) and the CSS class that sets which side of the tag that point is. */
+function labelPlacement(anchor: LabelAnchor, at: LabelAt) {
+  const { machine, beacon } = anchor;
+  switch (at) {
+    case 'beacon-above': return { left: beacon.x, top: beacon.top - 4, side: 'above' };
+    case 'beacon-right': return { left: beacon.right + labelGap, top: beacon.y, side: 'beside' };
+    case 'machine-right': return { left: machine.right + labelGap, top: machine.y, side: 'beside' };
+    default: return { left: beacon.x, top: beacon.bottom + 4, side: 'below' };
+  }
+}
 const signalNames: Record<Signal, string> = { running: '가동', idle: '대기', alarm: '알람', offline: '오프라인' };
 
 interface Props extends SceneConfig {
   premium?: boolean;
   fallback?: ReactNode;
   hoverLabels?: Record<string, string>;
-  /** Machine name tags drawn above each linked placement, keyed by placement id. */
-  labels?: Record<string, { text: string; state: Signal }>;
+  /** Machine name tags for linked placements, keyed by placement id; `at` defaults to below the beacon. */
+  labels?: Record<string, { text: string; state: Signal; at?: LabelAt }>;
   onView?: (view: ViewPose) => void;
   onPick?: (id: string | null, multi: boolean, floor: Point | null) => void;
   onMove?: (ids: string[], dx: number, dz: number) => void;
@@ -24,7 +40,7 @@ export function FactoryCanvas(props: Props) {
   const latest = useRef(props);
   const [failed, setFailed] = useState(false);
   const [hoverId,setHoverId]=useState<string|null>(null);
-  const [anchors,setAnchors]=useState<Anchor[]>([]);
+  const [anchors,setAnchors]=useState<LabelAnchor[]>([]);
   const hoverLabel=hoverId ? props.hoverLabels?.[hoverId] : undefined;
   latest.current = props;
   useEffect(() => {
@@ -37,12 +53,8 @@ export function FactoryCanvas(props: Props) {
         move: (ids,dx,dz) => latest.current.onMove?.(ids,dx,dz),
         anchors: points => {
           if (!latest.current.labels) return;
-          const next = points.map(point => ({ ...point, x: Math.round(point.x), y: Math.round(point.y),
-            offset: point.offset === undefined ? undefined : Math.round(point.offset) }));
-          setAnchors(previous => previous.length === next.length && previous.every((item, index) =>
-            item.id === next[index].id && item.x === next[index].x && item.y === next[index].y
-            && item.offset === next[index].offset && item.visible === next[index].visible)
-            ? previous : next);
+          const next = points.map(roundAnchor);
+          setAnchors(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
         },
       },props.premium);
     } catch { setFailed(true); }
@@ -54,9 +66,9 @@ export function FactoryCanvas(props: Props) {
     {props.labels && anchors.map(anchor => {
       const label = props.labels?.[anchor.id];
       if (!label || !anchor.visible) return null;
-      const beside = anchor.offset !== undefined;
-      return <span key={anchor.id} className={`factory-studio-label factory-studio-label-${label.state}${beside ? ' factory-studio-label-beside' : ''}`}
-        style={{ left: beside ? anchor.x + anchor.offset! + labelGap : anchor.x, top: anchor.y }}>
+      const { left, top, side } = labelPlacement(anchor, label.at ?? defaultLabelAt);
+      return <span key={anchor.id} className={`factory-studio-label factory-studio-label-${label.state} factory-studio-label-${side}`}
+        style={{ left, top }}>
         {label.text}<b>{signalNames[label.state]}</b>
       </span>;
     })}

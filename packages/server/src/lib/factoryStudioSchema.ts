@@ -21,6 +21,14 @@ export const factoryViewSchema = z.object({
     offset: z.tuple([dimensionOffset, dimensionOffset, dimensionOffset]).optional(),
 });
 
+/** Where a user wants each machine's name tag, keyed by placement id (personal setting only). */
+export const factoryLabelPlacements = ['beacon-below', 'beacon-above', 'beacon-right', 'machine-right'] as const;
+export const factoryPersonalViewSchema = factoryViewSchema.extend({
+  labels: z.record(id, z.enum(factoryLabelPlacements))
+    .refine(labels => Object.keys(labels).length <= 300, { message: 'Too many label settings' })
+    .optional(),
+});
+
 export const factoryStudioSchema = z.object({
   version: z.literal(1),
   revision: z.number().int().nonnegative(),

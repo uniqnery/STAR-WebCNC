@@ -1365,3 +1365,12 @@ curl http://localhost:3000/api/diagnostics \
 - 검증: tsc·vite build 통과, 임시 미리보기 저장 시점·근접 확인. 5180 새 진입 index-D2QRoPK7.js 응답 200. 운영 화면 확인은 사용자 확인 대기.
 - 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-right-20261217.
 - 후속(같은 날): 사용자가 그림으로 위치를 지정해 세로 위치를 경광등 높이 대신 장비 외곽을 화면에 투영한 위·아래 끝의 중간으로 바꿨다. 가로는 외곽 오른쪽 끝+6px 그대로(`offset` 0, x가 곧 오른쪽 끝). 기준점은 `{corners, point}`로, point(장비 중심)는 화면 밖 여부 판단에만 쓴다. 저장 시점에서 각 장비 오른쪽 옆 빈 바닥 쪽에 표시됨을 미리보기로 확인. 5180 진입 index-DVyg8TCz.js, 직전 index.html은 rollback-factory-label-mid-20261217.
+
+### 2026-12-17 대시보드 3D 이름표 위치 개인 설정
+- 사용자마다 시점·확대가 달라 이름표 위치를 개인 설정으로 둔다. 장비(배치 id)별로 경광등 아래(기본)·경광등 위·경광등 오른쪽·장비 오른쪽 중 선택.
+- 저장: 기존 개인 시점 키 `account.factoryView.<userId>`에 `labels: { [placementId]: 'beacon-below'|'beacon-above'|'beacon-right'|'machine-right' }` 추가. 공장 배치 데이터는 변경 없음.
+- 서버: factoryStudioSchema.ts에 `factoryPersonalViewSchema`(= factoryViewSchema + labels, 최대 300개) 추가, routes/settings.ts의 /factory-view GET·PUT이 이를 사용. 공장 배치 문서의 기본 view 규칙은 그대로. labels 없는 기존 개인 시점도 유효.
+- 웹: scene.js가 이름표마다 화면 좌표(장비 외곽 오른쪽 끝·세로 중간, 경광등 램프 중심·빛 번짐 오른쪽 끝·캡 위·받침 아래)를 넘기고, FactoryCanvas가 위치별로 배치(CSS factory-studio-label-below/above/beside). 경광등이 없는 모델은 장비 윗면 가운데가 경광등 자리를 대신한다.
+- 대시보드 "뷰어 수정" 모드: 이름표가 계속 보이고, 도구 줄에 "이름표" 대상(전체 장비/개별 장비)과 위치 선택. "현재 뷰어 저장"으로 시점과 함께 저장, "취소"는 둘 다 되돌림, "기본값"은 시점만. 저장 시 없어진 배치 id는 정리.
+- 검증: 웹·서버 tsc 통과, 웹 build 통과. 개인 시점 규칙으로 기존 형식·정상·잘못된 값·301개 초과 확인. 임시 미리보기에서 네 위치 모두 확인. API는 port 3000 프로세스만 종료해 supervisor가 25초 만에 재기동(미인증 요청 401 응답 확인). 5180 진입 index-BR_3sf6o.js. 로그인한 화면에서 저장·재조회는 사용자 확인 대기.
+- 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-personal-20261217. 서버는 git으로 되돌린 뒤 API 재시작.
