@@ -137,7 +137,7 @@ export function createPremiumLab(renderer, scene, camera, lights, contactTexture
         ao.overrideVisibility = () => {
           visibility();
           scene.traverse(object => {
-            if (object.isSprite || object === surface || object.material?.map === contactTexture) object.visible = false;
+            if (object.isSprite || object === surface || object.userData.noAo || object.material?.map === contactTexture) object.visible = false;
           });
         };
         composer.addPass(ao);

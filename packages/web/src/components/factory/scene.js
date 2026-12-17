@@ -1,10 +1,57 @@
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPremiumLab } from './premiumRenderer';
 
 const lights = { running: 0x36e581, idle: 0xffc33c, alarm: 0xff4b58 };
 const premiumLights = { running: 0x149c48, idle: 0xe09712, alarm: 0xd52235 };
 const selectedColor = new T.Color(0xffb441);
 const radians = T.MathUtils.degToRad;
+const premiumFloor = '#1d242e';
+
+// Mix in display (sRGB) space so a small share of a light colour stays subtle on the dark floor.
+function mixDisplay(base, other, amount) {
+  const a = new T.Color(base).getRGB({}, T.SRGBColorSpace);
+  const b = new T.Color(other).getRGB({}, T.SRGBColorSpace);
+  return new T.Color().setRGB(a.r + (b.r - a.r) * amount, a.g + (b.g - a.g) * amount, a.b + (b.b - a.b) * amount, T.SRGBColorSpace);
+}
+
+// Sheet-metal covers: round the edges of every box large enough to carry a radius.
+function panel(width, height, depth) {
+  const smallest = Math.min(width, height, depth);
+  if (smallest < .015) return new T.BoxGeometry(width, height, depth);
+  return new RoundedBoxGeometry(width, height, depth, 2, Math.min(.018, smallest * .18));
+}
+
+// Pick a material class from the part's own colour instead of one plastic look for everything.
+function finishPart(material, shape) {
+  if (shape === 'window') {
+    material.color.set(0x16212a);
+    material.roughness = .08;
+    material.metalness = .35;
+    material.envMapIntensity = 1.6;
+    return;
+  }
+  const hsl = material.color.getHSL({}, T.SRGBColorSpace);
+  if (hsl.s > .35) material.color.setHSL(hsl.h, hsl.s * .6, hsl.l * .95 + .02, T.SRGBColorSpace);
+  const lightness = material.color.getHSL({}, T.SRGBColorSpace).l;
+  if (lightness > .62) { material.roughness = .34; material.metalness = .12; }
+  else if (lightness < .22) { material.roughness = .7; material.metalness = .04; }
+  else { material.roughness = .42; material.metalness = .38; }
+}
+
+function roundedRect(path, width, depth, radius) {
+  const x = -width / 2, y = -depth / 2;
+  path.moveTo(x + radius, y);
+  path.lineTo(x + width - radius, y);
+  path.quadraticCurveTo(x + width, y, x + width, y + radius);
+  path.lineTo(x + width, y + depth - radius);
+  path.quadraticCurveTo(x + width, y + depth, x + width - radius, y + depth);
+  path.lineTo(x + radius, y + depth);
+  path.quadraticCurveTo(x, y + depth, x, y + depth - radius);
+  path.lineTo(x, y + radius);
+  path.quadraticCurveTo(x, y, x + radius, y);
+  return path;
+}
 
 function texture(draw, width = 256, height = 160) {
   const canvas = document.createElement('canvas');
@@ -45,7 +92,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
     renderer.shadowMap.type=T.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate=false;
     sun.castShadow=true;
-    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.mapSize.set(2048,2048);
     sun.shadow.normalBias=.012;
   }
 
@@ -71,7 +118,42 @@ export function createFactoryScene(host, callbacks, premium=false) {
     light.addColorStop(0, 'rgba(255,255,255,.9)'); light.addColorStop(.42, 'rgba(255,255,255,.53)');
     light.addColorStop(1, 'rgba(255,255,255,0)'); ink.fillStyle = light; ink.fillRect(0, 0, w, h);
   }, 64, 64);
-  const litWindow = new T.MeshBasicMaterial({ map: chamber, toneMapped: false });
+  // Premium: a powered machine shows a faintly lit glass door instead of a painted chamber picture.
+  const litWindow = premium
+    ? new T.MeshStandardMaterial({ color: 0x22313b, emissive: 0xb8c7cf, emissiveIntensity: .22, roughness: .08, metalness: .35 })
+    : new T.MeshBasicMaterial({ map: chamber, toneMapped: false });
+  let floorMap = null;
+  function floorTexture(w, d) {
+    const scale = Math.min(2048 / w, 2048 / d);
+    const W = Math.max(2, Math.round(w * scale)), H = Math.max(2, Math.round(d * scale));
+    const result = texture((ink) => {
+      ink.fillStyle = premiumFloor;
+      ink.fillRect(0, 0, W, H);
+      for (let i = Math.ceil(-w / 2); i <= w / 2; i++) {
+        const major = i % 5 === 0;
+        ink.fillStyle = major ? 'rgba(170,190,215,.11)' : 'rgba(170,190,215,.05)';
+        ink.fillRect((i + w / 2) * scale - (major ? 1 : .5), 0, major ? 2 : 1, H);
+      }
+      for (let i = Math.ceil(-d / 2); i <= d / 2; i++) {
+        const major = i % 5 === 0;
+        ink.fillStyle = major ? 'rgba(170,190,215,.11)' : 'rgba(170,190,215,.05)';
+        ink.fillRect(0, (i + d / 2) * scale - (major ? 1 : .5), W, major ? 2 : 1);
+      }
+      // Fade the slab into the background so it no longer reads as a floating tray.
+      ink.globalCompositeOperation = 'destination-in';
+      const edge = Math.min(W, H) * .12;
+      const across = ink.createLinearGradient(0, 0, W, 0);
+      across.addColorStop(0, 'rgba(0,0,0,0)'); across.addColorStop(edge / W, '#000');
+      across.addColorStop(1 - edge / W, '#000'); across.addColorStop(1, 'rgba(0,0,0,0)');
+      ink.fillStyle = across; ink.fillRect(0, 0, W, H);
+      const down = ink.createLinearGradient(0, 0, 0, H);
+      down.addColorStop(0, 'rgba(0,0,0,0)'); down.addColorStop(edge / H, '#000');
+      down.addColorStop(1 - edge / H, '#000'); down.addColorStop(1, 'rgba(0,0,0,0)');
+      ink.fillStyle = down; ink.fillRect(0, 0, W, H);
+    }, W, H);
+    result.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return result;
+  }
   const ray = new T.Raycaster();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const entries = new Map();
@@ -111,8 +193,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
       const mobile=window.matchMedia('(pointer: coarse)').matches || width<580;
       const crowded=config.factory.placements.length>30;
       premiumRenderer.render({
-        environmentStrength:.55,
-        reflection:crowded?0:mobile?.095:.22,
+        environmentStrength:.8,
+        reflection:crowded?0:mobile?.05:.1,
         blur:3.5,
         resolution:mobile?192:512,
         aoStrength:mobile || crowded?0:.34,
@@ -130,6 +212,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if (object.material && object.material !== litWindow) object.material.dispose();
     });
     for (const effect of effects) effect.unlit?.dispose?.();
+    floorMap?.dispose(); floorMap = null;
     world.clear(); entries.clear(); paint.length = 0; effects.length = 0;
   }
   function mesh(parent, geometry, color) {
@@ -151,9 +234,12 @@ export function createFactoryScene(host, callbacks, premium=false) {
     const { factory, assets, dark, editingParts } = config;
     if (!editingParts) {
       const w = factory.width / 1000, d = factory.depth / 1000;
-      const floor = box(world, premium ? (factory.floorColors.dark ?? '#414a56') :
+      const floor = box(world, premium ? 0xffffff :
         (factory.floorColors[dark ? 'dark' : 'light'] ?? (dark ? '#526780' : '#e0e7ef')), w, .12, d, 0, -.06, 0);
       if(premiumRenderer){
+        floorMap=floorTexture(w,d);
+        Object.assign(floor.material,{map:floorMap,transparent:true,roughness:.82,metalness:0,envMapIntensity:.6});
+        floor.renderOrder=-2;
         floor.receiveShadow=true;
         premiumRenderer.resizeFloor(w,d);
         const radius=Math.max(3,Math.hypot(w,d)/2);
@@ -166,7 +252,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
         const horizontal = side === 'north' || side === 'south';
         const sign = side === 'north' || side === 'west' ? -1 : 1;
         const h = factory.wall.height / 1000;
-        box(world, factory.wall.color, horizontal ? w : .08, h, horizontal ? .08 : d,
+        box(world, premium ? mixDisplay(premiumFloor,factory.wall.color,.3) : factory.wall.color, horizontal ? w : .08, h, horizontal ? .08 : d,
           horizontal ? 0 : sign * w / 2, h / 2, horizontal ? sign * d / 2 : 0);
       }
       for (const line of factory.lines) {
@@ -175,7 +261,9 @@ export function createFactoryScene(host, callbacks, premium=false) {
           const [x1,z1] = line.points[i-1], [x2,z2] = line.points[i];
           const length = Math.hypot(x2-x1,z2-z1);
           if (!length) continue;
-          const segment = box(group,line.color,length/1000,.005,line.width/1000,(x1+x2)/2000,.012+i*.00001,(z1+z2)/2000);
+          const lineColor = premium ? mixDisplay(premiumFloor,line.color,.1) : line.color;
+          const segment = box(group,lineColor,length/1000,.005,line.width/1000,(x1+x2)/2000,.012+i*.00001,(z1+z2)/2000);
+          if(premium)Object.assign(segment.material,{roughness:.82,envMapIntensity:.6});
           segment.rotation.y = -Math.atan2(z2-z1,x2-x1);
           track(segment,line.id);
         }
@@ -206,7 +294,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if(premium)lens.material.toneMapped=false;
       lens.userData.pick=key;
       const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,opacity:premium?.89:.93,depthWrite:false,toneMapped:false}));
-      halo.position.y=.237;halo.scale.set(premium?1.26:.91,premium?1.26:.91,1);tower.add(halo);
+      if(premium)halo.material.opacity=.5;
+      halo.position.y=.237;halo.scale.set(premium?.5:.91,premium?.5:.91,1);tower.add(halo);
       effects.push({device:placement.deviceId,unlit,lens,halo});
     }
 
@@ -224,20 +313,19 @@ export function createFactoryScene(host, callbacks, premium=false) {
         const geometry=part.shape==='cylinder'
           ? new T.CylinderGeometry(part.width/2000,part.width/2000,part.height/1000,20)
           : part.shape==='badge' ? new T.PlaneGeometry(part.width/1000,part.height/1000)
-            : new T.BoxGeometry(part.width/1000,part.height/1000,part.depth/1000);
+            : premium ? panel(part.width/1000,part.height/1000,part.depth/1000)
+              : new T.BoxGeometry(part.width/1000,part.height/1000,part.depth/1000);
         if(part.shape==='cylinder')geometry.scale(1,1,part.depth/part.width);
         const object=mesh(group,geometry,part.color);
         if(part.shape==='badge'){
           object.material.dispose();
           object.material=new T.MeshBasicMaterial({map:badge,transparent:true,depthWrite:false,toneMapped:false});
-        }
+        }else if(premium)finishPart(object.material,part.shape);
         object.position.set(part.x/1000,part.y/1000,part.z/1000);
         object.rotation.set(radians(part.tilt??0),radians(part.angle),radians(part.roll??0));
         track(object,key);
         if(footprint){
           if(part.shape!=='badge'){
-            object.material.roughness=part.shape==='window'?.31:.48;
-            object.material.metalness=part.shape==='window'?0:.07;
             object.castShadow=true;
             object.receiveShadow=true;
           }
@@ -254,8 +342,26 @@ export function createFactoryScene(host, callbacks, premium=false) {
           new T.MeshBasicMaterial({map:contactTexture,transparent:true,depthWrite:false,opacity:.65}));
         contact.rotation.x=-Math.PI/2;
         contact.position.set(center.x,.003,center.z);
+        contact.userData.noAo=true;
         group.add(contact);
         group.traverse(object=>{if(object.isMesh && object!==contact)object.layers.enable(3);});
+        // Status outline on the floor: readable at a glance without an oversized glow.
+        if(placement.deviceId && !editingParts){
+          const rw=size.x+.36, rd=size.z+.36, radius=.16, inset=.045;
+          const outline=roundedRect(new T.Shape(),rw,rd,radius);
+          outline.holes.push(roundedRect(new T.Path(),rw-inset*2,rd-inset*2,radius-inset));
+          const ring=new T.Mesh(new T.ShapeGeometry(outline,6),
+            new T.MeshBasicMaterial({transparent:true,opacity:.75,depthWrite:false,toneMapped:false}));
+          const fill=new T.Mesh(new T.ShapeGeometry(roundedRect(new T.Shape(),rw,rd,radius),6),
+            new T.MeshBasicMaterial({transparent:true,opacity:.07,depthWrite:false,toneMapped:false}));
+          for(const plate of [ring,fill]){
+            plate.rotation.x=-Math.PI/2;
+            plate.position.set(center.x,plate===ring?.007:.005,center.z);
+            plate.userData.noAo=true;
+            group.add(plate);
+          }
+          effects.push({device:placement.deviceId,ring:[ring,fill]});
+        }
       }
     }
     if(editingParts && (modelFitRevision!==next.modelFitRevision || modelFrame.isEmpty())){
@@ -272,6 +378,13 @@ export function createFactoryScene(host, callbacks, premium=false) {
     for(const effect of effects) {
       const state=config.signals[effect.device] ?? 'offline';
       if(effect.window) effect.window.material=state==='offline'?effect.unlit:litWindow;
+      else if(effect.ring){
+        const color=lights[state];
+        for(const plate of effect.ring){
+          plate.visible=color!==undefined;
+          if(color!==undefined)plate.material.color.setHex(color);
+        }
+      }
       else {
         const color=(premium?premiumLights:lights)[state];
         effect.unlit.visible=color===undefined;effect.lens.visible=effect.halo.visible=color!==undefined;
