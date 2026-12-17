@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { factoryStudioApi, factoryViewApi } from '../../lib/api';
 import { getStatusFromTelemetry } from '../../lib/machineUtils';
 import { useMachineStore } from '../../stores/machineStore';
@@ -37,6 +37,7 @@ function AccountFactoryDashboard({ machines, onSelect }: Props) {
   const [savedLabels, setSavedLabels] = useState<Record<string, LabelAt>>({});
   const [labelDraft, setLabelDraft] = useState<Record<string, LabelAt>>();
   const [labelTarget, setLabelTarget] = useState('all');
+  const pin = useRef<(view: ViewPose) => ViewPose>();
   const dark=useFactoryDark();
   useEffect(() => {
     let active = true;
@@ -120,7 +121,9 @@ function AccountFactoryDashboard({ machines, onSelect }: Props) {
       // Keep only positions for placements that still exist, so stale ids do not pile up.
       const ids=new Set(document.factory.placements.map(placement=>placement.id));
       const labels=Object.fromEntries(Object.entries(labelDraft ?? savedLabels).filter(([id])=>ids.has(id)));
-      const result = await factoryViewApi.save({ ...draft, labels });
+      // Record this screen's ratio so other screens show the same frame.
+      const pinned = pin.current?.(draft) ?? draft;
+      const result = await factoryViewApi.save({ ...pinned, labels });
       if (!result.success || !result.data) throw new Error('Save failed');
       const [pose, saved] = splitView(result.data.view);
       setSavedView(pose); setSavedLabels(saved);
@@ -168,7 +171,7 @@ function AccountFactoryDashboard({ machines, onSelect }: Props) {
     </div>}
     {notice && <p role="status" className="factory-studio-view-notice">{notice}</p>}
     <FactoryCanvas factory={document.factory} assets={document.assets} view={draft ?? savedView ?? document.view}
-      dark={dark} signals={signals} selected={[]} top={false} editable={false} premium navigable={!!draft && !saving} dragRotate={touchRotate}
+      dark={dark} signals={signals} selected={[]} top={false} editable={false} premium pinRef={pin} navigable={!!draft && !saving} dragRotate={touchRotate}
       hoverLabels={draft ? undefined : hoverLabels} labels={labels} onView={draft && !saving ? setDraft : undefined} onPick={draft ? undefined : openPlacement}
       fallback={<div className="factory-studio-jumps" aria-label="설비 상세보기">
         {document.factory.placements.flatMap(placement=>{

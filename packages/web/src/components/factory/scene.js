@@ -7,6 +7,8 @@ const premiumLights = { running: 0x149c48, idle: 0xe09712, alarm: 0xd52235 };
 const selectedColor = new T.Color(0xffb441);
 const radians = T.MathUtils.degToRad;
 const premiumFloor = '#1d242e';
+// Width/height of the PC dashboard 3D pane, assumed for views saved before the ratio was recorded.
+const legacyDashboardAspect = 2.6;
 
 // Mix in display (sRGB) space so a small share of a light colour stays subtle on the dark floor.
 function mixDisplay(base, other, amount) {
@@ -182,15 +184,35 @@ export function createFactoryScene(host, callbacks, premium=false) {
   let modelRadius = 1.3;
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
+  const sceneRadius = () => config.editingParts ? modelRadius
+    : Math.max(1.2, Math.hypot(config.factory.width, config.factory.depth) / 2000);
+  // Half the visible height in world units. A view saved with `aspect` keeps the whole frame of the
+  // screen it was saved on visible on any other ratio (a phone shows the PC's width, plus floor).
+  // Older dashboard views without it are taken as saved on a typical PC dashboard pane.
+  function frameHalf(view, aspect) {
+    const radius = sceneRadius();
+    const dashboardScale = premium && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches ? .9 : 1;
+    if (config.editingParts || (view.aspect == null && !premium))
+      return radius * 1.05 / Math.min(1, aspect) / (view.zoom * dashboardScale);
+    const saved = view.aspect ?? legacyDashboardAspect;
+    // Old views were tuned on the PC dashboard, which drew them at .9.
+    const savedHalf = radius * 1.05 / Math.min(1, saved) / (view.zoom * (view.aspect == null ? .9 : 1));
+    return Math.max(savedHalf, savedHalf * saved / aspect);
+  }
+  /** The same picture as now, expressed for this screen ratio so it can be saved and reproduced elsewhere. */
+  function pin(view) {
+    if (!config || config.editingParts || !host.clientWidth || !host.clientHeight) return view;
+    const aspect = host.clientWidth / host.clientHeight;
+    const zoom = sceneRadius() * 1.05 / Math.min(1, aspect) / frameHalf(view, aspect);
+    return { ...view, aspect: Math.round(aspect * 1000) / 1000, zoom: T.MathUtils.clamp(zoom, .4, 12) };
+  }
   function draw() {
     frame = 0;
     if (!config || !host.clientWidth || !host.clientHeight) return;
     const width = host.clientWidth, height = host.clientHeight;
     const aspect = width / height;
-    const radius = config.editingParts ? modelRadius
-      : Math.max(1.2, Math.hypot(config.factory.width, config.factory.depth) / 2000);
-    const dashboardScale = premium && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches ? .9 : 1;
-    const half = radius * 1.05 / Math.min(1, aspect) / (config.view.zoom * dashboardScale);
+    const radius = sceneRadius();
+    const half = frameHalf(config.view, aspect);
     const { yaw, pitch } = config.view;
     const distance = Math.max(12, radius * 4);
     camera.up.set(0, config.top ? 0 : 1, config.top ? -1 : 0);
@@ -568,7 +590,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',cancel);
   canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('auxclick',aux);
   const observer=new ResizeObserver(schedule);observer.observe(host);
-  return {build,update,dispose(){
+  return {build,update,pin,dispose(){
     disposed=true;logo.onload=null;
     observer.disconnect();if(frame)cancelAnimationFrame(frame);clearTimeout(pulseTimer);
     disposeWorld();litWindow.dispose();glow.dispose();badge.dispose();chamber.dispose();

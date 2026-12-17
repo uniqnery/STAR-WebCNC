@@ -68,6 +68,12 @@ test('Factory Studio validates shared layouts, enforces editor role, and preserv
     expect((await (await fetch(viewUrl,{headers:accountA})).json()).data.view).toEqual(personal);
     expect((await (await fetch(viewUrl,{headers:accountB})).json()).data.view).toBeNull();
     expect((await (await fetch(url,{headers:accountA})).json()).data.view).toEqual(final.view);
+    // The saving screen's ratio is kept; out-of-range ratios are refused.
+    const pinned={...personal,aspect:2.614};
+    expect((await fetch(viewUrl,{method:'PUT',headers:accountA,body:JSON.stringify(pinned)})).status).toBe(200);
+    expect((await (await fetch(viewUrl,{headers:accountA})).json()).data.view).toEqual(pinned);
+    for(const aspect of [.1,9,'wide'])expect((await fetch(viewUrl,{method:'PUT',headers:accountA,body:JSON.stringify({...personal,aspect})})).status).toBe(400);
+    expect(factoryStudioSchema.parse({version:1,revision:0,...sample,view:{yaw:0,pitch:.5,zoom:1,aspect:1.2}}).view.aspect).toBe(1.2);
 
   }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });

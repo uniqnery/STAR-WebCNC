@@ -19,6 +19,8 @@ export const factoryViewSchema = z.object({
     pitch: z.number().finite().min(-1.45).max(1.45),
     zoom: z.number().finite().min(.4).max(12),
     offset: z.tuple([dimensionOffset, dimensionOffset, dimensionOffset]).optional(),
+    // Width/height of the screen the view was saved on; other screens keep that frame visible.
+    aspect: z.number().finite().min(.3).max(6).optional(),
 });
 
 /** Where a user wants each machine's name tag, keyed by placement id (personal setting only). */

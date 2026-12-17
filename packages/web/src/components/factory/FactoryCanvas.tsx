@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MutableRefObject, ReactNode } from 'react';
 import { createFactoryScene, type LabelAnchor, type SceneConfig } from './scene';
 import { defaultLabelAt } from './types';
 import type { LabelAt, Point, Signal, ViewPose } from './types';
@@ -33,6 +33,8 @@ interface Props extends SceneConfig {
   onView?: (view: ViewPose) => void;
   onPick?: (id: string | null, multi: boolean, floor: Point | null) => void;
   onMove?: (ids: string[], dx: number, dz: number) => void;
+  /** Set to a function that records this screen's ratio into a view before it is saved. */
+  pinRef?: MutableRefObject<((view: ViewPose) => ViewPose) | undefined>;
 }
 export function FactoryCanvas(props: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -60,6 +62,12 @@ export function FactoryCanvas(props: Props) {
     } catch { setFailed(true); }
     return () => { scene.current?.dispose(); scene.current=undefined; };
   }, []);
+  useEffect(() => {
+    const ref = props.pinRef;
+    if (!ref) return;
+    ref.current = view => scene.current?.pin(view) ?? view;
+    return () => { ref.current = undefined; };
+  }, [props.pinRef]);
   useEffect(() => { scene.current?.build(latest.current); }, [props.factory,props.assets,props.dark,props.editingParts,props.modelFitRevision]);
   useEffect(() => { scene.current?.update(latest.current); }, [props.view,props.signals,props.top,props.selected,props.drawing,props.navigable,props.dragRotate]);
   return <div className={`factory-studio-viewport ${props.editable || props.navigable ? 'factory-studio-interactive' : ''}${hoverLabel ? ' factory-studio-has-hover' : ''}`} ref={host} aria-label="3D 공장 배치">

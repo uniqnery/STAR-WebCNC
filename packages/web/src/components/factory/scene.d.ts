@@ -31,5 +31,7 @@ export function createFactoryScene(host: HTMLElement, callbacks: {
 }, premium?: boolean): {
   build: (config: SceneConfig) => void;
   update: (config: SceneConfig) => void;
+  /** The view with this screen's `aspect` and a matching zoom: saving it reproduces the current picture. */
+  pin: (view: ViewPose) => ViewPose;
   dispose: () => void;
 };

@@ -11,7 +11,8 @@ export interface Asset { id: string; name: string; kind: Kind; parts: Part[] }
 export interface Placement { id: string; asset: string; name: string; x: number; z: number; angle: number; deviceId?: string }
 export interface FloorLine { id: string; name: string; width: number; color: string; points: Point[] }
 export interface Column { id: string; name: string; shape: 'square' | 'round'; x: number; z: number; width: number; depth: number; height: number; color: string }
-export interface ViewPose { yaw: number; pitch: number; zoom: number; offset?: [number, number, number] }
+/** `aspect`: width/height of the screen the view was saved on; other screens keep that whole frame visible. */
+export interface ViewPose { yaw: number; pitch: number; zoom: number; offset?: [number, number, number]; aspect?: number }
 /** Where a machine's name tag sits; chosen per user, per placement. */
 export type LabelAt = 'beacon-below' | 'beacon-above' | 'beacon-right' | 'machine-right';
 export const labelAtNames: Record<LabelAt, string> = {

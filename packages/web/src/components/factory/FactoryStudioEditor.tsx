@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { factoryStudioApi } from '../../lib/api';
 import { useAuthStore } from '../../stores/authStore';
@@ -78,6 +78,7 @@ function Editor() {
   const [selected,setSelected]=useState<string[]>([]);
   const [view,setView]=useState<ViewPose>(baseView);
   const [modelView,setModelView]=useState<ViewPose>(baseView);
+  const pinView=useRef<(view:ViewPose)=>ViewPose>();
   const [modelFitRevision,setModelFitRevision]=useState(0);
   const [top,setTop]=useState(true);
   const [tool,setTool]=useState<'line'|'square'|'round'|null>(null);
@@ -249,7 +250,8 @@ function Editor() {
   function applyView() {
     if(!saved || !saved.revision || layoutDirty){setStatus('공장 배치를 먼저 저장하세요.');return;}
     if(top){setStatus('3D 미리보기에서 각도를 맞추세요.');return;}
-    if(window.confirm('현재 각도와 확대율을 대시보드에 적용할까요?'))void persist({...saved,view});
+    // Record this pane's ratio so the dashboard shows the same frame on any screen.
+    if(window.confirm('현재 각도와 확대율을 대시보드에 적용할까요?'))void persist({...saved,view:pinView.current?.(view) ?? view});
   }
   function fitModelView() {
     setModelView(baseView);
@@ -272,7 +274,7 @@ function Editor() {
   const floorTheme=dark?'dark':'light';
   const canvas=<FactoryCanvas factory={renderedFactory} assets={modelMode?modelAssets:draft.assets} dark={dark} view={modelMode?modelView:view} top={top}
     editable editingParts={modelMode} modelFitRevision={modelFitRevision} drawing={Boolean(tool)}
-    selected={selected} signals={emptySignals} onView={modelMode?setModelView:setView} onPick={pick} onMove={move}/>;
+    selected={selected} signals={emptySignals} onView={modelMode?setModelView:setView} onPick={pick} onMove={move} pinRef={pinView}/>;
   return <div className="factory-studio-editor">
     <div className="factory-studio-heading"><h1>Factory Studio</h1><Link to="/admin/templates">템플릿 편집</Link></div>
     {controls(<>

@@ -1386,3 +1386,13 @@ curl http://localhost:3000/api/diagnostics \
 - 검증: 서버·웹 tsc, 카메라 관련 회귀(신규 포함) 통과, 웹 build. 전체 서버 회귀 546개 중 21개 실패는 변경 전 코드에서도 같은 21개(설치·템플릿 동기화·대시보드 미리보기)라 이번 변경과 무관. 로그인 화면에서 실제 재생·HD 전환·iPhone은 사용자 확인 대기.
 - 카메라 쪽 권장(사용자 작업): 본 화면 I-프레임 간격 1~2초로 줄이면 고화질 첫 화면이 빨라진다. 본 화면을 1080p로 낮추면 고화질 변환 CPU도 줄어든다.
 - 백업/복구: output/staff-development/20261206164908/rollback-camera-quality-20261218에 직전 mediamtx.json·index.html. 복구는 mediamtx.json 되돌리고 `docker restart stp-staff-camera-media-1`, git 되돌린 뒤 API 재시작, index.html 복구.
+
+### 2026-12-18 대시보드 3D 시점의 화면 비율 저장(PC 구도를 모바일에 맞춤)
+- 원인: 3D는 직교 카메라로 세로 범위를 고정하고 가로는 창 비율만큼 보였다. PC 3D 창은 약 2.6:1, 모바일은 약 1.2:1(폭 550px 이하 높이 300px)이라 같은 시점이 모바일에서 PC 가로 범위의 절반 정도만 보였다. PC에만 .9 축소도 있었다.
+- 변경: 시점에 `aspect`(저장한 화면의 가로/세로, 0.3~6, 선택값)를 둔다. 비율이 다른 화면은 저장 화면의 가로·세로 범위 전체가 들어오게 맞춘다(모바일은 PC와 같은 가로 범위 + 위아래 바닥). 저장 시 scene.pin()이 현재 화면 비율과 같은 그림이 나오는 확대값으로 바꿔 저장한다(PC에서 다시 저장해도 화면 변화 없음, 미리보기로 장비 위치 동일 확인).
+- 비율이 없는 기존 대시보드 시점은 PC 3D 창 2.6:1·.9 배율에서 맞춘 것으로 보고 같은 방식으로 맞춘다. 편집기 모델 편집 화면과 비율 없는 편집기 시점은 기존 계산 그대로.
+- 파일: server factoryStudioSchema.ts(factoryViewSchema에 aspect — 개인 시점·템플릿 기본 시점 공통), web scene.js(frameHalf·pin), scene.d.ts, types.ts(ViewPose.aspect), FactoryCanvas.tsx(pinRef), FactoryDashboard.tsx(개인 시점 저장 시 pin), FactoryStudioEditor.tsx("대시보드 뷰어에 적용" 시 pin), tests/factoryStudio.test.ts.
+- 주의: 개인 시점은 PC·모바일 공용이라 모바일에서 저장하면 모바일 비율이 기준이 되어 PC에서는 양옆이 더 보인다. 시점 저장은 PC에서 권장. 모바일은 같은 범위를 좁은 폭에 담아 장비가 PC 대비 약 45% 크기이며 가까운 장비 이름표가 붙을 수 있다.
+- 적용: API는 port 3000 프로세스만 종료해 supervisor가 10초 만에 재기동(PID 21704 → 21852, 미인증 401). 5180 진입 index-CgRMx7aK.js.
+- 검증: 서버·웹 tsc, factoryStudio 검사(비율 저장·범위 밖 거부 포함), 웹 build. 실제 3D 코드 미리보기로 PC 기존/재저장 동일, 모바일 360×300·360×456에서 장비 가로 위치가 PC와 같은 비율(0.791·0.700·0.608) 확인. 실제 휴대폰 화면은 사용자 확인 대기.
+- 백업/복구: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-aspect-20261218. 서버는 git으로 되돌린 뒤 API 재시작(aspect가 저장된 시점은 이전 서버에서 읽을 때 그 값만 무시됨).
