@@ -1327,3 +1327,10 @@ curl http://localhost:3000/api/diagnostics \
 - 백업·재현: output/archive/factory-assets-20261217에 반영 전(factory.studio.v1.before.json)·후 JSON과 생성 스크립트(make-assets.mjs) 보관. 직전 웹 index.html은 output/staff-development/20261206164908/rollback-factory-logo-20261217.
 - 복구: 데이터는 before.json의 내용을 리비전을 올려 다시 저장하고(편집기 저장 시 리비전 충돌 주의), 웹은 rollback 폴더 index.html을 public-web/index.html로 되돌린다.
 - 후속: 1호기는 SR-20R4A라 외형이 다르다. 사진이 생기면 별도 모델로 만든다. 모델명 글씨(SR-20JII type B)는 렌더러 변경이 필요해 넣지 않았다.
+
+### 2026-12-17 편집기 함께 기울이기, 장비 도어·조작반·제품 컨베이어 보정
+- 편집기(web factory/FactoryStudioEditor.tsx): 모델 편집에서 부품을 2개 이상 선택하면 "기울이기 기준"(아래 앞 모서리·중심·위 앞 모서리)과 "선택 부품 함께 기울이기 (°, + 위쪽이 뒤로)"가 나타난다. 선택 부품을 한 덩어리로 X축 기준 회전해 위치(y·z)와 각 부품 기울기를 함께 바꾼다. 기울기가 가장 바깥 회전(Euler XYZ)이라 기존 회전·좌우 기울기가 있어도 정확하다. 좌우 기울기·회전의 묶음 적용은 넣지 않았다.
+- 장비 데이터(리비전 45→46, 사용자 추가 사진 2장 기준): 가공실 쪽 상부 몸체를 커버색(#d4d6dd)으로 바꾸고 앞면 도어판만 남색(#3f4266). 도어판·창틀·창·손잡이를 아래 앞 모서리 기준 10° 뒤로 눕히고 창을 키움(715×465). 조작반 9개 부품을 8° 뒤로. 측면 브래킷을 없애고 오른쪽 앞 하부에 제품 컨베이어(앞으로 780mm까지, 기존보다 약 210mm 더 돌출)와 어두운 배출구 추가. 오른쪽 커버 앞면 가로 돌출부 추가. 부품 45→48.
+- 리비전 45(사용자 편집기 저장, 파란 패널을 뒤쪽 끝까지 연장)는 그대로 살렸고, 그로 인해 로고·점이 패널 앞면과 겹치던 것을 3mm 앞으로 뺐다. 생성 스크립트는 고정 오프셋(장비 x-45·z-12.5, 바피더 x+65·z-16.5)으로 재생성해도 배치 위치가 움직이지 않게 했다.
+- 검증: 웹 tsc·vite build 통과. 임시 미리보기 정면 비교. 서버 스키마 통과, 리비전 45일 때만 적용하는 조건부 UPDATE 후 저장값 재검증(리비전 46). 5180 새 진입 index-qCPwRs5s.js 응답 200, 배포 번들에 편집기 기능 포함 확인. 운영 화면 확인은 사용자 확인 대기.
+- 백업: output/archive/factory-assets-20261217에 리비전 45(factory.studio.v1.rev45.json)·반영 후(after.json)·생성 스크립트. 직전 웹 index.html은 output/staff-development/20261206164908/rollback-factory-editor-tilt-20261217.

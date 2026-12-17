@@ -27,6 +27,31 @@ function NumberField({ label, value, apply, min, max }: {
       onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
   </label>;
 }
+type TiltPivot = 'bottom' | 'center' | 'top';
+const tiltPivots: Record<TiltPivot, string> = { bottom: '아래 앞 모서리', center: '중심', top: '위 앞 모서리' };
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+/**
+ * Tilts the chosen parts together about the model's X axis (front = +z), as one rigid group.
+ * Positive `backward` leans the top of the group toward the back. Adding the same angle to each
+ * part's tilt is exact because tilt is the outermost rotation (Euler XYZ).
+ */
+function tiltParts(parts: Asset['parts'], indexes: number[], backward: number, pivot: TiltPivot) {
+  const chosen = indexes.map(index => parts[index]).filter(Boolean);
+  if (!chosen.length || !backward) return;
+  const ys = chosen.flatMap(part => [part.y - part.height / 2, part.y + part.height / 2]);
+  const zs = chosen.flatMap(part => [part.z - part.depth / 2, part.z + part.depth / 2]);
+  const pivotY = pivot === 'bottom' ? Math.min(...ys) : pivot === 'top' ? Math.max(...ys) : (Math.min(...ys) + Math.max(...ys)) / 2;
+  const pivotZ = pivot === 'center' ? (Math.min(...zs) + Math.max(...zs)) / 2 : Math.max(...zs);
+  const degrees = -backward, radians = degrees * Math.PI / 180, cos = Math.cos(radians), sin = Math.sin(radians);
+  for (const part of chosen) {
+    const dy = part.y - pivotY, dz = part.z - pivotZ;
+    part.y = round3(pivotY + dy * cos - dz * sin);
+    part.z = round3(pivotZ + dy * sin + dz * cos);
+    part.tilt = round3((part.tilt ?? 0) + degrees);
+  }
+}
+
 function ColorField({ label, value, apply }: { label:string; value:string; apply:(value:string)=>void }) {
   return <label>{label}
     <input type="color" value={value} onChange={event=>apply(event.target.value)}/>
@@ -67,6 +92,8 @@ function Editor() {
   const [undo,setUndo]=useState<FactoryDocument[]>([]);
   const [modelUndo,setModelUndo]=useState<Asset[]>([]);
   const [reload,setReload]=useState(0);
+  const [tiltPivot,setTiltPivot]=useState<TiltPivot>('bottom');
+  const [tiltRun,setTiltRun]=useState(0);
 
   useEffect(()=>{
     let active=true;
@@ -379,6 +406,16 @@ function Editor() {
           </>}
         </div>
         {selected.length>1&&<p>{selected.length}개 항목 선택됨</p>}
+        {modelMode&&selected.length>1&&<div className="factory-studio-properties">
+          <label>기울이기 기준<select value={tiltPivot} onChange={event=>setTiltPivot(event.target.value as TiltPivot)}>
+            {Object.entries(tiltPivots).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+          </select></label>
+          <NumberField key={'group-tilt'+tiltRun} label="선택 부품 함께 기울이기 (°, + 위쪽이 뒤로)" value={0}
+            apply={value=>{
+              editModel(next=>{tiltParts(next.parts,selected.map(Number),value,tiltPivot);});
+              setTiltRun(run=>run+1);
+            }}/>
+        </div>}
         {!modelMode&&!!selected.length&&<button onClick={removeSelection}>선택 항목 삭제</button>}
       </section>
     </div>
