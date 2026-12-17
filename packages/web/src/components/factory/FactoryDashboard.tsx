@@ -71,6 +71,10 @@ function AccountFactoryDashboard({ machines, onSelect }: Props) {
     const fresh=Object.prototype.hasOwnProperty.call(receivedAt,id) && now-receivedAt[id]<=60000;
     return [id,getStatusFromTelemetry(telemetry[id],fresh)];
   }));
+  const labels=Object.fromEntries(document.factory.placements.flatMap(placement=>{
+    const machine=placement.deviceId && byId.get(placement.deviceId);
+    return machine ? [[placement.id,{text:machine.name,state:signals[machine.machineId] ?? 'offline'}]] : [];
+  }));
   const openPlacement=(id:string|null)=>{
     const device=document.factory.placements.find(item=>item.id===id)?.deviceId;
     if(device && byId.has(device))onSelect(device);
@@ -122,7 +126,7 @@ function AccountFactoryDashboard({ machines, onSelect }: Props) {
     {notice && <p role="status" className="factory-studio-view-notice">{notice}</p>}
     <FactoryCanvas factory={document.factory} assets={document.assets} view={draft ?? savedView ?? document.view}
       dark={dark} signals={signals} selected={[]} top={false} editable={false} premium navigable={!!draft && !saving} dragRotate={touchRotate}
-      hoverLabels={draft ? undefined : hoverLabels} onView={draft && !saving ? setDraft : undefined} onPick={draft ? undefined : openPlacement}
+      hoverLabels={draft ? undefined : hoverLabels} labels={draft ? undefined : labels} onView={draft && !saving ? setDraft : undefined} onPick={draft ? undefined : openPlacement}
       fallback={<div className="factory-studio-jumps" aria-label="설비 상세보기">
         {document.factory.placements.flatMap(placement=>{
           const machine=placement.deviceId && byId.get(placement.deviceId);

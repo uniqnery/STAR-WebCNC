@@ -1305,5 +1305,13 @@ curl http://localhost:3000/api/diagnostics \
 - 변경(web factory/scene.js, premiumRenderer.js): 상자 부품을 둥근 모서리(RoundedBoxGeometry, R 최대 18mm, 15mm 미만 부품 제외)로 그림. 부품 색으로 재질 자동 구분(밝은색 도장 금속, 어두운색 무광, 중간색 금속, 창은 유리), 채도 높은 색은 화면에서만 채도 낮춤. 바닥은 저장 색 대신 어두운 슬레이트 #1d242e와 1m·5m 격자, 가장자리가 배경으로 사라지는 투명 페이드. 통로선·벽은 바닥색 쪽으로 섞어 은은하게. 가동 중 창은 그림 대신 은은한 발광 유리. 경광등 빛 번짐 1.26→0.5배·불투명도 0.5. 설비(deviceId 연결) 바닥에 상태색 윤곽 링(가동·대기·알람, 오프라인 숨김). 반사 0.22→0.1, 환경광 0.55→0.8, 그림자 맵 1024→2048.
 - 검증: 웹 tsc·vite build 통과. 로그인 없이 저장된 공장 배치(factory.studio.v1)와 저장 시점으로 이전/이후 렌더러를 나란히 띄운 임시 미리보기에서 렌더 오류 없음, 상태 링·바닥·통로 표시 확인. 운영 로그인 화면에서의 확인은 사용자 확인 대기.
 - 적용: output/archive/factory-look-20261217/web-build를 public-web에 반영(assets 추가, index.html 교체, 새 진입 index-DMFJHiS1.js 응답 200). API·Agent 재시작 없음.
-- 복구: output/staff-development/20261206164908/rollback-factory-look-20261217/index.html을 public-web/index.html로 되돌린다.
-- 후속(2단계 후보): 바피더 에셋 모양 개선(현재 상자 4개로 벤치처럼 보임), 호기 이름표.
+- 확정(2026-12-17): 사용자 확인 후 이 버전을 기준으로 확정했다. 3D 배치 개선 전 웹 복구본 rollback-factory-* 11개 폴더(2026-12-15~16 단계별 index.html)와 rollback-factory-look-20261217, 빌드 사본 output/archive/factory-look-20261217을 사용자 승인으로 영구 삭제했다. 위쪽 기록의 rollback-factory-* 복구 경로는 더 이상 없으며, 이전 화면이 필요하면 git 이력에서 다시 빌드한다.
+- 후속: 바피더 에셋 모양은 사용자가 장비·바피더 사진을 주면 그에 맞춰 다시 만든다.
+
+### 2026-12-17 대시보드 3D 호기 이름표·알람 강조
+- 이름표: 설비(deviceId 연결)마다 위쪽에 "설비명 · 상태"(가동·대기·알람·오프라인, 상태색 점) 표시. scene.js가 그릴 때마다 설비 위 기준점을 화면 좌표로 넘기고(anchors 콜백), FactoryCanvas가 HTML로 겹쳐 그린다. 시점 편집 중에는 숨김. 클릭은 그대로 설비 선택으로 전달된다.
+- 알람 강조: 알람 상태 설비의 바닥 윤곽 링만 약 1.6초 주기로 밝기가 변한다(약 14fps 갱신). 알람이 없으면 애니메이션과 추가 렌더가 없다.
+- 변경 파일: web factory/scene.js, scene.d.ts, FactoryCanvas.tsx, FactoryDashboard.tsx, factoryStudio.css.
+- 검증: 웹 tsc·vite build 통과. 저장된 공장 배치로 띄운 임시 미리보기에서 가동·알람·대기 이름표 위치와 링 색, 알람 링만 불투명도 0.31~0.88로 변하고 나머지는 0.75로 고정됨을 확인. 운영 로그인 화면 확인은 사용자 확인 대기.
+- 적용: public-web에 assets 추가·index.html 교체(새 진입 index-D6HfJl0E.js 응답 200). API·Agent 변경 없음.
+- 복구: output/staff-development/20261206164908/rollback-factory-labels-20261217/index.html을 public-web/index.html로 되돌린다.

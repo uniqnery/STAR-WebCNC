@@ -157,6 +157,9 @@ export function createFactoryScene(host, callbacks, premium=false) {
   const ray = new T.Raycaster();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const entries = new Map();
+  const anchors = new Map();
+  const projected = new T.Vector3();
+  let pulseTimer = 0;
   const paint = [];
   const effects = [];
   let config;
@@ -204,6 +207,30 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if(renderer.domElement.clientWidth!==width || renderer.domElement.clientHeight!==height)renderer.setSize(width,height);
       renderer.render(scene,camera);
     }
+    // Screen positions of machine labels, in CSS pixels of the host.
+    if(callbacks.anchors){
+      const points=[];
+      for(const [id,anchor] of anchors){
+        projected.copy(anchor).project(camera);
+        points.push({id,x:(projected.x+1)/2*width,y:(1-projected.y)/2*height,
+          visible:Math.abs(projected.x)<=1 && Math.abs(projected.y)<=1});
+      }
+      callbacks.anchors(points);
+    }
+  }
+
+  // Alarm rings breathe slowly; nothing animates while no machine is in alarm.
+  function pulse(){
+    pulseTimer=0;
+    const alarming=effects.filter(effect=>effect.ring && config?.signals[effect.device]==='alarm');
+    if(!alarming.length)return;
+    const phase=.5+.5*Math.sin(performance.now()/260);
+    for(const effect of alarming){
+      effect.ring[0].material.opacity=.3+.6*phase;
+      effect.ring[1].material.opacity=.03+.15*phase;
+    }
+    schedule();
+    pulseTimer=setTimeout(pulse,70);
   }
 
   function disposeWorld() {
@@ -213,7 +240,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
     });
     for (const effect of effects) effect.unlit?.dispose?.();
     floorMap?.dispose(); floorMap = null;
-    world.clear(); entries.clear(); paint.length = 0; effects.length = 0;
+    world.clear(); entries.clear(); anchors.clear(); paint.length = 0; effects.length = 0;
   }
   function mesh(parent, geometry, color) {
     const object = new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: .65 }));
@@ -361,6 +388,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
             group.add(plate);
           }
           effects.push({device:placement.deviceId,ring:[ring,fill]});
+          group.updateMatrixWorld(true);
+          anchors.set(placement.id,group.localToWorld(new T.Vector3(center.x,footprint.max.y+.45,center.z)));
         }
       }
     }
@@ -384,6 +413,8 @@ export function createFactoryScene(host, callbacks, premium=false) {
           plate.visible=color!==undefined;
           if(color!==undefined)plate.material.color.setHex(color);
         }
+        if(state!=='alarm'){effect.ring[0].material.opacity=.75;effect.ring[1].material.opacity=.07;}
+        else if(!pulseTimer)pulseTimer=setTimeout(pulse,0);
       }
       else {
         const color=(premium?premiumLights:lights)[state];
@@ -492,7 +523,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('auxclick',aux);
   const observer=new ResizeObserver(schedule);observer.observe(host);
   return {build,update,dispose(){
-    observer.disconnect();if(frame)cancelAnimationFrame(frame);
+    observer.disconnect();if(frame)cancelAnimationFrame(frame);clearTimeout(pulseTimer);
     disposeWorld();litWindow.dispose();glow.dispose();badge.dispose();chamber.dispose();
     premiumRenderer?.dispose();contactTexture?.dispose();sun.shadow.dispose();
     renderer.dispose();canvas.remove();
