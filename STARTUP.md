@@ -1374,3 +1374,15 @@ curl http://localhost:3000/api/diagnostics \
 - 대시보드 "뷰어 수정" 모드: 이름표가 계속 보이고, 도구 줄에 "이름표" 대상(전체 장비/개별 장비)과 위치 선택. "현재 뷰어 저장"으로 시점과 함께 저장, "취소"는 둘 다 되돌림, "기본값"은 시점만. 저장 시 없어진 배치 id는 정리.
 - 검증: 웹·서버 tsc 통과, 웹 build 통과. 개인 시점 규칙으로 기존 형식·정상·잘못된 값·301개 초과 확인. 임시 미리보기에서 네 위치 모두 확인. API는 port 3000 프로세스만 종료해 supervisor가 25초 만에 재기동(미인증 요청 401 응답 확인). 5180 진입 index-BR_3sf6o.js. 로그인한 화면에서 저장·재조회는 사용자 확인 대기.
 - 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-personal-20261217. 서버는 git으로 되돌린 뒤 API 재시작.
+
+### 2026-12-18 카메라 기본 보조 화면·요청 시 고화질
+- 측정(변경 전): 카메라 192.168.0.60 본 화면 2880×1620·25fps·H.264 High·키프레임 12초, 보조 화면 `/stream2` 848×480·25fps·키프레임 2초·약 0.22 Mbps. 서버가 본 화면을 1280×720·20fps(약 2.45 Mbps)로 24시간 재변환해 영상 서버 CPU 약 115%(i5-7500 4코어). 등록 CAM-01~03은 같은 카메라 1대.
+- 경로 구성(카메라 경로가 `/stream1`로 끝날 때): `cam-<key>raw` 본 화면 입력(변환 없음), `cam-<key>sub` 보조 화면 입력 → `-c:v copy -an`으로 `cam-<key>`(기본 시청, 기존 이름·권한 유지), `cam-<key>hd` 본 화면 → 720p 변환을 runOnDemand로(시작 대기 20초, 시청자 없으면 15초 후 종료). 다른 경로의 카메라는 기존 상시 변환 그대로.
+- 서버: cameraSources.ts(subStreamPath·highQualityPath·경로 구성, 명령 필드를 명시), cameraRelay.ts(원본 주소뿐 아니라 설정 필드 비교 후 PATCH, 정리 대상에 sub/hd 포함), cameraMedia.ts(재생 정보 `highQuality`, `POST /:id/rtc?quality=hd`만 고화질 경로·대기 25초). HLS는 항상 기본 경로.
+- 웹: CameraStream.tsx 전체화면이면 자동 고화질, 그 밖에는 버튼 줄 HD 토글(화면 다시 열면 기본). HLS 기본 화면 → WebRTC 고화질로 올리고, 고화질 시작 실패 시 기본 화면 유지. 고화질일 때 LIVE 옆 HD 표시. cameraRtc.ts 시작 대기 인자(고화질 30초). HLS 대기 6.5초 → 9초.
+- 영상 서버: hlsAlwaysRemux를 false로 변경. 켜 두면 HLS 상시 준비가 고화질 경로를 붙잡아 변환기가 꺼지지 않음을 실측으로 확인. 대신 첫 HLS 요청 준비가 약 3.6초(실측). installer/runtime/media.cjs와 docker/mediamtx.camera-pilot.yml에도 반영(고화질 경로 시청 권한 포함). 설치 EXE는 미생성이며, 기존 설치 런타임이 영상 설정을 다시 만들면 고화질 권한·HLS 설정이 예전으로 돌아갈 수 있다(기본 화질은 정상).
+- 적용: staff 영상 설정 `camera/mediamtx.json`의 paths·시청 권한을 서버 원본 규칙으로 다시 만들고 영상 서버 컨테이너 재시작. API는 port 3000 프로세스만 종료해 supervisor가 13초 만에 재기동(PID 16904 → 21704, 미인증 401). 5180 진입 index-C-4e_aEy.js.
+- 실측(적용 후): 평상시 영상 서버 CPU 3~7%, 변환 프로세스 0개(보조 화면 복사 1개). 기본 경로 키프레임 2초 간격. 고화질 요청 시 첫 응답 3.6~12.1초(본 화면 키프레임 12초에 좌우), 시청 중 CPU 약 100%, 시청 종료 22초 뒤 변환기 0개. 카메라 연결 한도/인증 오류 없음.
+- 검증: 서버·웹 tsc, 카메라 관련 회귀(신규 포함) 통과, 웹 build. 전체 서버 회귀 546개 중 21개 실패는 변경 전 코드에서도 같은 21개(설치·템플릿 동기화·대시보드 미리보기)라 이번 변경과 무관. 로그인 화면에서 실제 재생·HD 전환·iPhone은 사용자 확인 대기.
+- 카메라 쪽 권장(사용자 작업): 본 화면 I-프레임 간격 1~2초로 줄이면 고화질 첫 화면이 빨라진다. 본 화면을 1080p로 낮추면 고화질 변환 CPU도 줄어든다.
+- 백업/복구: output/staff-development/20261206164908/rollback-camera-quality-20261218에 직전 mediamtx.json·index.html. 복구는 mediamtx.json 되돌리고 `docker restart stp-staff-camera-media-1`, git 되돌린 뒤 API 재시작, index.html 복구.

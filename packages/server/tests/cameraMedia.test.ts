@@ -24,7 +24,7 @@ it('requires an active account and never exposes the TURN signing secret', async
   mock.account.mockResolvedValue({ ...account, isActive: false }); expect((await request('/playback')).status).toBe(403);
 });
 it('supports immediate HLS rollback without returning relay credentials', async () => {
-  mock.mode = 'hls'; const body = await (await request('/playback')).json(); expect(body.data).toEqual({ mode: 'hls', iceServers: [], relayOnly: false });
+  mock.mode = 'hls'; const body = await (await request('/playback')).json(); expect(body.data).toEqual({ mode: 'hls', iceServers: [], relayOnly: false, highQuality: false });
   expect((await request('/rtc', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: 'v=0\r\nm=video' })).status).toBe(404);
 });
 it('issues temporary credentials for the private Tailscale TURN endpoint', async () => {
@@ -48,6 +48,20 @@ it('deletes only the session owned by the requesting account', async () => {
   expect((await request('/rtc/' + session + '/keepalive', { method: 'POST' }, 'other')).status).toBe(403);
   mock.account.mockResolvedValue(account); expect((await request('/rtc/' + session, { method: 'DELETE' })).status).toBe(204);
   expect(upstream.mock.calls.some(([url, init]) => String(url).endsWith('/abc-def') && init.method === 'DELETE')).toBe(true);
+});
+it('routes only explicit high quality requests to the on-demand path', async () => {
+  expect((await (await request('/playback')).json()).data.highQuality).toBe(true);
+  const upstream = vi.fn(async (url: any, init: any) => init?.method === 'POST'
+    ? new Response('answer', { status: 201, headers: { Location: new URL(String(url)).pathname + '/abc-def' } }) : new Response(null, { status: 204 })); vi.stubGlobal('fetch', upstream);
+  const rtc = (query: string) => request('/rtc' + query, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: 'v=0\r\nm=video' });
+  expect((await rtc('?quality=hd')).status).toBe(200); expect(String(upstream.mock.calls[0][0])).toMatch(/\/camera60hd\/whep$/);
+  expect((await rtc('?quality=other')).status).toBe(200); expect(String(upstream.mock.calls[1][0])).toMatch(/\/camera60\/whep$/);
+  // A forged location for the other path is not accepted as the session resource.
+  upstream.mockImplementationOnce(async () => new Response('answer', { status: 201, headers: { Location: '/camera60/whep/abc-def' } }));
+  expect((await rtc('?quality=hd')).status).toBe(502);
+  mock.settings.mockResolvedValue({ value: JSON.stringify([{ id: sharedCameraId, enabled: true, ipAddress: '192.168.0.60', rtspPort: 554, streamPath: '/h264/main', username: 'admin', password: 'test' }]) });
+  expect((await (await request('/playback')).json()).data.highQuality).toBe(false);
+  expect((await rtc('?quality=hd')).status).toBe(200); expect(String(upstream.mock.calls.at(-1)?.[0])).toMatch(/\/camera60\/whep$/);
 });
 it('rejects disabled cameras and unsafe HLS asset paths', async () => {
   expect((await request('/hls/private.env')).status).toBe(404);

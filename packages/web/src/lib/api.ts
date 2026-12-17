@@ -708,8 +708,8 @@ export const cameraServerApi = {
   discover: (camera: { id: string; ipAddress: string; rtspPort: number; username: string; password: string; streamPath: string; manual: boolean }) =>
     api.post<{ streamPath: string }>('/api/camera/discover', camera),
   playback: (cameraId: string, signal: AbortSignal) => api.get<import('./cameraRtc').CameraPlayback>(`/api/camera/${cameraId}/playback`, { signal }),
-  rtcOffer: async (cameraId: string, sdp: string, signal: AbortSignal) => {
-    const response = await fetch(`/api/camera/${encodeURIComponent(cameraId)}/rtc`, { method: 'POST', headers: { 'Content-Type': 'application/sdp', Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}` }, body: sdp, signal });
+  rtcOffer: async (cameraId: string, sdp: string, signal: AbortSignal, highQuality = false) => {
+    const response = await fetch(`/api/camera/${encodeURIComponent(cameraId)}/rtc${highQuality ? '?quality=hd' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/sdp', Authorization: `Bearer ${useAuthStore.getState().accessToken ?? ''}` }, body: sdp, signal });
     if (!response.ok) throw new Error('Video connection unavailable');
     const result = await response.json();
     if (!result.success || !result.data) throw new Error('Video connection unavailable');

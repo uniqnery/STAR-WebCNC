@@ -92,6 +92,17 @@ it('builds isolated agent endpoints and detects exact conflicting CNC endpoints'
 it('creates one raw source and encoder for duplicate camera registrations using the server planner', () => {
   const camera = { id: 'camera-1', ipAddress: '192.168.0.60', rtspPort: 554, streamPath: '/stream1', username: 'test', password: 'private' };
   const result = media.configuration([camera, { ...camera, id: 'camera-2' }], { ice: 17308 }, cameraSourceModel);
+  const key = cameraSourceModel.cameraSources([camera], true)[0].path; expect(Object.keys(result.paths)).toEqual([key, key + 'raw', key + 'sub', key + 'hd']);
+  expect(result.paths[key + 'raw'].source).toContain('test:private@'); expect(result.paths[key + 'raw'].runOnOnline).toBe('');
+  expect(result.paths[key + 'sub'].source).toMatch(/\/stream2$/); expect(result.paths[key + 'sub'].runOnOnline).toContain('-c:v copy');
+  expect(result.paths[key + 'hd'].runOnDemand).toContain('fps=20'); expect(result.webrtcLocalUDPAddress).toBe(':17308');
+  expect(result.hlsAlwaysRemux).toBe(false);
+  expect(result.authInternalUsers[0].permissions.map((item: { path?: string }) => item.path).filter(Boolean)).toEqual([key, key + 'hd']);
+});
+it('keeps the always-on encoder for cameras without a known sub stream', () => {
+  const camera = { id: 'camera-1', ipAddress: '192.168.0.61', rtspPort: 554, streamPath: '/h264/ch1/main', username: 'test', password: 'private' };
+  const result = media.configuration([camera], { ice: 17308 }, cameraSourceModel);
   const key = cameraSourceModel.cameraSources([camera], true)[0].path; expect(Object.keys(result.paths)).toEqual([key, key + 'raw']);
-  expect(result.paths[key + 'raw'].source).toContain('test:private@'); expect(result.paths[key + 'raw'].runOnOnline).toContain('fps=20'); expect(result.webrtcLocalUDPAddress).toBe(':17308');
+  expect(result.paths[key + 'raw'].runOnOnline).toContain('fps=20');
+  expect(result.authInternalUsers[0].permissions.map((item: { path?: string }) => item.path).filter(Boolean)).toEqual([key]);
 });

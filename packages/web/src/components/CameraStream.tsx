@@ -32,7 +32,8 @@ type ConnectionState =
 const BACKOFF_DELAYS = [3000, 5000, 10000, 20000, 30000];
 const CONNECT_TIMEOUT_MS = 25000;
 const sharedCamera = (_id: string) => import.meta.env?.VITE_CAMERA_SHARED !== '0';
-const HLS_TIMEOUT_MS = 6500;
+// HLS muxers start on the first request (about 3.6 s measured), so keep a margin before MJPEG fallback.
+const HLS_TIMEOUT_MS = 9000;
 const HLS_LIVE_TARGET_SECONDS = 1.25;
 const HLS_LIVE_MAX_SECONDS = 3;
 
@@ -48,6 +49,10 @@ export function CameraStream({ camera, className = '', showControls = true, thum
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [rtcLive, setRtcLive] = useState(false);
   const [zoom, setZoom] = useState<number>(camera?.defaultZoom ?? 1.0);
+  // Default viewing uses the light stream; high quality only for full screen or the HD button.
+  const [manualHd, setManualHd] = useState(false);
+  const [hdAvailable, setHdAvailable] = useState(false);
+  const [liveHd, setLiveHd] = useState(false);
 
   useEffect(() => {
     setZoom(camera?.defaultZoom ?? 1.0);
@@ -69,6 +74,8 @@ export function CameraStream({ camera, className = '', showControls = true, thum
   const cameraIdRef       = useRef<string | undefined>(undefined);
   const mjpegViewerRef = useRef<{ cameraId: string; viewer: string } | null>(null);
   const mjpegLeaseRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const highRef = useRef(false);
+  const rtcHighRef = useRef(false);
 
   const clearTimers = useCallback(() => {
     if (connectTimeoutRef.current) { clearTimeout(connectTimeoutRef.current); connectTimeoutRef.current = null; }
@@ -82,7 +89,7 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     if (viewer) void cameraServerApi.stopStream(viewer.cameraId, viewer.viewer).catch(() => undefined);
     activeUrlRef.current = null;
     rtcRef.current?.dispose(); rtcRef.current = null;
-    rtcActiveRef.current = false; setRtcLive(false);
+    rtcActiveRef.current = false; setRtcLive(false); setLiveHd(false);
     imageRef.current?.removeAttribute('src');
     hlsRef.current?.destroy();
     hlsRef.current = null;
@@ -178,15 +185,18 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     void cameraServerApi.playback(cameraId, request.signal).then(response => {
       if (request.signal.aborted || activeUrlRef.current !== streamUrl || !response.success || !response.data) return;
       if (response.data.mode === 'legacy') { startStream(cameraId, false); return; }
+      setHdAvailable(!!response.data.highQuality);
       if (response.data.mode !== 'webrtc' || skipped || typeof RTCPeerConnection === 'undefined' || !rtcVideoRef.current) return;
+      const high = highRef.current && !!response.data.highQuality;
       const failed = () => {
         if (request.signal.aborted || activeUrlRef.current !== streamUrl) return;
         const wasLive = rtcActiveRef.current;
         rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null;
         if (wasLive) { skipRtcRef.current = true; startStream(cameraId, true); }
       };
-      rtc = connectCameraRtc(cameraId, response.data, rtcVideoRef.current, { offer: cameraServerApi.rtcOffer, remove: cameraServerApi.rtcRemove, keepAlive: cameraServerApi.rtcKeepAlive }, failed);
-      rtcRef.current = rtc;
+      // A failed high quality start leaves the default HLS picture playing.
+      rtc = connectCameraRtc(cameraId, response.data, rtcVideoRef.current, { offer: (id, sdp, signal) => cameraServerApi.rtcOffer(id, sdp, signal, high), remove: cameraServerApi.rtcRemove, keepAlive: cameraServerApi.rtcKeepAlive }, failed, high ? 30000 : 12000);
+      rtcRef.current = rtc; rtcHighRef.current = high;
       // Renew before the one-hour TURN credential expires, including all-day monitoring.
       renewal = setTimeout(() => {
         if (!request.signal.aborted && activeUrlRef.current === streamUrl) startStream(cameraId, true);
@@ -199,6 +209,7 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     retryCountRef.current = 0;
     setRetryCount(0);
     cameraIdRef.current = enabled ? cameraId : undefined;
+    setManualHd(false); setHdAvailable(false); highRef.current = false;
 
     if (!cameraId || !enabled || document.hidden) {
       setConnState(cameraId && !enabled ? 'disabled' : 'idle');
@@ -274,6 +285,14 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     return () => document.removeEventListener('fullscreenchange', handler);
   }, []);
 
+  // Switching quality reconnects: HLS shows the default picture at once, then WebRTC upgrades.
+  const highQuality = hdAvailable && !thumb && (manualHd || isFullscreen);
+  useEffect(() => {
+    if (highRef.current === highQuality) return;
+    highRef.current = highQuality;
+    if (cameraIdRef.current) startStream(cameraIdRef.current);
+  }, [highQuality, startStream]);
+
   useEffect(() => {
     const handleVisibility = () => {
       if (!cameraIdRef.current) return;
@@ -343,7 +362,7 @@ export function CameraStream({ camera, className = '', showControls = true, thum
         <video ref={rtcVideoRef} autoPlay muted playsInline
           onPlaying={() => {
             if (!rtcRef.current || activeUrlRef.current !== streamUrl) return;
-            rtcActiveRef.current = true; setRtcLive(true); markLive();
+            rtcActiveRef.current = true; setRtcLive(true); setLiveHd(rtcHighRef.current); markLive();
             hlsRef.current?.destroy(); hlsRef.current = null;
             videoRef.current?.pause(); videoRef.current?.removeAttribute('src');
           }}
@@ -432,6 +451,7 @@ export function CameraStream({ camera, className = '', showControls = true, thum
             LIVE
           </span>
           <span className="text-white text-xs bg-black/50 px-2 py-0.5 rounded">{camera.name}</span>
+          {liveHd && <span className="text-white text-xs font-bold bg-blue-600/80 px-1.5 py-0.5 rounded">HD</span>}
         </div>
       )}
 
@@ -453,6 +473,14 @@ export function CameraStream({ camera, className = '', showControls = true, thum
             className="p-1.5 bg-black/50 text-white rounded hover:bg-black/70 transition-colors text-sm font-bold leading-none"
             title="확대"
           >+</button>
+          {hdAvailable && !isFullscreen && (
+            <button
+              onClick={() => setManualHd(value => !value)}
+              className={`px-2 py-1 rounded text-xs font-bold leading-none transition-colors ${manualHd ? 'bg-blue-600 text-white hover:bg-blue-500' : 'bg-black/50 text-white/80 hover:bg-black/70'}`}
+              title={manualHd ? '기본 화질로 보기' : '고화질로 보기'}
+              aria-pressed={manualHd}
+            >HD</button>
+          )}
           <button onClick={handleRetry} className="p-1.5 bg-black/50 text-white rounded hover:bg-black/70 transition-colors" title="새로고침">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}

@@ -5,11 +5,14 @@ const { relayMode, mode } = require('./connection.cjs');
 function configuration(cameras, ports, sourceModel) {
   const paths = {}, permissions = [{ action: 'api' }];
   for (const source of sourceModel.cameraSources(cameras, true)) {
-    Object.assign(paths, sourceModel.relayPathConfiguration(source));
-    permissions.push({ action: 'read', path: source.path });
+    const sourcePaths = sourceModel.relayPathConfiguration(source);
+    Object.assign(paths, sourcePaths);
+    // Viewers read the default path and, where a sub stream exists, the on-demand high quality path.
+    for (const name of [source.path, source.path + 'hd']) if (sourcePaths[name]) permissions.push({ action: 'read', path: name });
   }
   return { logLevel: 'warn', api: true, apiAddress: ':9997', rtsp: true, rtspAddress: ':8554', rtspTransports: ['tcp'], rtmp: false, srt: false, moq: false,
-    hls: true, hlsAddress: ':8888', hlsAlwaysRemux: true, hlsVariant: 'lowLatency', hlsSegmentDuration: '1s', hlsPartDuration: '200ms',
+    // Always-on remuxing would hold the on-demand high quality encoder open with no viewers.
+    hls: true, hlsAddress: ':8888', hlsAlwaysRemux: false, hlsVariant: 'lowLatency', hlsSegmentDuration: '1s', hlsPartDuration: '200ms',
     webrtc: true, webrtcAddress: ':8889', webrtcLocalUDPAddress: ':' + ports.ice, webrtcLocalTCPAddress: ':' + ports.ice, webrtcIPsFromInterfaces: true, webrtcAdditionalHosts: ['127.0.0.1'],
     authInternalUsers: [{ user: 'any', permissions }, { user: 'any', ips: ['127.0.0.1'], permissions: [{ action: 'read' }, { action: 'publish' }] }], paths };
 }

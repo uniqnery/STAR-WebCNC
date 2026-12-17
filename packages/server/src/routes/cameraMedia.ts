@@ -5,7 +5,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { authenticate } from '../middleware/auth';
 import { prisma } from '../lib/prisma';
-import { cameraSource, legacyCameraId, type CameraSource } from '../lib/cameraSources';
+import { cameraSource, highQualityPath, legacyCameraId, type CameraSource } from '../lib/cameraSources';
 import { ensureCameraRelay } from '../lib/cameraRelay';
 
 export const sharedCameraId = legacyCameraId;
@@ -60,7 +60,9 @@ router.get('/:id/playback', authenticate, enabled, (req, res) => {
     const username = `${Math.floor(Date.now() / 1000) + 3600}:${req.user!.id}`;
     iceServers.push({ urls: settings.turnUrl, username, credential: createHmac('sha1', settings.turnSecret).update(username).digest('base64') });
   }
-  res.json({ success: true, data: { mode: settings.mode, iceServers, relayOnly: iceServers.length > 0 } });
+  // High quality is offered only over WebRTC; HLS always serves the fast default path.
+  const highQuality = settings.mode === 'webrtc' && !!highQualityPath(res.locals.cameraSource as CameraSource);
+  res.json({ success: true, data: { mode: settings.mode, iceServers, relayOnly: iceServers.length > 0, highQuality } });
 });
 router.post('/:id/hls/session', authenticate, enabled, (req, res) => {
   const token = req.headers.authorization!.slice(7);
@@ -126,11 +128,13 @@ router.post('/:id/rtc', authenticate, enabled, text({ type: 'application/sdp', l
   let handedOff = false;
   const cleanup = async () => { if (resource) await fetch(mediaHttp + resource, { method: 'DELETE', signal: AbortSignal.timeout(3000) }).catch(() => undefined); };
   try {
-    const upstream = await fetch(mediaHttp + '/' + source.path + '/whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: req.body, signal: AbortSignal.timeout(6000) });
+    // The encoder starts on the first high quality viewer and waits for a main stream key frame.
+    const high = req.query.quality === 'hd' ? highQualityPath(source) : undefined, target = high ?? source.path;
+    const upstream = await fetch(mediaHttp + '/' + target + '/whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: req.body, signal: AbortSignal.timeout(high ? 25000 : 6000) });
     const location = upstream.headers.get('location');
     if (location) {
       const parsed = new URL(location, mediaHttp);
-      const prefix = '/' + source.path + '/whep/';
+      const prefix = '/' + target + '/whep/';
       if (parsed.origin === mediaHttp && parsed.pathname.startsWith(prefix) && /^[a-z\d-]+$/i.test(parsed.pathname.slice(prefix.length))) resource = parsed.pathname;
     }
     if (!upstream.ok || !resource) { await upstream.body?.cancel(); return res.sendStatus(502); }

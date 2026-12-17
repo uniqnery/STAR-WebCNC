@@ -1,4 +1,4 @@
-export interface CameraPlayback { mode: 'webrtc' | 'hls' | 'legacy'; iceServers: RTCIceServer[]; relayOnly: boolean }
+export interface CameraPlayback { mode: 'webrtc' | 'hls' | 'legacy'; iceServers: RTCIceServer[]; relayOnly: boolean; highQuality?: boolean }
 interface RtcAnswer { sdp: string; session: string }
 interface RtcApi {
   offer: (id: string, sdp: string, signal: AbortSignal) => Promise<RtcAnswer>;
@@ -7,7 +7,8 @@ interface RtcApi {
 }
 
 // No global peer/session: every mounted viewer owns and disposes its connection.
-export function connectCameraRtc(id: string, playback: CameraPlayback, video: HTMLVideoElement, api: RtcApi, onFailure: () => void) {
+// High quality starts an encoder that waits for a main stream key frame, so it gets a longer start window.
+export function connectCameraRtc(id: string, playback: CameraPlayback, video: HTMLVideoElement, api: RtcApi, onFailure: () => void, startTimeoutMs = 12000) {
   const abort = new AbortController();
   const peer = new RTCPeerConnection({ iceServers: playback.iceServers, iceTransportPolicy: playback.relayOnly ? 'relay' : 'all' });
   let disposed = false, session: string | undefined, failureTimer: ReturnType<typeof setTimeout> | undefined;
@@ -38,7 +39,7 @@ export function connectCameraRtc(id: string, playback: CameraPlayback, video: HT
     await peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
     leaseTimer = setInterval(() => { if (!disposed && session && api.keepAlive) void api.keepAlive(id, session).catch(fail); }, 30000);
   })().catch(() => { if (!disposed) fail(); });
-  const watchdog = setTimeout(() => { if (peer.connectionState !== 'connected' || video.readyState < 2) fail(); }, 12000);
+  const watchdog = setTimeout(() => { if (peer.connectionState !== 'connected' || video.readyState < 2) fail(); }, startTimeoutMs);
   return { peer, ready, dispose: () => {
     if (disposed) return;
     disposed = true; abort.abort(); clearTimeout(watchdog); clearTimeout(failureTimer); clearInterval(leaseTimer);

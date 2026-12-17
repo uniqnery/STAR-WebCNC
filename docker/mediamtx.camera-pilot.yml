@@ -5,7 +5,7 @@ rtspAddress: :8554
 rtspTransports: [tcp]
 rtmp: false
 hls: true
-hlsAlwaysRemux: true
+hlsAlwaysRemux: false
 hlsVariant: lowLatency
 hlsPartDuration: 200ms
 srt: false
@@ -18,21 +18,21 @@ authInternalUsers:
   - user: any
     permissions:
       - action: read
-        path: camera60
+        path: '~^camera60(?:hd)?$'
       - action: read
-        path: '~^cam-[a-f0-9]{16}$'
+        path: '~^cam-[a-f0-9]{16}(?:hd)?$'
       - action: api
   - user: any
     ips: [127.0.0.1]
     permissions:
       - action: read
-        path: camera60raw
+        path: '~^camera60(?:raw|sub)$'
       - action: publish
-        path: camera60
+        path: '~^camera60(?:hd)?$'
       - action: read
-        path: '~^cam-[a-f0-9]{16}raw$'
+        path: '~^cam-[a-f0-9]{16}(?:raw|sub)$'
       - action: publish
-        path: '~^cam-[a-f0-9]{16}$'
+        path: '~^cam-[a-f0-9]{16}(?:hd)?$'
 
 paths:
   camera60raw:
