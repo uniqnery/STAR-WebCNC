@@ -1288,3 +1288,11 @@ curl http://localhost:3000/api/diagnostics \
 - 재시작: 스케줄 실행 0건, 1·3호기 정지(run=1), 2호기 CNC 미연결 상태에서 Agent별 종료 파이프 IPC로 MC-002, MC-003, MC-001 순서로 재시작해 staff-agents가 새 DLL로 재기동했다. API는 프로세스 종료 후 감독 프로세스가 재기동했다.
 - 검증: 감독 상태 ready·Agent 3대, /health ok(mqtt·redis), 5180 /, /monitoring, /transfer/programs HTTP 200, 1·3호기 텔레메트리 TTL 갱신, MC-001 텔레메트리에 계측 필드 없음. 실제 화면 조작과 2호기 CNC 연결은 미확인(2호기는 되돌림 전부터 -16 재접속 반복).
 - 별도 문제: 1호기 프로그램 입출력 목록은 12-17 11:50부터 12~15초(이전 0.1~5초)이고 실패 5건이 있다. 고속화와 무관하며, 1호기 사용자 프로그램 증가(23개) 후 LIST_PROGRAMS 코멘트 보강(upload3, 예산 8초·캐시 5분)과 직후 FOCAS -16 재접속이 원인 후보다. 목록 조회마다 1호기 카운터에 count_unavailable/unknown 구간이 생긴다. 후속 수정 대상.
+
+### 2026-12-17 프로그램 목록 지연 수정 (LIST_PROGRAMS 코멘트 조회)
+- 원인: 코멘트 헤더 조회(ReadProgramCommentViaUpload3)와 프로그램 보기(ReadProgramViaUpload3)가 cnc_upstart3로 시작한 업로드를 구버전 cnc_upend로 종료했다. 헤더만 읽고 중단한 세션이 남아 다음 FOCAS 호출이 약 10초 대기 후 -16으로 실패하고 재접속했다. 1호기 사용자 프로그램이 23개로 늘며 코멘트 읽기가 많아져 11:50부터 매 조회 12~15초·실패가 됐다. 보호된 O9000은 매번 읽기에 실패하고 실패는 캐시하지 않아 매 조회 재시도했다.
+- 변경: Agent FocasDataReader.cs — 두 곳을 cnc_upend3로 교정(실패 시 경고 로그), O9000은 NE9 보호 해제가 확인된 경우에만 헤더 조회, 실패도 5분 캐시, 성공 캐시 5분→30분(업로드·삭제 시 기존대로 비움), 목록 1회당 새 읽기 예산 8초→1.5초·프로그램당 2초→1초, 예산 초과 후에도 캐시된 코멘트는 채움, ListPrograms timing/Program comments 로그 추가. CommandHandler.cs — 이미 읽은 보호 상태를 ListPrograms에 전달. POP 코멘트 조회도 같은 캐시 규칙을 사용한다.
+- 빌드: output/dev-tools/dotnet SDK 8.0.428 Release 오류 0, 경고 수 기존과 동일(328).
+- 적용: runtime-2.0.0.11/agent/StarWebCNC.Agent.dll 교체(기존은 StarWebCNC.Agent.dll.pre-listfix-old로 이름 변경, 사본 output/staff-development/20261206164908/rollback-list-programs-fix-20261217). 1호기 대기(idle)·스케줄 실행 0건 확인 후 MC-001만 IPC로 재시작했다. 2·3호기는 같은 DLL 파일을 쓰지만 재시작 전까지 이전 코드로 동작한다.
+- 실기기 검증(통과): MQTT로 MC-001 LIST_PROGRAMS를 PATH 1·2 번갈아 5회 보내 왕복 516/477/236/103/199ms. Agent 로그 목록 전체 41~447ms(첫 조회 1,725ms: 새 읽기 9건·이월 2건), 보호 O9000 PATH 1 11건·PATH 2 7건 제외, 실패 0. 재시작 이후 -16·재접속 0건, 목록 조회로 인한 카운터 count_unavailable 0건. 웹 화면에서의 체감 확인은 사용자 확인 대기.
+- 복구: rollback 폴더의 DLL을 runtime-2.0.0.11/agent에 되돌리고 해당 Agent를 IPC로 재시작한다.

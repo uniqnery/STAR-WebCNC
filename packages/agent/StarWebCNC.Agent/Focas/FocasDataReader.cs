@@ -18,8 +18,12 @@ public class FocasDataReader
     private readonly FocasConnection _connection;
     private bool _fsdiagDone = false;
     private readonly Dictionary<(int PathNo, int ProgramNo), ProgramCommentCacheEntry> _programCommentCache = new();
-    private static readonly TimeSpan ProgramCommentCacheLifetime = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan ProgramCommentEnrichmentBudget = TimeSpan.FromSeconds(8);
+    // 코멘트는 업로드·삭제 시 캐시를 비우므로 길게 보관한다. 읽기 실패는 짧게 보관해 매 조회마다 재시도하지 않는다.
+    private static readonly TimeSpan ProgramCommentCacheLifetime = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ProgramCommentFailureLifetime = TimeSpan.FromMinutes(5);
+    // 목록 1회당 코멘트 보강 시간 상한. 남은 코멘트는 다음 목록 조회에서 이어서 채운다.
+    private static readonly TimeSpan ProgramCommentEnrichmentBudget = TimeSpan.FromMilliseconds(1500);
+    private const int ProgramCommentReadTimeoutMs = 1000;
 
     public FocasDataReader(
         ILogger<FocasDataReader> logger,
@@ -1581,11 +1585,14 @@ public class FocasDataReader
     /// V2(cnc_rdprogdir2)는 일부 CNC 모델에서 응답 없이 무한 블로킹되므로
     /// V1을 사용한다. V1은 ASCII 텍스트("O0001 O0002 ...") 형식으로 반환.
     /// pathNo: 1=PATH1(기본), 2=PATH2, 3=PATH3
+    /// protection: 호출부가 이미 읽은 O9000 보호 상태. null이면 O9000 코멘트가 필요할 때만 읽는다.
     /// </summary>
-    public List<ProgramDirectoryEntry>? ListPrograms(int pathNo = 1)
+    public List<ProgramDirectoryEntry>? ListPrograms(int pathNo = 1, Program9000ProtectionState? protection = null)
     {
         if (!_connection.IsConnected)
             return null;
+
+        var listStarted = System.Diagnostics.Stopwatch.StartNew();
 
         const int BufSize = 8192; // V1 최대 반환 크기 (여유있게)
         IntPtr buf = IntPtr.Zero;
@@ -1658,7 +1665,10 @@ public class FocasDataReader
             _logger.LogInformation("ListPrograms: found {Count} programs", result.Count);
             // cnc_rdprogdir3(V3) / cnc_rdprogdir2(V2) 모두 이 CNC에서 TCP 블로킹 발생.
             // V1에 없는 코멘트는 사용자 프로그램만 upload3 헤더에서 제한적으로 보강한다.
-            EnrichProgramComments(result, pathNo);
+            var directoryMs = listStarted.Elapsed.TotalMilliseconds;
+            EnrichProgramComments(result, pathNo, protection);
+            _logger.LogInformation("ListPrograms timing: path={Path} directory={Directory:F0}ms total={Total:F0}ms",
+                pathNo, directoryMs, listStarted.Elapsed.TotalMilliseconds);
             return result;
         }
         catch (Exception ex)
@@ -1676,41 +1686,69 @@ public class FocasDataReader
         }
     }
 
-    private void EnrichProgramComments(List<ProgramDirectoryEntry> programs, int pathNo)
+    private void EnrichProgramComments(List<ProgramDirectoryEntry> programs, int pathNo, Program9000ProtectionState? protection)
     {
         DateTime now = DateTime.UtcNow;
         var startedAt = System.Diagnostics.Stopwatch.StartNew();
+        int cacheHits = 0, reads = 0, failures = 0, deferred = 0, protectedSkips = 0;
 
-        // O8000~O8999(매크로/시스템 영역)는 제외하되, O9000~O9999(NE9 보호 대상, DNC-76)는
-        // 일반 사용자 프로그램처럼 관리되므로 코멘트 보강 대상에 포함한다.
+        // O8000~O8999(매크로/시스템 영역)는 제외한다. O9000~O9999는 NE9 보호가 해제된 것이
+        // 확인된 경우에만 읽는다. 보호 상태이거나 확인 불가이면 업로드 자체가 차단 대상이므로 읽지 않는다.
         foreach (ProgramDirectoryEntry program in programs.Where(program => program.Number < 8000 || program.Number >= 9000))
         {
             var cacheKey = (pathNo, program.Number);
-            if (_programCommentCache.TryGetValue(cacheKey, out ProgramCommentCacheEntry? cached) &&
-                now - cached.ReadAt < ProgramCommentCacheLifetime)
+            if (TryGetCachedComment(cacheKey, now, out string? cachedComment))
             {
-                program.Comment = cached.Comment;
+                program.Comment = cachedComment ?? "";
+                cacheHits++;
                 continue;
             }
 
+            if (program.Number >= 9000)
+            {
+                protection ??= ReadProgram9000Protection();
+                if (protection != Program9000ProtectionState.Unprotected)
+                {
+                    protectedSkips++;
+                    continue;
+                }
+            }
+
+            // 예산을 넘기면 새 읽기만 미루고, 이미 캐시된 코멘트는 계속 채운다.
             if (startedAt.Elapsed >= ProgramCommentEnrichmentBudget)
-                break;
-
-            string? comment = ReadProgramCommentViaUpload3(program.Number, pathNo);
-            if (comment == null)
+            {
+                deferred++;
                 continue;
+            }
 
-            program.Comment = comment;
-            _programCommentCache[cacheKey] = new ProgramCommentCacheEntry(comment, DateTime.UtcNow);
+            reads++;
+            string? comment = ReadProgramCommentViaUpload3(program.Number, pathNo, ProgramCommentReadTimeoutMs);
+            if (comment == null) failures++;
+            else program.Comment = comment;
+            _programCommentCache[cacheKey] = new ProgramCommentCacheEntry(comment ?? "", DateTime.UtcNow, comment == null);
         }
+
+        _logger.LogInformation(
+            "Program comments: path={Path} cached={Cached} read={Read} failed={Failed} deferred={Deferred} protectedSkipped={Protected} elapsed={Elapsed:F0}ms",
+            pathNo, cacheHits, reads, failures, deferred, protectedSkips, startedAt.Elapsed.TotalMilliseconds);
+    }
+
+    private bool TryGetCachedComment((int PathNo, int ProgramNo) key, DateTime now, out string? comment)
+    {
+        comment = null;
+        if (!_programCommentCache.TryGetValue(key, out ProgramCommentCacheEntry? cached)) return false;
+        var lifetime = cached.Failed ? ProgramCommentFailureLifetime : ProgramCommentCacheLifetime;
+        if (now - cached.ReadAt >= lifetime) return false;
+        comment = cached.Comment;
+        return true;
     }
 
     public string? ReadProductionProgramComment(int programNo)
     {
         if (programNo <= 0 || programNo >= 9000) return null;
-        if (_programCommentCache.TryGetValue((1, programNo), out var cached) && DateTime.UtcNow - cached.ReadAt < ProgramCommentCacheLifetime) return cached.Comment;
+        if (TryGetCachedComment((1, programNo), DateTime.UtcNow, out var cached)) return cached;
         var comment = ReadProgramCommentViaUpload3(programNo, 1, 200);
-        _programCommentCache[(1, programNo)] = new ProgramCommentCacheEntry(comment ?? "", DateTime.UtcNow);
+        _programCommentCache[(1, programNo)] = new ProgramCommentCacheEntry(comment ?? "", DateTime.UtcNow, comment == null);
         return comment;
     }
 
@@ -1788,7 +1826,11 @@ public class FocasDataReader
                 }
                 finally
                 {
-                    Focas1.cnc_upend(handle);
+                    // cnc_upstart3로 시작한 업로드는 반드시 cnc_upend3로 종료한다.
+                    // 헤더만 읽고 중단하는 경우에도 세션이 CNC에 남지 않도록 짝을 맞춘다.
+                    short endRet = Focas1.cnc_upend3(handle);
+                    if (endRet != Focas1.EW_OK)
+                        _logger.LogWarning("Program comment: cnc_upend3 O{ProgramNo:D4} EW={Ret}", programNo, endRet);
                 }
             }
 
@@ -1806,7 +1848,7 @@ public class FocasDataReader
         }
     }
 
-    private sealed record ProgramCommentCacheEntry(string Comment, DateTime ReadAt);
+    private sealed record ProgramCommentCacheEntry(string Comment, DateTime ReadAt, bool Failed = false);
 
     /// <summary>
     /// V3 API로 프로그램 목록의 사이즈 + 코멘트를 보강한다.
@@ -2156,7 +2198,10 @@ public class FocasDataReader
             }
             finally
             {
-                Focas1.cnc_upend(h);
+                // cnc_upstart3와 짝이 되는 종료 함수
+                short endRet = Focas1.cnc_upend3(h);
+                if (endRet != Focas1.EW_OK)
+                    _logger.LogWarning("ReadProgramViaUpload3: cnc_upend3 O{Prog:D4} EW={Ret}", programNo, endRet);
             }
 
             string content = sb.ToString();

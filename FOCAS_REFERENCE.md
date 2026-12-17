@@ -322,7 +322,8 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 현재 구현:
 
 - PATH1/PATH2 프로그램 목록 조회
-- V1 목록에 없는 사용자 프로그램(O0001~O7999) 코멘트는 `cnc_upstart3`/`cnc_upload3` 헤더 조회로 보완하고 5분간 캐시
+- V1 목록에 없는 코멘트는 `cnc_upstart3`/`cnc_upload3` 헤더 조회로 보완한다. 대상은 O0001~O7999와, `NE9=0`(보호 해제)이 확인된 경우의 O9000~O9999다. 보호 상태이거나 확인 불가이면 O9000~O9999 헤더를 읽지 않는다.
+- 코멘트 캐시는 성공 30분·실패 5분이며 업로드·삭제 시 비운다. 목록 1회당 새 헤더 읽기는 1.5초(프로그램당 1초) 안에서만 하고, 남은 항목은 다음 조회에서 이어서 채운다. `ListPrograms timing`, `Program comments` 로그로 소요 시간과 읽기·실패·이월 건수를 확인한다.
 - 비축 파라미터 `3202#4(NE9)`를 `cnc_rdparam(handle, 3202, 0, 8, ...)`으로 읽어 O9000~O9999 보호 상태를 판정
 - `NE9=1`이면 O9000~O9999를 목록에서 숨기지 않고 `isProtected=true`로 반환하며, 파라미터 읽기 실패도 안전상 보호 상태로 취급
 - 프로그램 번호 search
@@ -361,6 +362,7 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 - 프로그램 전송은 CNC mode, memory protect, background edit 상태에 영향을 받는다.
 - `EW_MODE`, `EW_REJECT`, `EW_DATA`를 구분해서 사용자에게 의미 있는 오류로 반환한다.
 - `cnc_upload3`는 `EW_BUFFER`일 때 CNC data 준비 대기가 필요하므로 짧은 `Thread.Sleep` retry를 사용한다.
+- `cnc_upstart3`로 시작한 업로드는 반드시 `cnc_upend3`로 종료한다. 구버전 `cnc_upend`로 끝내면 헤더만 읽고 중단한 세션이 남아 다음 FOCAS 호출이 약 10초 대기 후 `EW_SOCKET(-16)`으로 실패하고 재접속이 발생했다(2026-12-17 MC-001, 목록 조회마다 12~15초·카운터 확인 불가 구간).
 
 ### MDI write
 

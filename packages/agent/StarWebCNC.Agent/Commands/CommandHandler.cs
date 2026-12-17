@@ -284,7 +284,7 @@ public class CommandHandler
             pathNo = parsedPath;
 
         var protection = _dataReader.ReadProgram9000Protection();
-        var programs = _dataReader.ListPrograms(pathNo);
+        var programs = _dataReader.ListPrograms(pathNo, protection);
         if (programs == null)
             return Task.FromResult(CreateFailureResult(command, "CNC_NOT_CONNECTED", "CNC에 연결되어 있지 않습니다."));
 
