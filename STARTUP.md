@@ -1404,3 +1404,12 @@ curl http://localhost:3000/api/diagnostics \
 - 모바일(550px 이하): 3D 창 높이 300px → 240px, 이름표 글자 .72rem → .62rem, 상태 글자 숨김(앞의 점 색으로 구분).
 - 미리보기(실제 scene.js, 360×240): 장비가 이전 모바일보다 약 1.6배 크고 화면 폭을 채움. 웹 tsc·build 통과. 서버 변경 없음.
 - 적용: 5180 진입 index-CiH7dG7N.js. 직전 index.html은 output/staff-development/20261206164908/rollback-factory-mobile-fit-20261218. 실제 휴대폰 확인은 사용자 대기.
+
+### 2026-12-18 카메라 검은 화면 원인 정리와 자동 복구 보완
+- 원인 1: 화면이 45분마다 연결을 새로 열었는데(TURN 인증 1시간 갱신), WebRTC가 실제로 연결되지 않은 HLS 재생 중에도 돌아 몇 초씩 검은 화면+"연결 중"이 떴다.
+- 원인 2: 중계(coturn) allowed-peer-ip가 12/10 이전 영상 서버 주소 172.18.0.5로 남아 있었고, 12/10 컨테이너 재생성 뒤 영상 서버는 172.30.0.2가 되어 중계 할당이 모두 거부(약 600회)됐다. relayOnly라서 모든 화면이 HLS로만 재생됐고, WebRTC 전용인 HD도 사실상 동작하지 않았다.
+- 원인 3: 카메라(192.168.0.60) 자체 끊김 하루 1~4회(TCP timeout, unexpected EOF, 12/17 09:32 약 3분 무응답). 영상 서버는 15초 간격 재접속으로 스스로 복구. 현장 전원·랜·공유기 점검 필요.
+- 조치: 실시간 turnserver.conf allowed-peer-ip를 카메라 Docker 네트워크 대역 172.30.0.0-172.30.255.255로 바꾸고 turn 컨테이너만 재시작(재시작 뒤 할당 거부 없음). installer/runtime/media.cjs는 영상 서버의 현재 주소 대신 그 네트워크 대역(사설 172.16/12·10/8, /16~/30)을 허용하도록 수정.
+- 화면(CameraStream·cameraRtc): 45분 갱신은 WebRTC가 실제 재생 중일 때만, 새 연결을 화면 밖 video에서 먼저 재생한 뒤 첫 프레임에 교체(실패 시 기존 연결 유지, 1분 뒤 재시도). 재생 중 8초간 새 프레임이 없으면 자동 재연결. MJPEG 예비 재생으로 넘어간 경우 5분 뒤 공유 스트림 복귀 시도.
+- 검증: 웹 tsc, installationLifecycle·cameraMedia 테스트 23개 통과, 웹 build. 실제 화면의 WebRTC 전환·HD 표시는 사용자 확인 대기.
+- 적용: 5180 진입 index-D5SCQ_UE.js. 직전 index.html·turnserver.conf는 output/staff-development/20261206164908/rollback-camera-relay-20261218.

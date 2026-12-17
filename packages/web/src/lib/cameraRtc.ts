@@ -12,10 +12,10 @@ export function connectCameraRtc(id: string, playback: CameraPlayback, video: HT
   const abort = new AbortController();
   const peer = new RTCPeerConnection({ iceServers: playback.iceServers, iceTransportPolicy: playback.relayOnly ? 'relay' : 'all' });
   let disposed = false, session: string | undefined, failureTimer: ReturnType<typeof setTimeout> | undefined;
-  let leaseTimer: ReturnType<typeof setInterval> | undefined;
+  let leaseTimer: ReturnType<typeof setInterval> | undefined, stream: MediaStream | undefined;
   const fail = () => { if (!disposed) onFailure(); };
   peer.addTransceiver('video', { direction: 'recvonly' });
-  peer.ontrack = event => { if (!disposed) { video.srcObject = event.streams[0] ?? new MediaStream([event.track]); void video.play().catch(fail); } };
+  peer.ontrack = event => { if (!disposed) { stream = event.streams[0] ?? new MediaStream([event.track]); video.srcObject = stream; void video.play().catch(fail); } };
   peer.onconnectionstatechange = () => {
     clearTimeout(failureTimer);
     if (peer.connectionState === 'failed') fail();
@@ -44,7 +44,8 @@ export function connectCameraRtc(id: string, playback: CameraPlayback, video: HT
     if (disposed) return;
     disposed = true; abort.abort(); clearTimeout(watchdog); clearTimeout(failureTimer); clearInterval(leaseTimer);
     peer.ontrack = null; peer.onconnectionstatechange = null; peer.close();
-    video.pause(); video.srcObject = null;
+    // A renewal may already show the next connection's stream in this element; leave that playing.
+    if (!stream || video.srcObject === stream) { video.pause(); video.srcObject = null; }
     if (session) void api.remove(id, session).catch(() => undefined);
   } };
 }

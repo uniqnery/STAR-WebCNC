@@ -36,6 +36,9 @@ const sharedCamera = (_id: string) => import.meta.env?.VITE_CAMERA_SHARED !== '0
 const HLS_TIMEOUT_MS = 9000;
 const HLS_LIVE_TARGET_SECONDS = 1.25;
 const HLS_LIVE_MAX_SECONDS = 3;
+// No new frame for this long while live means a silent stall (the default stream has a key frame every 2 s).
+const STALL_TIMEOUT_MS = 8000;
+const SHARED_RETURN_MS = 5 * 60 * 1000;
 
 function getBackoffDelay(retryCount: number): number {
   return BACKOFF_DELAYS[Math.min(retryCount, BACKOFF_DELAYS.length - 1)];
@@ -89,6 +92,9 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     if (viewer) void cameraServerApi.stopStream(viewer.cameraId, viewer.viewer).catch(() => undefined);
     activeUrlRef.current = null;
     rtcRef.current?.dispose(); rtcRef.current = null;
+    // After a renewal the visible element shows a stream its connection does not own.
+    const rtcVideo = rtcVideoRef.current;
+    if (rtcVideo?.srcObject) { rtcVideo.pause(); rtcVideo.srcObject = null; }
     rtcActiveRef.current = false; setRtcLive(false); setLiveHd(false);
     imageRef.current?.removeAttribute('src');
     hlsRef.current?.destroy();
@@ -182,27 +188,52 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     const skipped = skipRtcRef.current; skipRtcRef.current = false;
     let rtc: ReturnType<typeof connectCameraRtc> | null = null;
     let renewal: ReturnType<typeof setTimeout> | undefined;
+    let pending: ReturnType<typeof connectCameraRtc> | null = null;
     void cameraServerApi.playback(cameraId, request.signal).then(response => {
       if (request.signal.aborted || activeUrlRef.current !== streamUrl || !response.success || !response.data) return;
       if (response.data.mode === 'legacy') { startStream(cameraId, false); return; }
       setHdAvailable(!!response.data.highQuality);
       if (response.data.mode !== 'webrtc' || skipped || typeof RTCPeerConnection === 'undefined' || !rtcVideoRef.current) return;
-      const high = highRef.current && !!response.data.highQuality;
+      const playback = response.data;
+      const high = highRef.current && !!playback.highQuality;
+      const current = () => !request.signal.aborted && activeUrlRef.current === streamUrl;
+      const methods = { offer: (id: string, sdp: string, signal: AbortSignal) => cameraServerApi.rtcOffer(id, sdp, signal, high), remove: cameraServerApi.rtcRemove, keepAlive: cameraServerApi.rtcKeepAlive };
       const failed = () => {
-        if (request.signal.aborted || activeUrlRef.current !== streamUrl) return;
+        if (!current()) return;
         const wasLive = rtcActiveRef.current;
-        rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null;
+        clearTimeout(renewal); rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null;
         if (wasLive) { skipRtcRef.current = true; startStream(cameraId, true); }
       };
       // A failed high quality start leaves the default HLS picture playing.
-      rtc = connectCameraRtc(cameraId, response.data, rtcVideoRef.current, { offer: (id, sdp, signal) => cameraServerApi.rtcOffer(id, sdp, signal, high), remove: cameraServerApi.rtcRemove, keepAlive: cameraServerApi.rtcKeepAlive }, failed, high ? 30000 : 12000);
+      rtc = connectCameraRtc(cameraId, playback, rtcVideoRef.current, methods, failed, high ? 30000 : 12000);
       rtcRef.current = rtc; rtcHighRef.current = high;
-      // Renew before the one-hour TURN credential expires, including all-day monitoring.
-      renewal = setTimeout(() => {
-        if (!request.signal.aborted && activeUrlRef.current === streamUrl) startStream(cameraId, true);
-      }, 45 * 60 * 1000);
+      // Renew before the one-hour TURN credential expires (all-day monitoring), only while WebRTC is what plays.
+      // The next connection plays in a detached element first; the visible picture switches on its first frame.
+      const renew = () => {
+        if (!current() || !rtcActiveRef.current || !rtcVideoRef.current) return;
+        const spare = document.createElement('video'); spare.muted = true; spare.playsInline = true;
+        let next: ReturnType<typeof connectCameraRtc> | null = null, swapped = false, abandoned = false;
+        const retryLater = () => {
+          if (swapped || abandoned) return;
+          abandoned = true; next?.dispose(); if (pending === next) pending = null;
+          if (current()) renewal = setTimeout(renew, 60 * 1000);
+        };
+        spare.addEventListener('playing', () => {
+          const visible = rtcVideoRef.current;
+          if (abandoned || !next) return;
+          if (!current() || !visible) { retryLater(); return; }
+          swapped = true; pending = null;
+          const previous = rtc; rtc = next; rtcRef.current = next;
+          visible.srcObject = spare.srcObject; void visible.play().catch(() => undefined);
+          previous?.dispose();
+          renewal = setTimeout(renew, 45 * 60 * 1000);
+        }, { once: true });
+        next = connectCameraRtc(cameraId, playback, spare, methods, () => { if (swapped) failed(); else retryLater(); }, high ? 30000 : 12000);
+        pending = next;
+      };
+      renewal = setTimeout(renew, 45 * 60 * 1000);
     }).catch(() => { /* Existing HLS remains available if negotiation is unavailable. */ });
-    return () => { request.abort(); clearTimeout(renewal); rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null; };
+    return () => { request.abort(); clearTimeout(renewal); pending?.dispose(); rtc?.dispose(); if (rtcRef.current === rtc) rtcRef.current = null; };
   }, [cameraId, isHls, streamUrl, startStream]);
 
   useLayoutEffect(() => {
@@ -309,6 +340,29 @@ export function CameraStream({ camera, className = '', showControls = true, thum
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [stopStream, startStream]);
+
+  // A picture that stops without any error (no new frames) reconnects on its own instead of waiting for the refresh button.
+  useEffect(() => {
+    if (connState !== 'live' || !isHls || !cameraId) return;
+    let last = -1, since = Date.now();
+    const timer = setInterval(() => {
+      if (document.hidden) { since = Date.now(); return; }
+      const video = rtcLive ? rtcVideoRef.current : videoRef.current;
+      if (!video) return;
+      const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
+      const progress = frames || video.currentTime;
+      if (progress !== last) { last = progress; since = Date.now(); return; }
+      if (Date.now() - since >= STALL_TIMEOUT_MS && cameraIdRef.current) startStream(cameraIdRef.current);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [connState, isHls, rtcLive, streamUrl, cameraId, startStream]);
+
+  // The MJPEG fallback is a stopgap: after a while, try the shared stream again.
+  useEffect(() => {
+    if (connState !== 'live' || isHls || !streamUrl || !cameraId || !sharedCamera(cameraId)) return;
+    const timer = setTimeout(() => { if (cameraIdRef.current) startStream(cameraIdRef.current); }, SHARED_RETURN_MS);
+    return () => clearTimeout(timer);
+  }, [connState, isHls, streamUrl, cameraId, startStream]);
 
   if (!camera) {
     return (

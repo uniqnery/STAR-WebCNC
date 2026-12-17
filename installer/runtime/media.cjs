@@ -2,6 +2,16 @@ const fs = require('node:fs'), path = require('node:path');
 const { hash, readJson, writeJson } = require('./deployment.cjs');
 const network = require('./network.cjs');
 const { relayMode, mode } = require('./connection.cjs');
+// Coturn peer range for a private Docker network; anything outside 172.16/12 or 10/8, or wider than /16, stays a single address.
+function peerRange(ip, prefix) {
+  const parts = String(ip).split('.').map(Number);
+  if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) throw new Error('MEDIA_NETWORK_UNAVAILABLE');
+  const privateNet = parts[0] === 10 || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31);
+  if (!privateNet || !Number.isInteger(prefix) || prefix < 16 || prefix > 30) return parts.join('.');
+  const value = ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0, mask = (0xffffffff << (32 - prefix)) >>> 0;
+  const text = number => [24, 16, 8, 0].map(shift => (number >>> shift) & 255).join('.');
+  return `${text((value & mask) >>> 0)}-${text((value | ~mask) >>> 0)}`;
+}
 function configuration(cameras, ports, sourceModel) {
   const paths = {}, permissions = [{ action: 'api' }];
   for (const source of sourceModel.cameraSources(cameras, true)) {
@@ -47,8 +57,10 @@ class Media {
         const result = await this.docker(['ps', '--filter', `label=com.docker.compose.project=${i.project}`, '--filter', 'label=com.docker.compose.service=media', '--format', '{{.ID}}']);
         const id = result.stdout.trim(); if (!/^[a-f0-9]{12,64}$/.test(id)) throw new Error('MEDIA_IDENTITY_INVALID');
         const detail = JSON.parse((await this.docker(['inspect', id])).stdout)[0];
-        const address = Object.values(detail.NetworkSettings.Networks).map(value => value.IPAddress).find(Boolean);
-        if (!address) throw new Error('MEDIA_NETWORK_UNAVAILABLE');
+        // Allow the media container's whole private network, not its current address: a recreated network or container gets a new one.
+        const attached = Object.values(detail.NetworkSettings.Networks).find(value => value.IPAddress);
+        if (!attached) throw new Error('MEDIA_NETWORK_UNAVAILABLE');
+        const address = peerRange(attached.IPAddress, attached.IPPrefixLen);
 
         fs.writeFileSync(path.join(folder, 'turnserver.conf'), ['listening-port=3478', 'listening-ip=0.0.0.0', 'realm=smart-thinking-pro', 'fingerprint', 'use-auth-secret', `static-auth-secret=${i.settings.turnSecret}`, 'no-tls', 'no-dtls', 'no-udp', 'no-tcp-relay', 'no-multicast-peers', 'no-cli', 'min-port=20000', 'max-port=20100', 'total-quota=128', 'user-quota=16', 'max-bps=1000000', 'bps-capacity=50000000', 'denied-peer-ip=0.0.0.0-255.255.255.255', `allowed-peer-ip=${address}`, 'denied-peer-ip=::/0', 'log-file=stdout', 'simple-log'].join('\n'));
         writeJson(composeFile, { services: services(i) }); await call(['up', '-d', 'turn']); await call(['restart', 'turn']);
