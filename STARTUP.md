@@ -1351,3 +1351,10 @@ curl http://localhost:3000/api/diagnostics \
 - `오른쪽 커버`는 똑바로 선 뒤 몸체로 줄이고(앞면 z를 윗단 앞면 위치까지), 새 부품 `오른쪽 커버 앞판`(깊이 200, 높이 720)을 아래 앞 모서리 기준 10° 뒤로 눕혀 도어와 평행하게 했다. 도어보다 20mm 앞으로 나온 단차는 유지.
 - 검증: 임시 미리보기 오른쪽 앞 비교, 서버 스키마 통과, 리비전 50일 때만 적용하는 조건부 UPDATE 후 재검증(리비전 51).
 - 백업: output/archive/factory-assets-20261217에 리비전 50(factory.studio.v1.rev50.json)·반영 후(after.json)·수정 스크립트(lean-right-cover.mjs).
+
+### 2026-12-17 대시보드 3D 이름표를 경광등 오른쪽으로
+- 이름표가 장비 가운데 위(윗면+45cm)에 떠 있어 경광등을 가리던 문제. 모델에 경광등(beacon) 부품이 있으면 기준점을 켜진 램프 높이로 옮기고, 이름표를 화면 기준 경광등 오른쪽에 세로 가운데 맞춤으로 붙인다. 경광등이 없는 모델은 기존처럼 가운데 위.
+- scene.js: 기준점 `{point, radius}`(radius는 램프 빛 번짐까지 덮는 0.2m×가로 배율). 그릴 때 카메라 오른쪽 방향으로 radius만큼 떨어진 점을 투영해 화면상 반지름 `offset`(px)을 함께 넘긴다. 확대·회전에 따라 간격이 자동으로 맞는다.
+- FactoryCanvas.tsx: offset이 있으면 `factory-studio-label-beside`(translate(0,-50%))와 left = x + offset + 6px. scene.d.ts에 offset 추가.
+- 검증: tsc·vite build 통과. 임시 미리보기 저장 시점·확대·뒤쪽 회전에서 경광등이 가려지지 않음 확인. 5180 새 진입 index-CkNFQ2Dh.js 응답 200. 운영 화면 확인은 사용자 확인 대기.
+- 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-beside-20261217.

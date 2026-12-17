@@ -4,7 +4,8 @@ import { createFactoryScene, type SceneConfig } from './scene';
 import type { Point, Signal, ViewPose } from './types';
 import './factoryStudio.css';
 
-type Anchor = { id: string; x: number; y: number; visible: boolean };
+type Anchor = { id: string; x: number; y: number; visible: boolean; offset?: number };
+const labelGap = 6;
 const signalNames: Record<Signal, string> = { running: '가동', idle: '대기', alarm: '알람', offline: '오프라인' };
 
 interface Props extends SceneConfig {
@@ -36,9 +37,11 @@ export function FactoryCanvas(props: Props) {
         move: (ids,dx,dz) => latest.current.onMove?.(ids,dx,dz),
         anchors: points => {
           if (!latest.current.labels) return;
-          const next = points.map(point => ({ ...point, x: Math.round(point.x), y: Math.round(point.y) }));
+          const next = points.map(point => ({ ...point, x: Math.round(point.x), y: Math.round(point.y),
+            offset: point.offset === undefined ? undefined : Math.round(point.offset) }));
           setAnchors(previous => previous.length === next.length && previous.every((item, index) =>
-            item.id === next[index].id && item.x === next[index].x && item.y === next[index].y && item.visible === next[index].visible)
+            item.id === next[index].id && item.x === next[index].x && item.y === next[index].y
+            && item.offset === next[index].offset && item.visible === next[index].visible)
             ? previous : next);
         },
       },props.premium);
@@ -51,8 +54,9 @@ export function FactoryCanvas(props: Props) {
     {props.labels && anchors.map(anchor => {
       const label = props.labels?.[anchor.id];
       if (!label || !anchor.visible) return null;
-      return <span key={anchor.id} className={`factory-studio-label factory-studio-label-${label.state}`}
-        style={{ left: anchor.x, top: anchor.y }}>
+      const beside = anchor.offset !== undefined;
+      return <span key={anchor.id} className={`factory-studio-label factory-studio-label-${label.state}${beside ? ' factory-studio-label-beside' : ''}`}
+        style={{ left: beside ? anchor.x + anchor.offset! + labelGap : anchor.x, top: anchor.y }}>
         {label.text}<b>{signalNames[label.state]}</b>
       </span>;
     })}
