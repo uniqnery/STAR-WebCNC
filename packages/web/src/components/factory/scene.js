@@ -219,15 +219,18 @@ export function createFactoryScene(host, callbacks, premium=false) {
       if(renderer.domElement.clientWidth!==width || renderer.domElement.clientHeight!==height)renderer.setSize(width,height);
       renderer.render(scene,camera);
     }
-    // Screen positions of machine labels, in CSS pixels of the host. `offset` is how far the machine's
-    // outline reaches right of the anchor on screen, so the label can sit just outside the machine.
+    // Screen positions of machine labels, in CSS pixels of the host: just past the right edge of the
+    // machine's projected outline, vertically centred on it (`offset` 0: x already is that edge).
     if(callbacks.anchors){
       const points=[];
       for(const [id,anchor] of anchors){
+        let right=-Infinity, top=-Infinity, bottom=Infinity;
+        for(const corner of anchor.corners){
+          anchorEdge.copy(corner).project(camera);
+          right=Math.max(right,anchorEdge.x); top=Math.max(top,anchorEdge.y); bottom=Math.min(bottom,anchorEdge.y);
+        }
         projected.copy(anchor.point).project(camera);
-        let right=projected.x;
-        for(const corner of anchor.corners)right=Math.max(right,anchorEdge.copy(corner).project(camera).x);
-        points.push({id,x:(projected.x+1)/2*width,y:(1-projected.y)/2*height,offset:(right-projected.x)/2*width,
+        points.push({id,x:(right+1)/2*width,y:(1-(top+bottom)/2)/2*height,offset:0,
           visible:Math.abs(projected.x)<=1 && Math.abs(projected.y)<=1});
       }
       callbacks.anchors(points);
@@ -356,10 +359,9 @@ export function createFactoryScene(host, callbacks, premium=false) {
       group.rotation.y=radians(placement.angle);
       world.add(group); entries.set(placement.id,group);
       const footprint = premium ? new T.Box3() : null;
-      let beacon = null;
       asset.parts.forEach((part,index)=>{
         const key=editingParts?String(index):placement.id;
-        if (part.shape==='beacon') { beacon ??= part; addTower(group,part,placement,key); return; }
+        if (part.shape==='beacon') { addTower(group,part,placement,key); return; }
         const geometry=part.shape==='cylinder'
           ? new T.CylinderGeometry(part.width/2000,part.width/2000,part.height/1000,20)
           : part.shape==='badge' ? new T.PlaneGeometry(part.width/1000,part.height/1000)
@@ -412,13 +414,11 @@ export function createFactoryScene(host, callbacks, premium=false) {
           }
           effects.push({device:placement.deviceId,ring:[ring,fill]});
           group.updateMatrixWorld(true);
-          // Name tag right of the machine, level with the beacon's lit lens (else with the machine's top).
+          // Name tag right of the machine's outline; `point` (the machine's centre) decides visibility.
           const corners=[];
           for(const x of [footprint.min.x,footprint.max.x])for(const y of [footprint.min.y,footprint.max.y])
             for(const z of [footprint.min.z,footprint.max.z])corners.push(group.localToWorld(new T.Vector3(x,y,z)));
-          anchors.set(placement.id,{corners,point:group.localToWorld(beacon
-            ? new T.Vector3(beacon.x/1000,beacon.y/1000+.237*beacon.height/360,beacon.z/1000)
-            : new T.Vector3(center.x,footprint.max.y,center.z))});
+          anchors.set(placement.id,{corners,point:group.localToWorld(center.clone())});
         }
       }
     }

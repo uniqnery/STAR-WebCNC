@@ -1364,3 +1364,4 @@ curl http://localhost:3000/api/diagnostics \
 - 경광등(scene.js addTower): 받침을 넓은 브래킷 판(0.22)+원형 보스로, 흰 목(지름 약 5cm), 회색 램프 받침 링, 램프 묶음 위 흰 캡 추가. 켜진 램프는 꺼진 묶음보다 짧아 램프 자체에 캡을 따로 달았다(켜졌을 때만 보임). 모든 경광등 모델·배치 편집기에 공통 적용.
 - 검증: tsc·vite build 통과, 임시 미리보기 저장 시점·근접 확인. 5180 새 진입 index-D2QRoPK7.js 응답 200. 운영 화면 확인은 사용자 확인 대기.
 - 백업: 직전 index.html은 output/staff-development/20261206164908/rollback-factory-label-right-20261217.
+- 후속(같은 날): 사용자가 그림으로 위치를 지정해 세로 위치를 경광등 높이 대신 장비 외곽을 화면에 투영한 위·아래 끝의 중간으로 바꿨다. 가로는 외곽 오른쪽 끝+6px 그대로(`offset` 0, x가 곧 오른쪽 끝). 기준점은 `{corners, point}`로, point(장비 중심)는 화면 밖 여부 판단에만 쓴다. 저장 시점에서 각 장비 오른쪽 옆 빈 바닥 쪽에 표시됨을 미리보기로 확인. 5180 진입 index-DVyg8TCz.js, 직전 index.html은 rollback-factory-label-mid-20261217.
