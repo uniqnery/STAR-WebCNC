@@ -18,7 +18,7 @@ export type LabelAt = 'beacon-below' | 'beacon-above' | 'beacon-right' | 'machin
 export const labelAtNames: Record<LabelAt, string> = {
   'beacon-below': '경광등 아래', 'beacon-above': '경광등 위', 'beacon-right': '경광등 오른쪽', 'machine-right': '장비 오른쪽',
 };
-export const defaultLabelAt: LabelAt = 'beacon-below';
+export const defaultLabelAt: LabelAt = 'beacon-above';
 /** A user's own dashboard view: camera pose plus name tag positions keyed by placement id. */
 export interface PersonalView extends ViewPose { labels?: Record<string, LabelAt> }
 export interface FactoryDocument {

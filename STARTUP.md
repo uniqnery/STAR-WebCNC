@@ -1413,3 +1413,10 @@ curl http://localhost:3000/api/diagnostics \
 - 화면(CameraStream·cameraRtc): 45분 갱신은 WebRTC가 실제 재생 중일 때만, 새 연결을 화면 밖 video에서 먼저 재생한 뒤 첫 프레임에 교체(실패 시 기존 연결 유지, 1분 뒤 재시도). 재생 중 8초간 새 프레임이 없으면 자동 재연결. MJPEG 예비 재생으로 넘어간 경우 5분 뒤 공유 스트림 복귀 시도.
 - 검증: 웹 tsc, installationLifecycle·cameraMedia 테스트 23개 통과, 웹 build. 실제 화면의 WebRTC 전환·HD 표시는 사용자 확인 대기.
 - 적용: 5180 진입 index-D5SCQ_UE.js. 직전 index.html·turnserver.conf는 output/staff-development/20261206164908/rollback-camera-relay-20261218.
+
+### 2026-12-18 이름표 기본값 '경광등 위'·이쿠라 바피더 좌우 반전 모델
+- 이름표 기본 위치(defaultLabelAt)를 경광등 아래 → 경광등 위. 사용자가 직접 저장한 위치는 유지(현재 저장 사용자 1명, 모두 경광등 위).
+- 이쿠라 바피더 5대가 OS12REII 모델(current-feeder)을 같이 쓰고 있어, 별도 모델 ikura-feeder(이쿠라 바피더)를 만들어 5대만 연결. OS12REII 3대는 그대로.
+- 반전 방식: 정면 기준 왼쪽에 있던 컨트롤러·소재 투입구가 오른쪽으로 가도록 길이 방향(x)으로 몸체 중심 x=65 기준 거울 반전(x → 130 - x, 각도 angle·roll 부호 반전, tilt 유지). 서랍 쪽 정면은 그대로 앞. 배치 위치·각도는 변경 없음.
+- 컨트롤러(리모컨) 약 1.5배(110×90×40 → 165×135×60, 화면 60×40 → 90×60), 붙는 뒷면 위치 유지. 이쿠라 모델에만 적용.
+- factory.studio.v1 rev 51 → 52 (스키마 검증·미리보기 확인). 직전 문서와 index.html은 output/staff-development/20261206164908/rollback-factory-ikura-20261218. 5180 진입 index-DLtrSmPe.js. 서버 재시작 없음.
