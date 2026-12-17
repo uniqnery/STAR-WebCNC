@@ -179,6 +179,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
   let config;
   let pointer;
   let modelFitRevision;
+  let contentCorners = null;
   const modelFrame = new T.Box3();
   const modelCenter = new T.Vector3();
   let modelRadius = 1.3;
@@ -206,6 +207,45 @@ export function createFactoryScene(host, callbacks, premium=false) {
     const zoom = sceneRadius() * 1.05 / Math.min(1, aspect) / frameHalf(view, aspect);
     return { ...view, aspect: Math.round(aspect * 1000) / 1000, zoom: T.MathUtils.clamp(zoom, .4, 12) };
   }
+  // World corners of every equipment placement (not floor lines or columns), gathered once per build, for fitting a narrow screen to the equipment.
+  const fitBox = new T.Box3(), fitPoint = new T.Vector3(), fitRight = new T.Vector3(), fitUp = new T.Vector3();
+  function equipmentCorners() {
+    if (contentCorners) return contentCorners;
+    contentCorners = [];
+    for (const placement of config.factory.placements) {
+      const group = entries.get(placement.id);
+      if (!group || fitBox.setFromObject(group).isEmpty()) continue;
+      for (const x of [fitBox.min.x, fitBox.max.x]) for (const y of [fitBox.min.y, fitBox.max.y])
+        for (const z of [fitBox.min.z, fitBox.max.z]) contentCorners.push(new T.Vector3(x, y, z));
+    }
+    return contentCorners;
+  }
+  // On a screen narrower than the saved frame (a phone), the whole frame leaves wide empty floor at the
+  // sides. Keep the saved angle but show only the equipment's extent inside that frame, a little padded
+  // (more above, for the name tags). Never shows more than the full frame. Not while the view is edited,
+  // so what is moved is what gets saved.
+  function narrowFit(half, aspect) {
+    const saved = config.view.aspect ?? (premium ? legacyDashboardAspect : undefined);
+    // Only below the desktop dashboard layout, so a PC pane a little narrower than the saved one is not cropped.
+    if (!premium || config.editable || config.navigable || config.editingParts || config.top || !saved || aspect >= saved
+      || !window.matchMedia('(max-width: 1023px)').matches) return null;
+    camera.updateMatrixWorld();
+    fitRight.setFromMatrixColumn(camera.matrixWorld, 0); fitUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    const frameW = half * aspect, frameH = half * aspect / saved;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const corner of equipmentCorners()) {
+      fitPoint.copy(corner).sub(camera.position);
+      const x = fitPoint.dot(fitRight), y = fitPoint.dot(fitUp);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (!(x1 > x0 && y1 > y0)) return null;
+    const padX = (x1 - x0) * .06, padY = (y1 - y0) * .06;
+    x0 = Math.max(-frameW, x0 - padX); x1 = Math.min(frameW, x1 + padX);
+    y0 = Math.max(-frameH, y0 - padY); y1 = Math.min(frameH, y1 + padY + (y1 - y0) * .14);
+    if (!(x1 > x0 && y1 > y0)) return null;
+    const fitHalf = Math.min(half, Math.max((y1 - y0) / 2, (x1 - x0) / 2 / aspect));
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, half: fitHalf };
+  }
   function draw() {
     frame = 0;
     if (!config || !host.clientWidth || !host.clientHeight) return;
@@ -222,8 +262,14 @@ export function createFactoryScene(host, callbacks, premium=false) {
     if(config.editingParts)offset.add(modelCenter);
     camera.position.add(offset);
     camera.lookAt(offset.x, offset.y + (config.top || config.editingParts ? 0 : .8), offset.z);
-    camera.left = -half * aspect; camera.right = half * aspect;
-    camera.bottom = -half; camera.top = half;
+    const fit = narrowFit(half, aspect);
+    if (fit) {
+      camera.left = fit.x - fit.half * aspect; camera.right = fit.x + fit.half * aspect;
+      camera.bottom = fit.y - fit.half; camera.top = fit.y + fit.half;
+    } else {
+      camera.left = -half * aspect; camera.right = half * aspect;
+      camera.bottom = -half; camera.top = half;
+    }
     camera.near = .01; camera.far = Math.max(100, distance * 3);
     camera.updateProjectionMatrix();
     if(premiumRenderer){
@@ -288,7 +334,7 @@ export function createFactoryScene(host, callbacks, premium=false) {
     });
     for (const effect of effects) effect.unlit?.dispose?.();
     floorMap?.dispose(); floorMap = null;
-    world.clear(); entries.clear(); anchors.clear(); paint.length = 0; effects.length = 0;
+    world.clear(); entries.clear(); anchors.clear(); paint.length = 0; effects.length = 0; contentCorners = null;
   }
   function mesh(parent, geometry, color) {
     const object = new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: .65 }));

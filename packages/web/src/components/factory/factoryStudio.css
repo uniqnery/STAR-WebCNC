@@ -39,6 +39,15 @@
 
 .factory-studio-personal-heading,.factory-studio-view-actions,.factory-studio-view-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
 .factory-studio-personal-board{position:relative}
+/* Below the desktop grid the parent also holds the timeline card, so 100% would stretch this card. */
+@media(max-width:1023px){.factory-studio-personal-board{height:auto}}
+/* Phones: a shorter 3D pane (the equipment band is wide) and smaller tags; the dot colour keeps the state. */
+@media(max-width:550px){
+  .factory-studio-personal-board>.factory-studio-viewport{height:240px}
+  .factory-studio-personal-board .factory-studio-label{gap:.3rem;padding:.12rem .4rem;font-size:.62rem}
+  .factory-studio-personal-board .factory-studio-label::before{width:.38rem;height:.38rem}
+  .factory-studio-personal-board .factory-studio-label b{display:none}
+}
 .factory-studio-view-tools,.factory-studio-view-notice{position:absolute;z-index:1;left:.65rem;background:#172b46;color:#fff;border-radius:5px;padding:.35rem .5rem}
 .factory-studio-view-tools{bottom:.65rem}
 .factory-studio-view-notice{bottom:3rem;font-size:.75rem}
