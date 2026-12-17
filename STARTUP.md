@@ -1296,3 +1296,6 @@ curl http://localhost:3000/api/diagnostics \
 - 적용: runtime-2.0.0.11/agent/StarWebCNC.Agent.dll 교체(기존은 StarWebCNC.Agent.dll.pre-listfix-old로 이름 변경, 사본 output/staff-development/20261206164908/rollback-list-programs-fix-20261217). 1호기 대기(idle)·스케줄 실행 0건 확인 후 MC-001만 IPC로 재시작했다. 2·3호기는 같은 DLL 파일을 쓰지만 재시작 전까지 이전 코드로 동작한다.
 - 실기기 검증(통과): MQTT로 MC-001 LIST_PROGRAMS를 PATH 1·2 번갈아 5회 보내 왕복 516/477/236/103/199ms. Agent 로그 목록 전체 41~447ms(첫 조회 1,725ms: 새 읽기 9건·이월 2건), 보호 O9000 PATH 1 11건·PATH 2 7건 제외, 실패 0. 재시작 이후 -16·재접속 0건, 목록 조회로 인한 카운터 count_unavailable 0건. 웹 화면에서의 체감 확인은 사용자 확인 대기.
 - 복구: rollback 폴더의 DLL을 runtime-2.0.0.11/agent에 되돌리고 해당 Agent를 IPC로 재시작한다.
+- 2·3호기 적용(18:39): 3호기 정지(MDI, run=1)·스케줄 실행 0건 확인 후 MC-002, MC-003을 IPC로 재시작해 3대 모두 같은 DLL로 동작한다. 감독 상태 ready·Agent 3대.
+- 3호기 실측(통과): NE9 보호 해제 상태로 PATH 1 28개·PATH 2 16개다. 코멘트를 채우는 첫 4~5회는 예산 상한으로 왕복 1.7~2.0초, 채운 뒤에는 0.24~0.38초. 재시작 이후 -16·재접속 0건, 목록 조회로 인한 카운터 count_unavailable 0건. PATH 2에서 헤더 읽기 실패 8건이 있어 실패 캐시(5분)가 만료될 때마다 한 번 약 1.5초 조회가 생긴다.
+- 2호기: CNC 미연결(-16 연결 실패, 30초 재시도)이 이어져 목록 실측은 하지 못했다.
