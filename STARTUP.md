@@ -1421,3 +1421,4 @@ curl http://localhost:3000/api/diagnostics \
 - 컨트롤러(리모컨) 약 1.5배(110×90×40 → 165×135×60, 화면 60×40 → 90×60), 붙는 뒷면 위치 유지. 이쿠라 모델에만 적용.
 - factory.studio.v1 rev 51 → 52 (스키마 검증·미리보기 확인). 직전 문서와 index.html은 output/staff-development/20261206164908/rollback-factory-ikura-20261218. 5180 진입 index-DLtrSmPe.js. 서버 재시작 없음.
 - 같은 날 추가: 바피더 두 모델(OS12REII·이쿠라) 모든 부품의 크기·위치를 1.2배(몸체 길이 4100 → 4920). 사용자가 편집기에서 저장한 rev 53(이쿠라 부품 수정)을 바탕으로 rev 54. 배치 위치는 그대로이며 겹침은 사용자가 편집기에서 조정. 직전 문서는 rollback-factory-feeder-scale-20261218.
+- 같은 날 재조정: 1.2배가 커서 바피더 몸체 길이를 4500(처음 4100 기준 약 1.098배)으로 맞춤(rev 54 → 55, 현재 대비 0.9146배). 직전 문서 rollback-factory-feeder-scale-20261218/factory.studio.v1-rev54.json.
