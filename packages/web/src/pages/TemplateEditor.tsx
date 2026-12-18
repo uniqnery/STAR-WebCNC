@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 // Template Editor - 숨김 경로 관리 도구 (/admin/templates)
 // HQ_ENGINEER 전용: 장비 템플릿 작성/편집/Import/Export
 
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { templateApi } from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
 import {
   useTemplateStore,
@@ -240,6 +241,102 @@ function SectionMetadata({ data, update }: { data: CncTemplate; update: (path: s
   );
 }
 
+// ── Equipment photo (dashboard machine detail) ──────────
+const PHOTO_MAX_SIDE = 1600;
+/** Shrinks large photos in the browser so phone originals upload quickly and stay under the server limit. */
+async function preparePhoto(file: File): Promise<{ blob: Blob; name: string }> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size <= 3 * 1024 * 1024) return { blob: file, name: file.name };
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('canvas unavailable');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+    if (!blob) throw new Error('encode failed');
+    return { blob, name: file.name.replace(/\.[^.]+$/, '') + '.jpg' };
+  } finally {
+    bitmap.close();
+  }
+}
+
+function PhotoField({ templateUuid, value, onChange }: { templateUuid: string; value: string; onChange: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setBroken(false); }, [value]);
+  const uploaded = value.startsWith(`/api/templates/${templateUuid}/photo`);
+
+  const upload = async (file: File) => {
+    setBusy(true); setMessage(null);
+    try {
+      const photo = await preparePhoto(file);
+      const response = await templateApi.uploadPhoto(templateUuid, photo.blob, photo.name);
+      if (!response.success || !response.data?.photoUrl) throw new Error(response.error?.message || '사진을 올리지 못했습니다.');
+      onChange(response.data.photoUrl);
+      setMessage({ error: false, text: '사진을 올렸습니다. 템플릿 저장을 눌러야 대시보드에 반영됩니다.' });
+    } catch (error) {
+      setMessage({ error: true, text: error instanceof Error && error.message !== 'canvas unavailable' && error.message !== 'encode failed'
+        ? error.message : '사진을 읽지 못했습니다. JPG, PNG, WebP 파일인지 확인하세요.' });
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('장비 사진을 삭제할까요?')) return;
+    setBusy(true); setMessage(null);
+    try {
+      if (uploaded) {
+        const response = await templateApi.deletePhoto(templateUuid);
+        if (!response.success) throw new Error(response.error?.message || '사진을 삭제하지 못했습니다.');
+      }
+      onChange('');
+      setMessage({ error: false, text: '사진을 지웠습니다. 템플릿 저장을 눌러야 대시보드에 반영됩니다.' });
+    } catch (error) {
+      setMessage({ error: true, text: error instanceof Error ? error.message : '사진을 삭제하지 못했습니다.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="col-span-2">
+      <label className="block text-xs font-medium text-slate-600 mb-1">장비 사진 (대시보드 상세보기)</label>
+      <div className="flex items-start gap-3">
+        <div className="w-28 h-20 shrink-0 rounded border border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden">
+          {value && !broken
+            ? <img src={value} alt="장비 사진 미리보기" className="max-w-full max-h-full object-contain" onError={() => setBroken(true)} referrerPolicy="no-referrer" />
+            : <span className="text-[10px] text-slate-500">{value ? '불러오기 실패' : '사진 없음'}</span>}
+        </div>
+        <div className="flex-1 min-w-0 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+              onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
+            <button type="button" disabled={busy} onClick={() => input.current?.click()}
+              className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-40">
+              {busy ? '처리 중…' : value ? '사진 바꾸기' : '사진 올리기'}
+            </button>
+            {value && <button type="button" disabled={busy} onClick={() => void remove()}
+              className="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded border border-slate-300 hover:bg-slate-200 disabled:opacity-40">삭제</button>}
+          </div>
+          <input type="text" value={value} onChange={event => onChange(event.target.value)} placeholder="또는 주소 직접 입력: https://… 또는 /images/…"
+            className="w-full px-3 py-1.5 text-xs bg-slate-100 border border-slate-300 rounded-lg text-slate-900 font-mono placeholder-slate-500" />
+          <p className="text-[11px] text-slate-500">JPG·PNG·WebP, 10MB까지. 긴 변 1600px보다 크면 자동으로 줄여 올립니다. 같은 템플릿을 쓰는 장비가 모두 이 사진을 씁니다.</p>
+          {message && <p role="status" className={`text-[11px] ${message.error ? 'text-red-600' : 'text-emerald-700'}`}>{message.text}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Section 2: System Info ───────────────────────────────
 function SectionSystemInfo({ data, update }: { data: CncTemplate; update: (path: string, v: unknown) => void }) {
   const si = data.systemInfo;
@@ -259,7 +356,7 @@ function SectionSystemInfo({ data, update }: { data: CncTemplate; update: (path:
       </div>
       <TextInput label="컨트롤러 시리즈" value={si.seriesName} onChange={v => update('systemInfo.seriesName', v)} placeholder="0i-TF" />
       <TextInput label="장비 모델명" value={si.modelName} onChange={v => update('systemInfo.modelName', v)} placeholder="SB-20R2" />
-      <TextInput label="장비 사진 주소" value={si.photoUrl ?? ''} onChange={value => update('systemInfo.photoUrl', value)} placeholder="https://… 또는 /images/…" />
+      <PhotoField templateUuid={data.id} value={si.photoUrl ?? ''} onChange={value => update('systemInfo.photoUrl', value)} />
       <NumberInput label="계통 수 (Path)" value={si.maxPaths} onChange={v => update('systemInfo.maxPaths', v)} min={1} max={3} />
       <div className="col-span-2">
         <TagInput label="장착 옵션" tags={si.supportedOptions} onChange={v => update('systemInfo.supportedOptions', v)} placeholder="예: PMC-SA1 (Enter로 추가)" />

@@ -626,6 +626,15 @@ export const templateApi = {
 
   reload: (id: string) =>
     api.post(`/api/templates/${id}/reload`),
+
+  uploadPhoto: (id: string, photo: Blob, name: string) => {
+    const form = new FormData();
+    form.append('photo', photo, name);
+    return api.postForm<{ photoUrl: string }>(`/api/templates/${id}/photo`, form);
+  },
+
+  deletePhoto: (id: string) =>
+    api.delete(`/api/templates/${id}/photo`),
 };
 
 // Diagnostics API

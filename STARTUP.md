@@ -1434,3 +1434,10 @@ curl http://localhost:3000/api/diagnostics \
 - 같은 날 추가: 대시보드 장비 상세보기 "현재 알람" 칸에도 CNC 운영자 메시지를 알람 아래 주황 줄 `MSG <번호> <문구>`로 표시(오프라인이면 표시 안 함). 웹만 변경, 5180 진입 index-XWJFGYdY.js. 직전 index.html은 output/staff-development/20261206164908/rollback-detail-msg-20261218.
 - 같은 날 추가(11:15): 첫 배포 때 깨진 글자(NUL 포함)가 담긴 1호기 카운터 이력 45건을 서버가 저장하지 못해, 09:59부터 1호기 카운터 이력 전달이 통째로 막혀 있었다(미전달 306건). 서버 counterTracking.ts가 메시지의 NUL·제어 문자를 지우고 저장하도록 고치고 API를 재시작하자 339건이 들어가고 미전달 0건, 그 사이 생산 20개가 확정으로 반영됐다. Agent도 메시지의 제어 문자를 버리도록 고쳐 3대 재시작. 직전 DLL은 output/staff-development/20261206164908/rollback-agent-opmsg-ctrl-20261218. KNOWN_MISTAKES M-24.
 - 같은 날 1호기 WORK LIGHT(R6150.0)가 11:00~11:02엔 9번 모두 쓰기 성공인데 램프 D1.2가 0으로 반응 없음, 11:05엔 같은 쓰기로 켜짐. 소프트웨어 경로 차이는 없었고 래더 쪽 조건으로 추정(PMC 이력이 없어 미확정). 재발 시 R6150.0·D1.x를 읽기 전용으로 0.05초 간격 감시해 확인한다.
+
+### 2026-12-18 템플릿 장비 사진 올리기
+- 템플릿 편집기(/admin/templates) "2. 시스템 정보"의 장비 사진 칸에 [사진 올리기]·[사진 바꾸기]·[삭제]와 미리보기를 추가했다. 올리면 사진 주소가 채워지고, 템플릿 저장을 눌러야 대시보드 상세보기에 반영된다. 주소 직접 입력도 유지.
+- 브라우저에서 긴 변 1600px 또는 3MB를 넘으면 JPEG로 줄여 올린다(새 라이브러리 없음).
+- 서버(routes/templates.ts): POST/DELETE /api/templates/:id/photo(HQ_ENGINEER, 감사 로그 template.photo_upload/photo_delete), GET은 로그인 없이(img 태그용, 사진만 응답). 파일 내용으로 JPG·PNG·WebP만 허용, 10MB 제한. 저장 위치 DATA_DIR/template-photos/<템플릿 UUID>.<확장자>(개발: packages/server/data, 설치본: 데이터 폴더 files). 템플릿당 한 장. DB 변경 없음.
+- 휴대폰·태블릿 상세보기는 여전히 사진을 보여주지 않는다(PC 전용, 이번에 변경 안 함).
+- 검증: 서버 tsc·사진 API 테스트 7개, 루트 기준 서버 테스트 106개 파일 통과(실패 3건은 output 옛 사본). API 재시작 후 GET 404(사진 없음)/POST·DELETE 401(미인증), 5180 경유 접근 확인. 5180 진입 index-DVpKgwn0.js. 직전 index.html은 output/staff-development/20261206164908/rollback-template-photo-20261218. 실제 업로드는 사용자 확인 대기.

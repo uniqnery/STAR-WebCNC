@@ -1,7 +1,7 @@
 // Template Routes
 // CRUD for CNC templates (HQ_ENGINEER only for writes)
 
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { mqttService, TOPICS } from '../lib/mqtt';
 import { authenticate, authorize } from '../middleware/auth';
@@ -15,9 +15,41 @@ import { wsService } from '../lib/websocket';
 import { templateCode, templateReferenceWhere } from '../lib/templateIdentityRules';
 import { assertTemplateCodeAvailable, persistTemplateUpdate, recoverTemplateFileOperations } from '../lib/templatePersistence';
 import { assertAgentsSupportTemplateRename } from '../lib/templateAgentIdentity';
-
+import multer from 'multer';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { createAuditLog } from './audit';
 const router = Router();
 
+// Equipment photos shown in the dashboard machine detail. One photo per template, keyed by the stable UUID.
+const PHOTO_DIR = path.join(process.env.DATA_DIR ?? path.join(process.cwd(), 'data'), 'template-photos');
+const PHOTO_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
+type PhotoExt = keyof typeof PHOTO_TYPES;
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const receivePhoto = (req: Request, res: Response, next: NextFunction) => photoUpload.single('photo')(req, res, error => {
+  if (error instanceof multer.MulterError) return res.status(400).json({ success: false, error: { code: 'INVALID_PHOTO',
+    message: error.code === 'LIMIT_FILE_SIZE' ? '사진은 10MB까지 올릴 수 있습니다.' : '사진 한 장만 올릴 수 있습니다.' } });
+  return next(error);
+});
+/** Detects the image type from its bytes; the declared name or MIME type is not trusted. */
+export function photoExtension(data: Buffer): PhotoExt | null {
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'jpg';
+  if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (data.length >= 12 && data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+async function findPhoto(templateUuid: string): Promise<{ file: string; ext: PhotoExt } | null> {
+  for (const ext of Object.keys(PHOTO_TYPES) as PhotoExt[]) {
+    const file = path.join(PHOTO_DIR, `${templateUuid}.${ext}`);
+    try { await fs.access(file); return { file, ext }; } catch { /* try the next type */ }
+  }
+  return null;
+}
+async function removePhotos(templateUuid: string, keep?: PhotoExt): Promise<void> {
+  await Promise.all((Object.keys(PHOTO_TYPES) as PhotoExt[]).filter(ext => ext !== keep)
+    .map(ext => fs.rm(path.join(PHOTO_DIR, `${templateUuid}.${ext}`), { force: true })));
+}
+const activeTemplate = (id: string) => prisma.template.findFirst({ where: { ...templateReferenceWhere(id), isActive: true }, select: { id: true, templateId: true } });
 /**
  * GET /api/templates
  * Get all templates - Agent/공개 접근 가능 (읽기 전용)
@@ -286,6 +318,57 @@ router.delete('/:id',
 
     return res.json({ success: true, data: { id: existing.id, deleted: true } });
     });
+  })
+);
+
+/**
+ * GET /api/templates/:id/photo
+ * Equipment photo for the dashboard. Public like the template list, because an <img> cannot send the bearer token.
+ */
+router.get('/:id/photo', asyncHandler(async (req: Request, res: Response) => {
+  const template = await activeTemplate(req.params.id);
+  const photo = template && await findPhoto(template.id);
+  if (!photo) return res.status(404).end();
+  res.setHeader('Content-Type', PHOTO_TYPES[photo.ext]);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.send(await fs.readFile(photo.file));
+}));
+
+/**
+ * POST /api/templates/:id/photo (multipart field "photo")
+ * Stores the photo and returns the address to put in systemInfo.photoUrl; the editor saves the template as usual.
+ */
+router.post('/:id/photo',
+  authenticate, authorize(UserRole.HQ_ENGINEER), receivePhoto,
+  asyncHandler(async (req: Request, res: Response<ApiResponse<unknown>>) => {
+    const template = await activeTemplate(req.params.id);
+    if (!template) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '템플릿을 찾을 수 없습니다.' } });
+    const ext = req.file ? photoExtension(req.file.buffer) : null;
+    if (!req.file || !ext) return res.status(400).json({ success: false, error: { code: 'INVALID_PHOTO', message: 'JPG, PNG, WebP 사진만 올릴 수 있습니다.' } });
+    await fs.mkdir(PHOTO_DIR, { recursive: true });
+    const target = path.join(PHOTO_DIR, `${template.id}.${ext}`), temporary = `${target}.tmp-${randomUUID()}`;
+    await fs.writeFile(temporary, req.file.buffer, { flag: 'wx' });
+    await fs.rename(temporary, target);
+    await removePhotos(template.id, ext);
+    await createAuditLog({ userId: req.user!.id, userRole: req.user!.role, action: 'template.photo_upload', targetType: 'template',
+      targetId: template.templateId, params: { size: req.file.size, type: ext }, result: 'success', ipAddress: req.ip ?? 'unknown' });
+    return res.json({ success: true, data: { photoUrl: `/api/templates/${template.id}/photo?v=${Date.now()}` } });
+  })
+);
+
+/**
+ * DELETE /api/templates/:id/photo
+ */
+router.delete('/:id/photo',
+  authenticate, authorize(UserRole.HQ_ENGINEER),
+  asyncHandler(async (req: Request, res: Response<ApiResponse<unknown>>) => {
+    const template = await activeTemplate(req.params.id);
+    if (!template) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: '템플릿을 찾을 수 없습니다.' } });
+    await removePhotos(template.id);
+    await createAuditLog({ userId: req.user!.id, userRole: req.user!.role, action: 'template.photo_delete', targetType: 'template',
+      targetId: template.templateId, result: 'success', ipAddress: req.ip ?? 'unknown' });
+    return res.json({ success: true, data: { deleted: true } });
   })
 );
 
