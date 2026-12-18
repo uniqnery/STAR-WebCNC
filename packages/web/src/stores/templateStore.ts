@@ -238,12 +238,6 @@ export interface ToolLifeConfig {
   paths: ToolLifePathConfig[];
 }
 
-// ── Section 11: PMC Messages (PMC 비트 기반 메시지) ─────────
-export interface PmcMessageEntry {
-  id: string;
-  pmcAddr: string;    // PMC 주소/비트 (예: "A209.5", "R6001.3")
-  message: string;    // 표시할 메시지 내용
-}
 
 // ── Section 10: TopBar Interlock (페이지별 인터록 표시) ────
 export interface TopBarInterlockField {
@@ -298,7 +292,6 @@ export interface CncTemplate {
   offsetConfig?: OffsetConfig;                 // 오프셋 표시 설정
   counterConfig?: CounterConfig;               // 카운터 필드 설정
   toolLifeConfig?: ToolLifeConfig;             // 공구 수명 설정
-  pmcMessages?: PmcMessageEntry[];             // PMC 비트 기반 메시지 정의
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -546,7 +539,6 @@ function createDefaultTemplate(): CncTemplate {
     offsetConfig: { toolCount: 64, pageSize: 16 },
     counterConfig: { fields: [] },
     toolLifeConfig: { paths: [] },
-    pmcMessages: [],
     createdAt: now,
     updatedAt: now,
     createdBy: '',

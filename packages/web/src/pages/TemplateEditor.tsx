@@ -9,7 +9,6 @@ import {
   useSelectedTemplate,
   type CncTemplate,
   type PmcAddress,
-  type PmcMessageEntry,
   type ToolLifeColumn,
   type ToolLifeEntry,
   type ToolLifePathConfig,
@@ -771,70 +770,6 @@ function SectionToolLifeConfig({ data, update }: { data: CncTemplate; update: (p
   );
 }
 
-// ── Section 8: PMC Messages ───────────────────────────────
-function SectionPmcMessages({ data, update }: { data: CncTemplate; update: (path: string, v: unknown) => void }) {
-  const entries: PmcMessageEntry[] = data.pmcMessages ?? [];
-
-  const addEntry = () => {
-    const newEntry: PmcMessageEntry = {
-      id: `msg-${Date.now()}`,
-      pmcAddr: '',
-      message: '',
-    };
-    update('pmcMessages', [...entries, newEntry]);
-  };
-
-  const updateEntry = (id: string, field: keyof PmcMessageEntry, value: string) => {
-    update('pmcMessages', entries.map(e => e.id === id ? { ...e, [field]: value } : e));
-  };
-
-  const removeEntry = (id: string) => {
-    update('pmcMessages', entries.filter(e => e.id !== id));
-  };
-
-  return (
-    <div className="pt-3 space-y-2">
-      <p className="text-[11px] text-slate-600">
-        PMC 비트가 1(ON)이 되면 해당 메시지를 알람/메시지 영역에 표시합니다.
-      </p>
-      {entries.length === 0 && (
-        <div className="text-[11px] text-gray-600 py-2">등록된 메시지 없음</div>
-      )}
-      {entries.map((entry, idx) => (
-        <div key={entry.id} className="flex items-center gap-2 bg-white rounded px-2 py-1.5">
-          <span className="text-[10px] text-gray-500 w-5 text-right shrink-0">{idx + 1}</span>
-          <input
-            type="text"
-            value={entry.pmcAddr}
-            onChange={e => updateEntry(entry.id, 'pmcAddr', e.target.value)}
-            placeholder="PMC 주소 (예: A209.5)"
-            className="w-28 shrink-0 bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-900 font-mono placeholder-slate-500 focus:outline-none focus:border-blue-500"
-          />
-          <input
-            type="text"
-            value={entry.message}
-            onChange={e => updateEntry(entry.id, 'message', e.target.value)}
-            placeholder="표시할 메시지 내용"
-            className="flex-1 bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-900 placeholder-slate-500 focus:outline-none focus:border-blue-500"
-          />
-          <button
-            onClick={() => removeEntry(entry.id)}
-            className="shrink-0 text-gray-500 hover:text-red-400 text-xs px-1 transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-      ))}
-      <button
-        onClick={addEntry}
-        className="mt-1 px-3 py-1 text-xs bg-slate-100 hover:bg-slate-100 text-slate-700 rounded border border-slate-300 transition-colors"
-      >
-        + 메시지 추가
-      </button>
-    </div>
-  );
-}
-
 // ── Section 7: Capabilities ──────────────────────────────
 function SectionCapabilities({ data, update }: { data: CncTemplate; update: (path: string, v: unknown) => void }) {
   const cap = data.capabilities;
@@ -885,7 +820,6 @@ export function TemplateEditor() {
     pmcMap: false,
     schedulerConfig: false,
     toolLifeConfig: false,
-    pmcMessages: false,
     capabilities: false,
   });
 
@@ -1099,11 +1033,7 @@ export function TemplateEditor() {
               <SectionToolLifeConfig data={formData} update={updateField} />
             </CollapsibleSection>
 
-            <CollapsibleSection title="7. PMC 메시지 등록" expanded={expanded.pmcMessages} onToggle={() => toggleSection('pmcMessages')}>
-              <SectionPmcMessages data={formData} update={updateField} />
-            </CollapsibleSection>
-
-            <CollapsibleSection title="8. 기능 플래그 (Capabilities)" expanded={expanded.capabilities} onToggle={() => toggleSection('capabilities')}>
+            <CollapsibleSection title="7. 기능 플래그 (Capabilities)" expanded={expanded.capabilities} onToggle={() => toggleSection('capabilities')}>
               <SectionCapabilities data={formData} update={updateField} />
             </CollapsibleSection>
           </div>

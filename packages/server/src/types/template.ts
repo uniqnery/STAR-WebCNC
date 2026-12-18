@@ -21,7 +21,6 @@ export interface TemplateDefinition {
   counterConfig: unknown;
   toolLifeConfig: unknown;
   schedulerConfig: unknown;
-  pmcMessages: unknown;
   capabilities: unknown;
   /** 추가 PMC 모니터링 주소 — 인터락/스페셜 메뉴 전용 (e.g. SIMTOS R6035.0) */
   extraPmcAddrs: string[];
@@ -51,7 +50,6 @@ export const REQUIRED_TEMPLATE_FIELDS: (keyof TemplateDefinition)[] = [
   'counterConfig',
   'toolLifeConfig',
   'schedulerConfig',
-  'pmcMessages',
   'capabilities',
   'extraPmcAddrs',
 ];

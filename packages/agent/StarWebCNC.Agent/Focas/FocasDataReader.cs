@@ -801,110 +801,6 @@ public class FocasDataReader
     }
 
     /// <summary>
-    /// 오퍼레이터 메시지 읽기 (cnc_rdopmsg3)
-    /// NC 프로그램(#3006), 외부 신호, PMC 매크로 등에서 발생한 메시지
-    /// </summary>
-    public List<OperatorMessageInfo> ReadOperatorMessages()
-    {
-        var result = new List<OperatorMessageInfo>();
-        if (!_connection.IsConnected)
-            return result;
-
-        try
-        {
-            short num = 5; // OPMSG3는 msg1..msg5까지 최대 5개
-            var opmsg = new Focas1.OPMSG3();
-
-            short ret = Focas1.cnc_rdopmsg3(_connection.Handle, -1, ref num, opmsg);
-            if (ret != Focas1.EW_OK)
-            {
-                _logger.LogDebug("cnc_rdopmsg3 ret={Ret}", ret);
-                return result;
-            }
-            if (num == 0)
-                return result;
-
-            var msgs = new Focas1.OPMSG3_data[] { opmsg.msg1, opmsg.msg2, opmsg.msg3, opmsg.msg4, opmsg.msg5 };
-            for (int i = 0; i < num && i < msgs.Length; i++)
-            {
-                var m = msgs[i];
-                if (m.char_num <= 0) continue;
-                var text = m.data?.TrimEnd('\0', ' ') ?? "";
-                if (string.IsNullOrWhiteSpace(text)) continue;
-                _logger.LogInformation("OperatorMsg[{i}]: no={No} type={T} msg={Msg}", i, m.datano, m.type, text);
-                result.Add(new OperatorMessageInfo
-                {
-                    Number  = m.datano,
-                    MsgType = m.type,
-                    Message = text,
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error reading operator messages");
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// 오퍼레이터 메시지 읽기 (cnc_rdopmsg2) — NON-BLOCKING 설계
-    /// PMC 래더 외부 메시지(type=0) 및 #3006 매크로 메시지(type=1) 포함.
-    /// rdopmsg3과 달리 ref 파라미터가 없어 CNC 대기 상태에서도 즉시 반환이 기대됨.
-    /// ⚠ 실기기에서 blocking 여부를 직접 확인할 것 (ProbeOpMsg2 결과 참조)
-    /// </summary>
-    public List<OperatorMessageInfo> ReadOperatorMessages2()
-    {
-        var result = new List<OperatorMessageInfo>();
-        if (!_connection.IsConnected)
-            return result;
-
-        try
-        {
-            // 먼저 cnc_rdopmsg2 (64자) 시도 — type=0(외부), type=1(매크로#3006)
-            bool anyOk = false;
-            foreach (short msgType in new short[] { 0, 1 })
-            {
-                var buf2 = new Focas1.OPMSG2();
-                short ret2 = Focas1.cnc_rdopmsg2(_connection.Handle, msgType, 1, buf2);
-                if (ret2 != Focas1.EW_OK) continue;
-                anyOk = true;
-                var m2 = buf2.msg1;
-                if (m2.char_num <= 0) continue;
-                var text2 = m2.data?.TrimEnd('\0', ' ') ?? "";
-                if (string.IsNullOrWhiteSpace(text2)) continue;
-                result.Add(new OperatorMessageInfo { Number = m2.datano, MsgType = m2.type, Message = text2 });
-            }
-
-            // cnc_rdopmsg2가 모두 EW_PARAM 등으로 실패할 경우 cnc_rdopmsg (v1, 129자)로 폴백
-            // v1은 구조체에 msg1~msg5 5개 슬롯이 있어 n=5 필요 (n=1이면 EW_LENGTH)
-            if (!anyOk)
-            {
-                foreach (short msgType in new short[] { 0, 1 })
-                {
-                    var buf1 = new Focas1.OPMSG();
-                    short ret1 = Focas1.cnc_rdopmsg(_connection.Handle, msgType, 5, buf1);
-                    if (ret1 != Focas1.EW_OK) continue;
-                    foreach (var m1 in new[] { buf1.msg1, buf1.msg2, buf1.msg3, buf1.msg4, buf1.msg5 })
-                    {
-                        if (m1.char_num <= 0) continue;
-                        var text1 = m1.data?.TrimEnd('\0', ' ') ?? "";
-                        if (string.IsNullOrWhiteSpace(text1)) continue;
-                        result.Add(new OperatorMessageInfo { Number = m1.datano, MsgType = m1.type, Message = text1 });
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error reading operator messages (rdopmsg/rdopmsg2)");
-        }
-
-        return result;
-    }
-
-    /// <summary>
     /// PMC 데이터 읽기 (R 영역)
     /// </summary>
     public byte[]? ReadPmcR(int startAddress, int length)
@@ -2653,14 +2549,6 @@ public class AlarmInfo
         13 => "SN",     // SN
         _ => "UNKNOWN"
     };
-}
-
-public class OperatorMessageInfo
-{
-    public int    Number  { get; set; }
-    /// <summary>0=EX(외부), 1=매크로(#3006), 2=ext-매크로 등</summary>
-    public short  MsgType { get; set; }
-    public string Message { get; set; } = "";
 }
 
 public class ProgramDirectoryEntry

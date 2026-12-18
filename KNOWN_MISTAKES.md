@@ -205,13 +205,15 @@
 **원인**: `cnc_rdopmsg3`를 FOCAS 전용 스레드에서 호출 시 CNC가 #3006 매크로 오퍼레이터 대기 상태가 되면 FANUC DLL 내부에서 블록킹 발생 → FOCAS 스레드 전체 정지 → PMC 100ms 루프, 텔레메트리 1000ms 루프 모두 중단. 5000ms 게이트로 호출 빈도를 줄여도 한 번 블록되면 수십 초~무한 대기가 발생하여 동일 증상 재현.
 **재발 방지**:
 - `cnc_rdopmsg3`는 FOCAS 수집 루프에서 **완전히 제거** (주기를 줄여도 해결 안 됨)
-- 오퍼레이터 메시지(`#3006`)는 CNC 화면에서 직접 확인
-- AlarmStrip UI는 `cnc_rdalmmsg2` 기반 CNC 알람만 표시 (이미 안정적으로 동작)
+- 2026-12-18부터 운영자 메시지는 `OperatorMessageReader`가 자기 핸들을 가진 전용 스레드에서 읽는다. 호출이 3초 넘게 멈추면 메시지만 "알 수 없음"이 되고 수집 루프는 계속 돈다.
+- 2026-12-18 이전 코드는 `cnc_rdopmsg`/`rdopmsg2`의 length에 바이트 수 대신 개수(1/5)를 넣어 항상 ret 2로 실패했다. length는 바이트 수다.
 - 새 FOCAS API 추가 시 "CNC 대기 상태에서 블록킹되는지" 반드시 FANUC 매뉴얼 확인 후 적용
 
 ---
 
 ## [M-20] PMC 메시지 주소가 pmcBits 수집 대상에 누락
+
+> 2026-12-18: 템플릿 PMC 메시지 등록을 없애고 CNC 운영자 메시지를 직접 읽도록 바꿨다(M-19 참조). `pmcMessageAddrs` 수집 소스도 제거했다. 아래 내용은 PMC 주소 기반 기능을 새로 추가할 때의 교훈으로만 남긴다.
 
 **증상**: 템플릿 PMC 메시지 등록 후 AlarmStrip에 메시지가 표시되지 않음. MQTT `pmc_bits` 패킷에 해당 주소 키 자체가 없음.
 **원인**: `CollectAndPublishPmcBitsSync()`가 수집 대상 주소를 TopBarInterlock + PanelLampAddrs만으로 구성. `PmcMessages[*].PmcAddr`은 포함하지 않아 폴링 자체가 안 됨.

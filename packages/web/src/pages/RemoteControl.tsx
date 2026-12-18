@@ -13,7 +13,6 @@ import {
   useTemplateStore,
   type PanelGroup,
   type PanelKey,
-  type PmcMessageEntry,
   type GroupNameAlign,
   type GroupNameSize,
   type GroupNameWeight,
@@ -58,9 +57,7 @@ export function RemoteControl() {
       : DEFAULT_PANEL_GROUPS;
 
   // PMC 메시지: 템플릿 등록 항목 중 pmcBits에서 활성(1)인 것만 표시
-  const pmcBits = telemetry?.pmcBits ?? {};
-  const activePmcMessages: PmcMessageEntry[] = (selectedTemplate?.pmcMessages ?? [])
-    .filter(m => m.pmcAddr && pmcBits[m.pmcAddr] === 1);
+  const operatorMessages = telemetry?.operatorMessages ?? [];
 
   const hasControlLock = controlLock?.isOwner ?? false;
   const interlockFailure = useRemoteInterlock(selectedMachineId || '');
@@ -258,7 +255,7 @@ export function RemoteControl() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} /></div>
+              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
               {/* NC 탭 바 */}
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200 max-lg:landscape:h-6">
                 {TABS.map((tab) => (

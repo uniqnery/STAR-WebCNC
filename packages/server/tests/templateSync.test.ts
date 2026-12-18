@@ -27,57 +27,28 @@ afterEach(async () => {
   await fs.rm(folder, { recursive: true, force: true });
 });
 const write = async (data: any) => fs.writeFile(path.join(folder, 'fixture.json'), JSON.stringify(data));
-it('imports all five PMC messages from a real template on create and update', async () => {
-  await write(source); await sync.syncTemplatesFromFiles();
-  expect(source.pmcMessages).toHaveLength(5);
-  expect(state.rows.get(source.templateId).pmcMessages).toEqual(source.pmcMessages);
-  const changed = [{ id: 'custom', pmcAddr: 'R1.0', message: '교체한 메시지' }];
-  await write({ ...source, pmcMessages: changed }); await sync.syncTemplatesFromFiles();
-  expect(state.rows.get(source.templateId)).toMatchObject({ id: 'stable-uuid', counterSourceKey: 'stable-source-key', pmcMessages: changed });
+it('ignores a pmcMessages list left in older files and never writes it', async () => {
+  const old = { ...source, pmcMessages: [{ id: 'legacy', pmcAddr: 'A209.5', message: '예전 등록 메시지' }] };
+  await write(old); await sync.syncTemplatesFromFiles();
+  expect(state.upsert).toHaveBeenCalledTimes(1);
+  expect(state.upsert.mock.lastCall![0].create).not.toHaveProperty('pmcMessages');
+  await write(old); await sync.syncTemplatesFromFiles();
+  expect(state.upsert.mock.lastCall![0].update).not.toHaveProperty('pmcMessages');
 });
 it('round-trips every file field through export, new import and repeat startup', async () => {
-  await sync.exportTemplateToFile(source); state.rows.clear();
+  await sync.exportTemplateToFile({ ...source, pmcMessages: [{ id: 'x', pmcAddr: 'A1.0', message: 'x' }] }); state.rows.clear();
   await sync.syncTemplatesFromFiles(); await sync.syncTemplatesFromFiles();
   const stored = state.rows.get(source.templateId);
   const exported = JSON.parse(await fs.readFile(path.join(folder, source.templateId + '.json'), 'utf8'));
+  expect(exported).not.toHaveProperty('pmcMessages');
   for (const [key, value] of Object.entries(exported)) {
     expect(stored, 'import coverage for exported ' + key).toHaveProperty(key);
     expect(stored[key], 'round trip ' + key).toEqual(value);
   }
-  expect(stored.pmcMessages).toEqual(source.pmcMessages);
 });
-it('preserves existing PMC messages when a legacy file omits the field', async () => {
-  await write(source); await sync.syncTemplatesFromFiles();
-  const old = { ...source, name: '구형 파일 수정' }; delete old.pmcMessages;
-  await write(old); await sync.syncTemplatesFromFiles();
-  expect(state.rows.get(source.templateId)).toMatchObject({ name: '구형 파일 수정', pmcMessages: source.pmcMessages });
-  expect(state.upsert.mock.lastCall![0].update).not.toHaveProperty('pmcMessages');
-});
-it('uses an empty list for a new legacy template and honors an explicit empty list on update', async () => {
-  const old = { ...source }; delete old.pmcMessages;
-  await write(old); await sync.syncTemplatesFromFiles(); expect(state.rows.get(source.templateId).pmcMessages).toEqual([]);
-  await write(source); await sync.syncTemplatesFromFiles();
-  await write({ ...source, pmcMessages: [] }); await sync.syncTemplatesFromFiles();
-  expect(state.rows.get(source.templateId).pmcMessages).toEqual([]);
-});
-it('keeps unrelated required-field validation for legacy files', async () => {
-  const legacy = { ...source }; delete legacy.pmcMessages; delete legacy.axisConfig;
+it('keeps required-field validation for template files', async () => {
+  const broken = { ...source }; delete broken.axisConfig;
   const logs = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  try { await write(legacy); await sync.syncTemplatesFromFiles(); expect(state.upsert).not.toHaveBeenCalled(); }
+  try { await write(broken); await sync.syncTemplatesFromFiles(); expect(state.upsert).not.toHaveBeenCalled(); }
   finally { logs.mockRestore(); }
-});
-it('preserves existing editor draft rows without adding new address/text restrictions', async () => {
-  const draft = [{ id: 'draft', pmcAddr: '', message: '' }];
-  await write({ ...source, pmcMessages: draft }); await sync.syncTemplatesFromFiles();
-  expect(state.rows.get(source.templateId).pmcMessages).toEqual(draft);
-});
-it.each([null, {}, 'bad', [null], [{ id: 1, pmcAddr: 'R1.0', message: 'bad id' }], [{ id: 'x', pmcAddr: {}, message: 'bad address type' }], [{ id: 'x', pmcAddr: 'R1.0', message: {} }]])('rejects malformed PMC lists before DB writes: %j', async pmcMessages => {
-  state.rows.set(source.templateId, { ...source });
-  const before = structuredClone(state.rows.get(source.templateId));
-  const logs = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  try {
-    await write({ ...source, name: 'must-not-save', pmcMessages }); await sync.syncTemplatesFromFiles();
-    expect(state.upsert).not.toHaveBeenCalled(); expect(state.rows.get(source.templateId)).toEqual(before);
-    expect(logs).toHaveBeenCalled();
-  } finally { logs.mockRestore(); }
 });

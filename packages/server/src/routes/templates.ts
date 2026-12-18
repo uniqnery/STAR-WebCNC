@@ -49,7 +49,6 @@ router.get('/', asyncHandler(async (
       counterConfig: true,
       toolLifeConfig: true,
       schedulerConfig: true,
-      pmcMessages: true,
       capabilities: true,
       extraPmcAddrs: true,
       isActive: true,
@@ -149,7 +148,6 @@ router.post('/',
         toolLifeConfig:        (body.toolLifeConfig ?? {}) as Prisma.InputJsonValue,
         extraPmcAddrs:         (body.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
         schedulerConfig:       (body.schedulerConfig ?? {}) as Prisma.InputJsonValue,
-        pmcMessages:           (body.pmcMessages ?? []) as Prisma.InputJsonValue,
         capabilities:          (body.capabilities ?? {}) as Prisma.InputJsonValue,
         createdBy:             req.user?.username || '',
       },
@@ -209,7 +207,6 @@ router.put('/:id',
       offsetConfig?: object;
       counterConfig?: object;
       toolLifeConfig?: object;
-      pmcMessages?: unknown[];
       capabilities?: object;
       extraPmcAddrs?: unknown[];
     };
@@ -220,7 +217,7 @@ router.put('/:id',
       'interlockModules', 'remoteControlInterlock', 'virtualPanel',
       'panelLayout', 'topBarInterlock', 'schedulerConfig',
       'offsetConfig', 'counterConfig', 'toolLifeConfig',
-      'pmcMessages', 'capabilities', 'extraPmcAddrs',
+      'capabilities', 'extraPmcAddrs',
     ] as const;
     const strFields = ['templateId', 'version', 'name', 'description', 'cncType', 'seriesName'] as const;
 

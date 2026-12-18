@@ -254,8 +254,19 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 
 주의:
 
-- `cnc_rdopmsg3`는 FOCAS 수집 루프에 넣지 않는다.
-- 과거 CNC가 `#3006` operator message 대기 상태일 때 `cnc_rdopmsg3`가 block되어 화면 갱신 전체가 멈춘 문제가 있었다.
+- operator message API(`cnc_rdopmsg*`)는 FOCAS 수집 루프에 넣지 않는다. 아래 별도 스레드에서만 읽는다.
+
+### 운영자 메시지 읽기 (2026-12-18)
+
+구현 위치: `Focas/OperatorMessageReader.cs` (`DataCollectorService`가 시작/종료)
+
+- 자기 FOCAS 핸들을 가진 전용 스레드가 0.5초마다 읽는다. 핸들은 스레드에 묶이므로 연결·호출을 같은 스레드에서 한다(다른 스레드에서 쓰면 ret -8).
+- `cnc_rdopmsg3(h, -1, ref 5, buf 5×262)`를 먼저 쓰고, 지원하지 않으면 `cnc_rdopmsg2(h, -1, 350, buf)`(64자)로 내려간다. `cnc_rdopmsg`의 length는 개수가 아니라 바이트 수다. 개수(1/5)를 넣으면 ret 2(EW_LENGTH).
+- 항목: short datano, short type, short char_num, 텍스트(Shift-JIS/ASCII). datano -1은 빈 슬롯이다. 0i-F는 빈 슬롯에 남은 바이트와 0이 아닌 길이를 남기므로 반드시 건너뛴다.
+- 한 호출이 3초 넘게 돌아오지 않으면 메시지는 "알 수 없음"(텔레메트리 필드 생략)으로 두고, 수집 루프는 영향받지 않는다. 연속 5회 실패 시 핸들을 닫고 다시 연결한다.
+- 텔레메트리 `operatorMessages`: 빈 목록 = 메시지 없음, 필드 없음 = 알 수 없음. 화면 AlarmStrip은 `MSG <번호> <문구>`로 표시한다(모니터링·원격 조작·스케줄러).
+- 실측(2026-12-18): 1회 15~43ms. MC-001 `2050 SETTING MODE`, MC-003 `2083 COOLANT 1 SWITCH IS OFF`를 읽었다. `#3006` 매크로 대기 중 동작은 아직 실측하지 않았다.
+- 템플릿의 PMC 메시지 등록(`pmcMessages`)은 이 방식으로 대체되어 제거했다. DB 컬럼 `pmc_messages`는 남아 있지만 쓰지 않는다.
 
 ### PMC 읽기
 
@@ -271,7 +282,6 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 
 - top bar interlock
 - panel lamp 상태
-- PMC message 표시
 - scheduler M20 edge 감지
 - scheduler 관련 상태/출력 확인
 - count display cycle time 등 일부 D 영역
@@ -285,7 +295,6 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 
 - interlock addresses
 - panel lamp addresses
-- PMC message addresses
 - scheduler/count 관련 addresses
 
 ### PMC 쓰기
@@ -490,7 +499,7 @@ DNC 운전은 단순 파일 경로 확인이나 cycle start가 아니라, CNC가
 대응:
 
 - 수집 루프에서 사용 금지
-- alarm UI는 `cnc_rdalmmsg2` 기반 유지
+- 운영자 메시지는 `OperatorMessageReader`의 전용 스레드·전용 핸들에서만 읽는다(3초 멈춤 감시)
 
 ### 새 PMC 기능 추가 후 수집 대상 누락
 

@@ -1422,3 +1422,12 @@ curl http://localhost:3000/api/diagnostics \
 - factory.studio.v1 rev 51 → 52 (스키마 검증·미리보기 확인). 직전 문서와 index.html은 output/staff-development/20261206164908/rollback-factory-ikura-20261218. 5180 진입 index-DLtrSmPe.js. 서버 재시작 없음.
 - 같은 날 추가: 바피더 두 모델(OS12REII·이쿠라) 모든 부품의 크기·위치를 1.2배(몸체 길이 4100 → 4920). 사용자가 편집기에서 저장한 rev 53(이쿠라 부품 수정)을 바탕으로 rev 54. 배치 위치는 그대로이며 겹침은 사용자가 편집기에서 조정. 직전 문서는 rollback-factory-feeder-scale-20261218.
 - 같은 날 재조정: 1.2배가 커서 바피더 몸체 길이를 4500(처음 4100 기준 약 1.098배)으로 맞춤(rev 54 → 55, 현재 대비 0.9146배). 직전 문서 rollback-factory-feeder-scale-20261218/factory.studio.v1-rev54.json.
+
+### 2026-12-18 CNC 운영자 메시지 직접 읽기 (템플릿 PMC 메시지 등록 제거)
+- 배경: 알람은 바로 뜨지만 메시지는 템플릿에 PMC 주소·문구를 하나씩 등록해야 했다. 기존 Agent의 rdopmsg 호출은 length에 개수를 넣어 항상 ret 2로 실패했고, 매초 FOCAS 스레드를 200~1200ms 막고 있었다.
+- Agent: Focas/OperatorMessageReader.cs 신설. 전용 스레드·전용 FOCAS 핸들로 0.5초마다 cnc_rdopmsg3(미지원 시 rdopmsg2)를 읽고, 3초 넘게 멈추면 메시지만 "알 수 없음"으로 둔다. 빈 슬롯(datano -1)은 건너뛴다. 텔레메트리 operatorMessages는 빈 목록 = 메시지 없음. 기존 rdopmsg 탐색 호출과 PMC 메시지 주소 수집을 제거했다.
+- 웹: AlarmStrip이 telemetry.operatorMessages를 "MSG <번호> <문구>"로 표시(모니터링·원격 조작·스케줄러). 템플릿 편집기 "7. PMC 메시지 등록" 섹션 삭제(기능 플래그는 7번).
+- 서버·템플릿: 템플릿 API·타입·파일 동기화·시드에서 pmcMessages 제거. templates/*.json에서 항목 삭제. 구형 파일에 남은 pmcMessages는 무시. DB 컬럼 pmc_messages는 남기고 쓰지 않는다(마이그레이션 없음). tools/verify-template-messages.cjs 삭제, verify-extracted-release/verify-version-update는 "무시되고 쓰이지 않음"을 확인하도록 변경.
+- 검증: 웹·서버 tsc, 서버 테스트 105개 파일 통과(실패 3건은 output/build-gate-check-20261204223312 옛 사본). Agent 빌드 오류 0. 실기: MC-001 "2050 SETTING MODE", MC-003 "2083 COOLANT 1 SWITCH IS OFF" 읽기, Redis 텔레메트리에 operatorMessages 확인. MC-002는 오프라인이라 미확인. #3006 매크로 대기 중 동작은 미실측.
+- 첫 배포에서 MC-001(0i-F)이 빈 슬롯의 남은 바이트를 메시지로 읽는 문제가 있어 곧바로 수정·재배포했다. 그 사이(약 1분) 카운터 이력에 수량 0인 message_changed가 몇 건 남았을 수 있다. 앞으로도 메시지가 바뀔 때마다 수량 0인 message_changed가 기록된다(생산 수량 영향 없음).
+- 적용: Agent DLL 교체(staff-agents.cjs stop → 복사 → windows-startup 재기동), API 재시작, 5180 진입 index-BlEGvDAW.js. 직전 StarWebCNC.Agent.dll/pdb와 index.html은 output/staff-development/20261206164908/rollback-agent-opmsg-20261218.

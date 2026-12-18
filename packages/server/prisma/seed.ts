@@ -248,11 +248,6 @@ async function main() {
         ],
       },
 
-      pmcMessages: [
-        { id: 'pmc-msg-1', pmcAddr: 'A209.5', message: 'Are you sure of AIR-CUT mode?' },
-        { id: 'pmc-msg-2', pmcAddr: 'A209.6', message: 'Are you sure of ONLY SUB mode?' },
-      ],
-
       toolLifeConfig: {
         paths: [
           {

@@ -44,13 +44,8 @@ public class DataCollectorService : BackgroundService
     private DateTime _lastAlarmSnapshot = DateTime.MinValue;
     private static readonly TimeSpan AlarmSnapshotInterval = TimeSpan.FromSeconds(10);
 
-    // rdopmsg2 안전성 플래그 — ProbeOpMsg2() 결과로 설정
-    // false = 아직 미검증 또는 블로킹 의심 → 수집 루프 호출 금지
-    // true  = 실기기에서 < 500ms 응답 확인 → 수집 루프 사용 가능
-    private bool _opMsgSafe = false;
-
-    // 마지막 수집된 오퍼레이터 메시지 캐시 — 다음 텔레메트리 발행 시 포함
-    private List<OperatorMsgData> _cachedOpMessages = new();
+    // CNC operator messages (PMC external and macro), read as the CNC's own text on a separate thread and handle.
+    private readonly OperatorMessageReader _opMessages;
 
     private int _coordinateDecimalPlaces = 3; // CNC 파라미터 1013 bit1(ISC)로 자동 감지
     private long _lastMainPathDetails;
@@ -79,6 +74,7 @@ public class DataCollectorService : BackgroundService
         _schedulerManager = schedulerManager;
         _productionOutbox = productionOutbox;
         _counterJournal = counterJournal;
+        _opMessages = new OperatorMessageReader(logger, _settings.Cnc);
 
         // MQTT 명령을 FOCAS 스레드 큐로 전달 (스레드 친화성 보장)
         _mqttService.OnCommandReceived += cmd =>
@@ -174,9 +170,8 @@ public class DataCollectorService : BackgroundService
         _logger.LogInformation("Coordinate decimal places detected: {Dp} (IS-{Is})",
             _coordinateDecimalPlaces, _coordinateDecimalPlaces == 4 ? "C" : "B");
 
-        // cnc_rdopmsg2 블로킹 여부 1회 프로브 — 수집 루프 진입 전 안전성 확인
-        // 블록 시 이 지점에서 지연되나 수집 루프 자체는 영향 없음
-        ProbeOpMsg2();
+        // After the main handle is up (the library has loaded its model DLL), open the message reader's own handle.
+        _opMessages.Start();
 
         // 초기 상태 발행
         PublishAgentStatus("online").GetAwaiter().GetResult();
@@ -228,13 +223,9 @@ public class DataCollectorService : BackgroundService
                 // 재연결 후 소수점 자리수 재감지
                 _coordinateDecimalPlaces = _dataReader.ReadCoordinateDecimalPlaces();
                 _logger.LogInformation("Coordinate decimal places re-detected: {Dp}", _coordinateDecimalPlaces);
-                // 재연결 시 rdopmsg2 안전성 재프로브 (핸들이 바뀌므로)
-                _opMsgSafe = false;
-                _cachedOpMessages.Clear();
                 _dataReader.ResetPathTelemetry();
                 _lastMainPathDetails = _lastSubPathDetails = _lastTelemetryCounts = 0;
                 _telemetryCounts = default;
-                ProbeOpMsg2();
                 PublishAgentStatus("online").GetAwaiter().GetResult();
             }
 
@@ -292,6 +283,12 @@ public class DataCollectorService : BackgroundService
         _logger.LogInformation("FOCAS worker thread exiting.");
     }
 
+    public override void Dispose()
+    {
+        _opMessages.Dispose();
+        base.Dispose();
+    }
+
     // ── 동기 수집 메서드들 ─────────────────────────────────────────────
 
     /// <summary>
@@ -317,17 +314,13 @@ public class DataCollectorService : BackgroundService
         .Where(f => f.Enabled && !string.IsNullOrWhiteSpace(f.PmcAddr))
         .Select(f => f.PmcAddr!);
 
-        // PMC 메시지 어드레스 (PmcMessages 정의 항목)
-        var pmcMessageAddrs = tpl.PmcMessages
-            .Where(m => !string.IsNullOrWhiteSpace(m.PmcAddr))
-            .Select(m => m.PmcAddr);
 
         // G63.0: CNC 현재 표시 계통 (0=PATH1, 1=PATH2) — HEAD SELECT 키 결과
         var standardAddrs = new[] { "G63.0" };
 
         var uniqueAddrs = interlockAddrs
             .Concat(tpl.PanelLampAddrs)
-            .Concat(pmcMessageAddrs)
+
             .Concat(tpl.ExtraPmcAddrs)
             .Concat(standardAddrs)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -414,7 +407,7 @@ public class DataCollectorService : BackgroundService
                 CounterSource = $"{template.EffectiveCounterSourceKey}:path1:{cd.CountVarType}:{cd.CountMacroNo}:preset:{cd.PresetVarType}:{cd.PresetMacroNo}",
                 Count = parts, Preset = preset.HasValue && double.IsFinite(preset.Value) && preset >= 0 && preset <= int.MaxValue ? (int)preset.Value : null,
                 Green = green, Red = red, State = CounterJournal.MachineState(green, red),
-                OperatorMessages = _opMsgSafe ? string.Join("\n", _cachedOpMessages.OrderBy(m => m.MsgType).ThenBy(m => m.Number).Select(m => $"[{m.MsgType}/{m.Number}] {m.Message}")) : null,
+                OperatorMessages = _opMessages.Messages is { } shown ? string.Join("\n", shown.Select(m => $"[{m.MsgType}/{m.Number}] {m.Message}")) : null,
             }); } catch (Exception ex) { _logger.LogError(ex, "Counter observation not journaled; baseline retained for retry"); }
         }
 
@@ -449,11 +442,8 @@ public class DataCollectorService : BackgroundService
                 Path1 = path1,
                 Path2 = path2,
                 // pmcBits는 pmc_bits 토픽(100ms)으로 별도 발행 — 텔레메트리에서 제외
-                // OperatorMessages: rdopmsg2로 수집 (1000ms alarm loop) → 캐시에서 포함
-                // _opMsgSafe=false 구간에는 null → 프론트엔드 기존 값 유지
-                OperatorMessages = _opMsgSafe && _cachedOpMessages.Count > 0
-                    ? _cachedOpMessages
-                    : null,
+                // Empty list = no message on the CNC; null = unknown (reader not connected or stalled).
+                OperatorMessages = _opMessages.Messages?.ToList(),
             }
         };
 
@@ -559,35 +549,6 @@ public class DataCollectorService : BackgroundService
             PublishAlarmSnapshot(currentAlarms);
             _lastAlarmSnapshot = DateTime.UtcNow;
         }
-
-        // ── 오퍼레이터 메시지 수집 (rdopmsg2 / 1000ms 주기) ─────────────
-        // ProbeOpMsg2()에서 NON-BLOCKING 확인된 경우에만 실행
-        if (_opMsgSafe)
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            var msgs = _dataReader.ReadOperatorMessages2();
-            sw.Stop();
-
-            // 응답 지연 경고 — 200ms 초과 시 잠재적 블로킹 의심
-            if (sw.ElapsedMilliseconds > 200)
-                _logger.LogWarning("[OPMSG2] 응답 지연 {Ms}ms — 블로킹 가능성 주의", sw.ElapsedMilliseconds);
-
-            // 변화 감지 로그 (추가/제거된 메시지만)
-            var prevTexts = _cachedOpMessages.Select(m => m.Message).ToHashSet();
-            var newTexts  = msgs.Select(m => m.Message).ToHashSet();
-            foreach (var m in msgs.Where(m => !prevTexts.Contains(m.Message)))
-                _logger.LogInformation("[OPMSG2-NEW] type={T} no={No} msg={Msg}", m.MsgType, m.Number, m.Message);
-            foreach (var prev in _cachedOpMessages.Where(m => !newTexts.Contains(m.Message)))
-                _logger.LogInformation("[OPMSG2-GONE] msg={Msg}", prev.Message);
-
-            // 캐시 업데이트 — 다음 텔레메트리 발행 시 포함
-            _cachedOpMessages = msgs.Select(m => new OperatorMsgData
-            {
-                Number  = m.Number,
-                MsgType = m.MsgType,
-                Message = m.Message,
-            }).ToList();
-        }
     }
 
     private void PublishAlarmSnapshot(IEnumerable<AlarmInfo> alarms)
@@ -605,91 +566,6 @@ public class DataCollectorService : BackgroundService
         };
 
         _mqttService.PublishAlarmSnapshotAsync(snapshot).GetAwaiter().GetResult();
-    }
-
-    /// <summary>
-    /// cnc_rdopmsg2 블로킹 여부 1회 프로브.
-    /// FOCAS 스레드에서 호출. 응답 시간 기준으로 _opMsgSafe 플래그 설정.
-    /// 500ms 초과 시 BLOCKING으로 판정 — 수집 루프에서 호출 금지.
-    /// </summary>
-    private void ProbeOpMsg2()
-    {
-        _logger.LogInformation("[OPMSG2-PROBE] cnc_rdopmsg2 블로킹 여부 프로브 시작...");
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            // ── 체계적 진단 프로브: 모든 (API버전 × type × n) 조합 시도 ──
-            // EW_OK를 반환하는 조합을 찾기 위한 1회성 탐색
-            short maxElapsed = 0;
-            var sw0 = System.Diagnostics.Stopwatch.StartNew();
-
-            // cnc_rdopmsg2 (64자 버퍼): type=-1/0/1, n=1/5
-            foreach (short tp in new short[] { -1, 0, 1 })
-            {
-                foreach (short nn in new short[] { 1, 5 })
-                {
-                    var b2 = new Focas1.OPMSG2();
-                    var t2 = System.Diagnostics.Stopwatch.StartNew();
-                    short r2 = Focas1.cnc_rdopmsg2(_connection.Handle, tp, nn, b2);
-                    t2.Stop();
-                    if (t2.ElapsedMilliseconds > maxElapsed) maxElapsed = (short)t2.ElapsedMilliseconds;
-                    _logger.LogInformation("[OPMSG-PROBE] rdopmsg2 type={T} n={N} → ret={R} {Ms}ms" +
-                        (r2 == 0 ? " ★EW_OK★" : ""),
-                        tp, nn, r2, t2.ElapsedMilliseconds);
-                    if (r2 == Focas1.EW_OK)
-                    {
-                        foreach (var mx in new[] { b2.msg1, b2.msg2, b2.msg3, b2.msg4, b2.msg5 })
-                            if (mx.char_num > 0)
-                                _logger.LogInformation("[OPMSG-PROBE] ★ msg: type={T} no={No} text={Txt}",
-                                    mx.type, mx.datano, mx.data?.TrimEnd('\0', ' '));
-                    }
-                }
-            }
-
-            // cnc_rdopmsg v1 (129자 버퍼): type=-1/0/1, n=1/5
-            foreach (short tp in new short[] { -1, 0, 1 })
-            {
-                foreach (short nn in new short[] { 1, 5 })
-                {
-                    var b1 = new Focas1.OPMSG();
-                    var t1 = System.Diagnostics.Stopwatch.StartNew();
-                    short r1 = Focas1.cnc_rdopmsg(_connection.Handle, tp, nn, b1);
-                    t1.Stop();
-                    if (t1.ElapsedMilliseconds > maxElapsed) maxElapsed = (short)t1.ElapsedMilliseconds;
-                    _logger.LogInformation("[OPMSG-PROBE] rdopmsg(v1) type={T} n={N} → ret={R} {Ms}ms" +
-                        (r1 == 0 ? " ★EW_OK★" : ""),
-                        tp, nn, r1, t1.ElapsedMilliseconds);
-                    if (r1 == Focas1.EW_OK)
-                    {
-                        foreach (var mx in new[] { b1.msg1, b1.msg2, b1.msg3, b1.msg4, b1.msg5 })
-                            if (mx.char_num > 0)
-                                _logger.LogInformation("[OPMSG-PROBE] ★ msg: type={T} no={No} text={Txt}",
-                                    mx.type, mx.datano, mx.data?.TrimEnd('\0', ' '));
-                    }
-                }
-            }
-
-            sw0.Stop();
-            _logger.LogWarning("[OPMSG-PROBE] 전체 진단 완료. maxSingleMs={Max} totalMs={Total}",
-                maxElapsed, sw0.ElapsedMilliseconds);
-
-            if (maxElapsed < 500)
-            {
-                _opMsgSafe = true;
-                _logger.LogInformation("[OPMSG-PROBE] NON-BLOCKING ✓ — 수집 루프 활성화");
-            }
-            else
-            {
-                _opMsgSafe = false;
-                _logger.LogError("[OPMSG-PROBE] BLOCKING 판정 maxMs={Max} — 수집 루프 비활성화", maxElapsed);
-            }
-        }
-        catch (Exception ex)
-        {
-            sw.Stop();
-            _opMsgSafe = false;
-            _logger.LogError(ex, "[OPMSG2-PROBE] 예외 발생 elapsed={Ms}ms — 수집 루프 비활성화", sw.ElapsedMilliseconds);
-        }
     }
 
     private void DetectM20EdgeSync()

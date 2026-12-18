@@ -61,11 +61,11 @@ async function main(){
   const probeDb=new(dep('@prisma/client').PrismaClient)({datasources:{db:{url:`postgresql://smartthinkingpro:${settings.databasePassword}@127.0.0.1:${settings.ports.database}/smartthinkingpro`}},log:[]});
   try{
    const readiness=await waitTestDatabase(probeDb);checks.push('independent host DB SQL connection ready; retries='+readiness.retries);
-   let saved=await probeDb.template.findUnique({where:{templateId}});assert.deepEqual(saved.pmcMessages,messages);
+   let saved=await probeDb.template.findUnique({where:{templateId}});assert(saved);assert.deepEqual(saved.pmcMessages,[]);
    const id=saved.id;delete fixtureTemplate.pmcMessages;fs.writeFileSync(file,JSON.stringify(fixtureTemplate));await restart();
-   saved=await probeDb.template.findUnique({where:{templateId}});assert.equal(saved.id,id);assert.deepEqual(saved.pmcMessages,messages);
+   saved=await probeDb.template.findUnique({where:{templateId}});assert.equal(saved.id,id);assert.deepEqual(saved.pmcMessages,[]);
    const code=await probeDb.globalSetting.findUnique({where:{key:'registration.operatorCode'}});assert.notEqual(code.value,initial);
-   checks.push('packaged server restart imports 5 PMC file messages; legacy omitted field preserves messages/UUID and changed company code survives restart');
+   checks.push('packaged server restart imports the template file and ignores a legacy pmcMessages list (CNC messages are read directly); UUID and changed company code survive restart');
   }finally{await probeDb.$disconnect();}
  }
  assert(!Object.hasOwn(settings,'hqRegistrationCode'));assert(!fs.readFileSync(path.join(data,'initial-registration.txt'),'utf8').includes('installation-specific code:'));

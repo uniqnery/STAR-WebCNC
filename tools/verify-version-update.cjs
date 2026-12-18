@@ -84,7 +84,7 @@ async function main(){
   assert.deepEqual(await db.user.findUnique({where:{id:user.id}}),user);
   const updated=await db.template.findUnique({where:{id:template.id}});assert.equal(updated.counterSourceKey,template.counterSourceKey??template.templateId);if(!Object.hasOwn(template,'counterSourceKey'))delete updated.counterSourceKey;assert.deepEqual(updated,template);
   assert.deepEqual(await db.machine.findUnique({where:{id:machine.id}}),machine);assert.deepEqual(await db.productionLog.findUnique({where:{id:production.id}}),production);
-  if(pmcProbe){const updatedProbe=await db.template.findUnique({where:{id:pmcProbe.id}});assert.deepEqual(updatedProbe.pmcMessages,probeMessages);assert.equal(updatedProbe.counterSourceKey,pmcProbe.counterSourceKey??pmcProbe.templateId);checks.push('existing empty PMC template imports all 5 file messages after update while retaining UUID and source key');}
+  if(pmcProbe){const updatedProbe=await db.template.findUnique({where:{id:pmcProbe.id}});assert.deepEqual(updatedProbe.pmcMessages,[]);assert.equal(updatedProbe.counterSourceKey,pmcProbe.counterSourceKey??pmcProbe.templateId);checks.push('template file with a legacy pmcMessages list imports after update without writing it, retaining UUID and source key');}
   if(fs.existsSync(path.join(app,'releases',product.version,'server/dist/auth/companyRegistration.js'))){
    const initial=newDep('./dist/auth/companyRegistration.js').INITIAL_OPERATOR_CODE;
    const nextCode=await db.globalSetting.findUnique({where:{key:'registration.operatorCode'}});

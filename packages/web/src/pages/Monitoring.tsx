@@ -7,7 +7,6 @@ import {
   useMachineStore, useMachineTelemetry, useMachineAlarms,
   useFocasEvents,
 } from '../stores/machineStore';
-import { useTemplateStore, type PmcMessageEntry } from '../stores/templateStore';
 import { useCamerasForMachine, useCameraStore } from '../stores/cameraStore';
 import { NCMonitor, TABS, type MonitorTab } from '../components/NCMonitor';
 import { CameraMultiView } from '../components/CameraMultiView';
@@ -23,12 +22,7 @@ export function Monitoring() {
   const activeAlarms = useMachineAlarms(selectedMachineId || '');
   const focasEvents  = useFocasEvents(selectedMachineId || '');
 
-  const selectedTemplate = useTemplateStore(
-    (s) => s.templates.find((t) => t.id === s.selectedTemplateId) ?? null,
-  );
-  const pmcBits = telemetry?.pmcBits ?? {};
-  const activePmcMessages: PmcMessageEntry[] = (selectedTemplate?.pmcMessages ?? [])
-    .filter((m) => m.pmcAddr && pmcBits[m.pmcAddr] === 1);
+  const operatorMessages = telemetry?.operatorMessages ?? [];
 
   const cameraEnabled      = useCameraStore((s) => s.cameraEnabled);
   const camerasForMachine  = useCamerasForMachine(selectedMachineId || '');
@@ -94,7 +88,7 @@ export function Monitoring() {
             />
           </div>
           <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0">
-            <AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} />
+            <AlarmStrip alarms={activeAlarms} messages={operatorMessages} />
           </div>
           {/* NC 탭 바 — 카메라 탭 제외 (우측 패널에 이미 표시) */}
           <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">

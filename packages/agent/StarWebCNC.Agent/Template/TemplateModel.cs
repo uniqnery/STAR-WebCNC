@@ -46,9 +46,6 @@ public class MachineTemplate
     public CounterConfig CounterConfig { get; set; } = new();
     public ToolLifeConfig ToolLifeConfig { get; set; } = new();
 
-    // PMC 비트 기반 메시지 정의
-    public List<PmcMessageEntry> PmcMessages { get; set; } = new();
-
     // 조작반 패널 레이아웃 (램프 어드레스 수집용, 최소 파싱)
     public List<PanelGroupMinimal> PanelLayout { get; set; } = new();
 
@@ -471,18 +468,6 @@ public class ToolLifePathConfig
 public class ToolLifeConfig
 {
     public List<ToolLifePathConfig> Paths { get; set; } = new();
-}
-
-/// <summary>
-/// PMC 비트 기반 메시지 정의 — 해당 비트가 1(ON)이면 Web UI에 메시지 표시
-/// </summary>
-public class PmcMessageEntry
-{
-    public string Id { get; set; } = "";
-    /// <summary>PMC 주소/비트 (예: "A209.5", "R6001.3")</summary>
-    public string PmcAddr { get; set; } = "";
-    /// <summary>표시할 메시지 내용</summary>
-    public string Message { get; set; } = "";
 }
 
 // ─── EOF ─────────────────────────────────────────────────

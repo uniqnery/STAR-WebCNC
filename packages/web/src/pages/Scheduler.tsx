@@ -16,7 +16,7 @@ import {
   SchedulerState,
   MachineProgramTransferConfig,
 } from '../stores/machineStore';
-import { useTemplateStore, type PmcMessageEntry } from '../stores/templateStore';
+import { useTemplateStore } from '../stores/templateStore';
 import { useAuthStore } from '../stores/authStore';
 import { schedulerApi, programTransferApi, fileApi } from '../lib/api';
 import { NCMonitor, TABS, type MonitorTab } from '../components/NCMonitor';
@@ -69,14 +69,9 @@ export function Scheduler() {
   const activeAlarms = useMachineAlarms(selectedMachineId || '');
 
   const { templates, loadTemplates } = useTemplateStore();
-  const selectedTemplate = useTemplateStore(
-    (s) => s.templates.find((t) => t.id === s.selectedTemplateId) ?? null,
-  );
   useEffect(() => { if (templates.length === 0) loadTemplates(); }, [templates.length, loadTemplates]);
 
-  const pmcBits = telemetry?.pmcBits ?? {};
-  const activePmcMessages: PmcMessageEntry[] = (selectedTemplate?.pmcMessages ?? [])
-    .filter((m) => m.pmcAddr && pmcBits[m.pmcAddr] === 1);
+  const operatorMessages = telemetry?.operatorMessages ?? [];
 
   const [monitorTab, setMonitorTab] = useState<MonitorTab>('monitor');
   const [mobileTab, setMobileTab] = useState<'monitor' | 'scheduler'>('monitor');
@@ -516,7 +511,7 @@ export function Scheduler() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} pmcMessages={activePmcMessages} /></div>
+              <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">
                 {TABS.map((tab) => (
                   <button

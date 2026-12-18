@@ -1,14 +1,14 @@
-import type { Alarm } from '../stores/machineStore';
-import type { PmcMessageEntry } from '../stores/templateStore';
+import type { Alarm, OperatorMessage } from '../stores/machineStore';
 
 interface AlarmStripProps {
   alarms: Alarm[];
-  pmcMessages?: PmcMessageEntry[];
+  /** Operator messages the CNC is showing (PMC external and macro messages), read as the CNC's own text. */
+  messages?: OperatorMessage[];
 }
 
-export function AlarmStrip({ alarms, pmcMessages = [] }: AlarmStripProps) {
+export function AlarmStrip({ alarms, messages = [] }: AlarmStripProps) {
   const hasAlarms = alarms.length > 0;
-  const hasMsgs = pmcMessages.length > 0;
+  const hasMsgs = messages.length > 0;
   const hasAny = hasAlarms || hasMsgs;
 
   return (
@@ -30,9 +30,11 @@ export function AlarmStrip({ alarms, pmcMessages = [] }: AlarmStripProps) {
               </span>
             </div>
           ))}
-          {pmcMessages.map((m) => (
-            <div key={m.id} className="flex items-start gap-2 min-w-0 shrink-0">
-              <span className="shrink-0 text-[10px] max-lg:text-[7.5px] font-bold text-amber-800 leading-4">MSG</span>
+          {messages.map((m) => (
+            <div key={`${m.msgType}-${m.number}-${m.message}`} className="flex items-start gap-2 min-w-0 shrink-0">
+              <span className="shrink-0 text-[10px] max-lg:text-[7.5px] font-bold text-amber-800 leading-4 tabular-nums">
+                MSG{m.number > 0 ? ` ${m.number}` : ''}
+              </span>
               <span className="flex-1 text-[11px] max-lg:text-[7.5px] max-lg:font-bold text-amber-800 leading-4 truncate">
                 {m.message}
               </span>
