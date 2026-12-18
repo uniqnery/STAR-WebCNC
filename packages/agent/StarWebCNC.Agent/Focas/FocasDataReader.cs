@@ -602,6 +602,7 @@ public class FocasDataReader
             return new PathData
             {
                 ProgramNo = $"O{prgNum.data:D4}",
+                MainProgramNo = prgNum.mdata > 0 ? $"O{prgNum.mdata:D4}" : null,
                 BlockNo   = $"N{seqNum.data:D5}",
                 ProgramContent = programContent,
                 CurrentLine = 0,
@@ -1562,6 +1563,7 @@ public class FocasDataReader
             // cnc_rdprogdir3(V3) / cnc_rdprogdir2(V2) 모두 이 CNC에서 TCP 블로킹 발생.
             // V1에 없는 코멘트는 사용자 프로그램만 upload3 헤더에서 제한적으로 보강한다.
             var directoryMs = listStarted.Elapsed.TotalMilliseconds;
+            ApplyFileDirectory(result, pathNo);
             EnrichProgramComments(result, pathNo, protection);
             _logger.LogInformation("ListPrograms timing: path={Path} directory={Directory:F0}ms total={Total:F0}ms",
                 pathNo, directoryMs, listStarted.Elapsed.TotalMilliseconds);
@@ -1580,6 +1582,70 @@ public class FocasDataReader
             if (pathSwitched)
                 Focas1.cnc_setpath(_connection.Handle, 1);
         }
+    }
+
+    // ── File-based directory (size / modified time) ──
+    // cnc_rdpdf_alldir reads //CNC_MEM/USER/PATHn/ ten entries per call (~30-70 ms on MC-001/MC-003, 2026-12-18 probe).
+    // Unlike cnc_rdprogdir2/3 it did not block. Failure only leaves size/date unknown.
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 4)]
+    private struct IDBPDFADIR
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 212)] public string path;
+        public short req_num, size_kind, type, dummy;
+    }
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct ODBPDFADIR
+    {
+        public short data_kind, year, mon, day, hour, min, sec, dummy;
+        public int dummy2, size;
+        public uint attr;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 36)] public byte[] d_f;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 52)] public byte[] comment;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 12)] public byte[] o_time;
+    }
+    [DllImport("Fwlib64.dll", EntryPoint = "cnc_rdpdf_alldir")]
+    private static extern short CncRdPdfAllDir(ushort handle, ref short num, ref IDBPDFADIR input, [Out] ODBPDFADIR[] output);
+    private static readonly TimeSpan FileDirectoryBudget = TimeSpan.FromMilliseconds(2000);
+
+    private void ApplyFileDirectory(List<ProgramDirectoryEntry> programs, int pathNo)
+    {
+        if (programs.Count == 0 || pathNo < 1 || pathNo > 3) return;
+        var byNumber = programs.GroupBy(p => p.Number).ToDictionary(g => g.Key, g => g.First());
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        int matched = 0, calls = 0;
+        short lastRet = Focas1.EW_OK;
+        try
+        {
+            for (short start = 0; start < 2000 && started.Elapsed < FileDirectoryBudget; start += 10)
+            {
+                var input = new IDBPDFADIR { path = $"//CNC_MEM/USER/PATH{pathNo}/", req_num = start, size_kind = 1, type = 1 };
+                var output = new ODBPDFADIR[10];
+                short num = 10;
+                calls++;
+                lastRet = CncRdPdfAllDir(_connection.Handle, ref num, ref input, output);
+                if (lastRet != Focas1.EW_OK || num <= 0) break;
+                for (int i = 0; i < num && i < output.Length; i++)
+                {
+                    var entry = output[i];
+                    if (entry.data_kind != 1 || entry.d_f == null) continue;   // 1 = file, 0 = folder
+                    int end = Array.IndexOf(entry.d_f, (byte)0);
+                    string name = Encoding.ASCII.GetString(entry.d_f, 0, end < 0 ? entry.d_f.Length : end).Trim();
+                    var digits = System.Text.RegularExpressions.Regex.Match(name, @"^O(\d{1,8})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (!digits.Success || !int.TryParse(digits.Groups[1].Value, out int number) || !byNumber.TryGetValue(number, out var program)) continue;
+                    program.Size = Math.Max(0, entry.size);
+                    try { program.ModifiedAt = new DateTime(entry.year, entry.mon, entry.day, entry.hour, entry.min, entry.sec, DateTimeKind.Unspecified); }
+                    catch (ArgumentOutOfRangeException) { program.ModifiedAt = null; }
+                    matched++;
+                }
+                if (num < 10) break;
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException)
+        {
+            _logger.LogWarning("File directory unavailable: {Type}", ex.GetType().Name);
+        }
+        _logger.LogInformation("File directory: path={Path} matched={Matched}/{Total} calls={Calls} ret={Ret} elapsed={Elapsed:F0}ms",
+            pathNo, matched, programs.Count, calls, lastRet, started.Elapsed.TotalMilliseconds);
     }
 
     private void EnrichProgramComments(List<ProgramDirectoryEntry> programs, int pathNo, Program9000ProtectionState? protection)
@@ -1646,6 +1712,17 @@ public class FocasDataReader
         var comment = ReadProgramCommentViaUpload3(programNo, 1, 200);
         _programCommentCache[(1, programNo)] = new ProgramCommentCacheEntry(comment ?? "", DateTime.UtcNow, comment == null);
         return comment;
+    }
+
+    // Dashboard product name: comment of the path's main program. Cached 30 min (5 min after a failure);
+    // a miss costs one bounded upload3 header read. O8000+ is never read (system/protected area).
+    public string? ReadMainProgramComment(int pathNo, string? programNo)
+    {
+        if (programNo == null || !int.TryParse(programNo.TrimStart('O', 'o'), out int number) || number <= 0 || number >= 8000) return null;
+        if (TryGetCachedComment((pathNo, number), DateTime.UtcNow, out var cached)) return string.IsNullOrEmpty(cached) ? null : cached;
+        var comment = ReadProgramCommentViaUpload3(number, pathNo, 200);
+        _programCommentCache[(pathNo, number)] = new ProgramCommentCacheEntry(comment ?? "", DateTime.UtcNow, comment == null);
+        return string.IsNullOrEmpty(comment) ? null : comment;
     }
 
     internal static string? ParseProgramTitleComment(string header, int programNo, bool complete = false)
@@ -2555,8 +2632,9 @@ public class ProgramDirectoryEntry
 {
     public string ProgramNo { get; set; } = "";  // "O0001"
     public int    Number    { get; set; }         // 1
-    public int    Size      { get; set; }         // bytes
+    public int    Size      { get; set; }         // bytes (CNC storage size; 0 = unknown)
     public string Comment   { get; set; } = "";
+    public DateTime? ModifiedAt { get; set; }      // CNC local time; null = unknown
 }
 
 public enum Program9000ProtectionState

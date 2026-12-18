@@ -27,6 +27,8 @@ export interface ModalGCodeInfo {
 export interface PathData {
   programNo: string;           // 프로그램 번호
   programComment?: string;    // 이 programNo에 대응하는 원본 프로그램 코멘트
+  mainProgramNo?: string;     // 메인(선택) 프로그램 — MDI/JOG/HANDLE에서도 제품 프로그램 유지
+  mainProgramComment?: string; // 메인 프로그램 코멘트 (Agent 캐시)
   blockNo: string;             // 블록 번호 (N00020 등)
   programContent: string[];    // 실행 중인 프로그램 라인들 (약 6줄)
   currentLine: number;         // 현재 실행 중인 라인 인덱스 (> 표시)

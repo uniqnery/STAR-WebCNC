@@ -300,7 +300,8 @@ public class CommandHandler
                     name        = p.ProgramNo,           // "O0001"
                     isDirectory = false,
                     size        = p.Size,
-                    modifiedAt  = DateTime.UtcNow.ToString("o"),
+                    // CNC local wall-clock time without an offset; null when the CNC did not report it.
+                    modifiedAt  = p.ModifiedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss"),
                     programNo   = p.ProgramNo,
                     comment     = p.Comment,
                     isProtected = IsProtectedProgram(p.Number, protection),
@@ -766,13 +767,33 @@ public class CommandHandler
         string type = command.Params?.GetValueOrDefault("type")?.ToString() ?? "FULL";
         string fileName = command.Params?.GetValueOrDefault("fileName")?.ToString() ?? $"{backupId}.zip";
 
+        var serverUrl = _settings.Server?.BaseUrl ?? "http://localhost:3000";
+        var uploadToken = command.Params?.GetValueOrDefault("uploadToken")?.ToString();
+        using var progressHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        progressHttp.DefaultRequestHeaders.Add("X-Backup-Upload-Token", uploadToken);
+        var progressClock = System.Diagnostics.Stopwatch.StartNew();
+        string? lastStage = null;
+        int lastPercent = -1;
+        long lastSentMs = -1000;
+        // Fire-and-forget, at most ~3 posts a second plus every stage change; the server keeps percent monotonic.
+        void SendProgress(string stage, int percent, int? done, int? total)
+        {
+            long now = progressClock.ElapsedMilliseconds;
+            if (stage == lastStage && (percent == lastPercent || now - lastSentMs < 300)) return;
+            lastStage = stage; lastPercent = percent; lastSentMs = now;
+            var body = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { stage, percent, done, total }),
+                System.Text.Encoding.UTF8, "application/json");
+            _ = progressHttp.PostAsync($"{serverUrl}/api/backup/{backupId}/progress", body)
+                .ContinueWith(task => { if (task.IsCompletedSuccessfully) task.Result.Dispose(); body.Dispose(); });
+        }
+
         try
         {
-            var (bytes, partial) = new CncBackupReader(_connection.Handle, _dataReader).Create(type, fileName);
-            var serverUrl = _settings.Server?.BaseUrl ?? "http://localhost:3000";
+            var (bytes, partial) = new CncBackupReader(_connection.Handle, _dataReader) { Progress = SendProgress }.Create(type, fileName);
+            SendProgress("서버로 전송", 96, null, null);
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             using var form = new MultipartFormDataContent();
-            http.DefaultRequestHeaders.Add("X-Backup-Upload-Token", command.Params?.GetValueOrDefault("uploadToken")?.ToString());
+            http.DefaultRequestHeaders.Add("X-Backup-Upload-Token", uploadToken);
             form.Add(new StringContent(partial ? "true" : "false"), "partial");
             form.Add(new ByteArrayContent(bytes), "file", fileName);
             using var response = await http.PostAsync($"{serverUrl}/api/backup/{backupId}/upload", form);

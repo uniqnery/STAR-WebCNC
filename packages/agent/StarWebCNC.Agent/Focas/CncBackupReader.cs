@@ -13,6 +13,46 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private bool TimeAvailable => clock.Elapsed < TimeSpan.FromSeconds(90);
 
+    /// <summary>Progress callback: stage label, percent of the CNC read (0-95), done, total. Must not throw or block.</summary>
+    public Action<string, int, int?, int?>? Progress { get; init; }
+
+    // Stage weights follow measured read time: program upload dominates, PMC/parameters are short tape reads.
+    private readonly List<(string Label, double Weight)> stages = new();
+    private int stage = -1;
+
+    private void PlanStages(string type, short maximum)
+    {
+        if (type == "SRAM") stages.Add(("SRAM", 6));
+        if (type is not ("PMC" or "SRAM"))
+        {
+            for (short path = 1; path <= maximum; path++)
+            {
+                if (type is "PROGRAM" or "FULL") stages.Add(($"PATH{path} 프로그램", 6));
+                if (type is "PCODE" or "FULL") stages.Add(($"PATH{path} P코드", 2));
+                if (type is "PARAMETER" or "FULL") stages.Add(($"PATH{path} 파라미터", 1.5));
+                if (type is "MACRO" or "FULL") stages.Add(($"PATH{path} 커스텀 변수", 1));
+            }
+        }
+        if (type is "PMC" or "FULL") stages.Add(("PMC 파라미터", 1.5));
+    }
+
+    private void Begin(string label)
+    {
+        int index = stages.FindIndex(s => s.Label == label);
+        if (index < 0) return;
+        stage = index;
+        Report(0);
+    }
+
+    private void Report(double fraction, int? done = null, int? total = null)
+    {
+        if (Progress == null || stage < 0 || stage >= stages.Count) return;
+        double all = stages.Sum(s => s.Weight);
+        double before = stages.Take(stage).Sum(s => s.Weight);
+        double value = (before + Math.Clamp(fraction, 0, 1) * stages[stage].Weight) / all * 95;
+        try { Progress(stages[stage].Label, (int)Math.Floor(value), done, total); } catch { /* progress is best-effort */ }
+    }
+
     public (byte[] Bytes, bool Partial) Create(string type, string fileName)
     {
         if (type is not ("PROGRAM" or "PCODE" or "PARAMETER" or "MACRO" or "PMC" or "SRAM" or "FULL"))
@@ -27,9 +67,10 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
         {
             if (Focas1.cnc_getpath(handle, out short original, out short maximum) != Focas1.EW_OK || maximum < 1)
                 throw new InvalidOperationException("CNC path discovery failed.");
+            PlanStages(type, maximum);
             try
             {
-                if (type == "SRAM") Sram(zip, root);
+                if (type == "SRAM") { Begin("SRAM"); Sram(zip, root); }
                 if (type is not ("PMC" or "SRAM"))
                 {
                     for (short path = 1; path <= maximum; path++)
@@ -41,13 +82,13 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
                         }
 
                         string folder = $"PATH{path}";
-                        if (type is "PROGRAM" or "FULL") Programs(zip, root, folder, path);
-                        if (type is "PCODE" or "FULL") PCode(zip, root, folder);
-                        if (type is "PARAMETER" or "FULL") NativeNc(zip, root, $"CNC_파라미터/{folder}/파라미터.txt", 2);
-                        if (type is "MACRO" or "FULL") NativeNc(zip, root, $"커스텀_변수/{folder}/커스텀_변수.txt", 4);
+                        if (type is "PROGRAM" or "FULL") { Begin($"{folder} 프로그램"); Programs(zip, root, folder, path); }
+                        if (type is "PCODE" or "FULL") { Begin($"{folder} P코드"); PCode(zip, root, folder); }
+                        if (type is "PARAMETER" or "FULL") { Begin($"{folder} 파라미터"); NativeNc(zip, root, $"CNC_파라미터/{folder}/파라미터.txt", 2); }
+                        if (type is "MACRO" or "FULL") { Begin($"{folder} 커스텀 변수"); NativeNc(zip, root, $"커스텀_변수/{folder}/커스텀_변수.txt", 4); }
                     }
                 }
-                if (type is "PMC" or "FULL") Pmc(zip, root);
+                if (type is "PMC" or "FULL") { Begin("PMC 파라미터"); Pmc(zip, root); }
             }
             finally
             {
@@ -79,8 +120,12 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
         using var csv = new StringWriter(CultureInfo.InvariantCulture);
         if (programs == null)
             omissions.Add((scope, "프로그램 목록 읽기 실패"));
+        int total = programs?.Count ?? 0, index = 0;
+        Report(0, 0, total);
         foreach (var program in programs ?? new())
         {
+            Report((double)index / Math.Max(1, total), index, total);
+            index++;
             bool protectedProgram = program.Number is >= 9000 and <= 9999 && protection != Program9000ProtectionState.Unprotected;
             string state = protectedProgram ? "보호 또는 보호 상태 확인 불가" : "읽기 실패";
             if (!protectedProgram && TimeAvailable)
@@ -98,6 +143,7 @@ internal sealed class CncBackupReader(ushort handle, FocasDataReader reader)
                 omissions.Add((scope, $"O{program.Number:D4} 시간 제한"));
             csv.WriteLine($"O{program.Number:D4},{state}");
         }
+        Report(1, total, total);
         using var list = OpenCsv(zip, root, $"{scope}/프로그램목록.csv", "프로그램번호,상태");
         list.Write(csv.ToString());
         counts.Add((scope, saved));

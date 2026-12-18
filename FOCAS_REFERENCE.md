@@ -333,6 +333,8 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 - PATH1/PATH2 프로그램 목록 조회
 - V1 목록에 없는 코멘트는 `cnc_upstart3`/`cnc_upload3` 헤더 조회로 보완한다. 대상은 O0001~O7999와, `NE9=0`(보호 해제)이 확인된 경우의 O9000~O9999다. 보호 상태이거나 확인 불가이면 O9000~O9999 헤더를 읽지 않는다.
 - 코멘트 캐시는 성공 30분·실패 5분이며 업로드·삭제 시 비운다. 목록 1회당 새 헤더 읽기는 1.5초(프로그램당 1초) 안에서만 하고, 남은 항목은 다음 조회에서 이어서 채운다. `ListPrograms timing`, `Program comments` 로그로 소요 시간과 읽기·실패·이월 건수를 확인한다.
+- 크기·수정일은 파일 단위 목록 `cnc_rdpdf_alldir`(경로 `//CNC_MEM/USER/PATHn/`, 10개씩, `size_kind=1`, `type=1`)로 채운다. 2026-12-18 MC-001(0i-F)·MC-003(32i-B)에서 읽기 전용 시험 시 10개당 20~70ms로 정상, 블로킹 없음. `type=0`은 크기·코멘트가 비어 오므로 쓰지 않는다. 목록 1회당 2초 안에서만 읽고, 실패하면 크기·수정일만 "--"로 둔다(`File directory` 로그). 수정일은 CNC 현지 시각(오프셋 없음)으로 보낸다.
+- 대시보드 프로그램명은 `cnc_rdprgnum`의 `mdata`(메인 프로그램)를 `mainProgramNo`로, 그 코멘트를 `mainProgramComment`로 보낸다(경로별, 같은 코멘트 캐시, 새 읽기 200ms 제한, O8000 이상 제외). MDI 모드에서 `data`는 O0000이 되므로 `programNo`만으로는 제품명을 찾지 못한다(2026-12-18 MC-001 MDI에서 data=O0000, mdata=O1008 확인).
 - 비축 파라미터 `3202#4(NE9)`를 `cnc_rdparam(handle, 3202, 0, 8, ...)`으로 읽어 O9000~O9999 보호 상태를 판정
 - `NE9=1`이면 O9000~O9999를 목록에서 숨기지 않고 `isProtected=true`로 반환하며, 파라미터 읽기 실패도 안전상 보호 상태로 취급
 - 프로그램 번호 search
@@ -342,7 +344,7 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 주의:
 
 - PATH2 작업 후 path 1 복귀를 빠뜨리지 않는다.
-- V2/V3 디렉터리 API는 일부 실장비에서 블로킹되므로 코멘트 조회에 사용하지 않는다.
+- V2/V3 디렉터리 API(`cnc_rdprogdir2/3`)는 일부 실장비에서 블로킹되므로 코멘트·크기 조회에 사용하지 않는다. 파일 단위 `cnc_rdpdf_alldir`은 별개 API다.
 - HOLD/run 상태에서는 `cnc_search`/`cnc_rewind`가 EW_OK를 반환해도 실제 적용되지 않을 수 있으므로 상태 확인이 필요하다.
 - O9000~O9999 보호 상태에서는 CNC 대상 `SEARCH_PROGRAM`, 업로드, 다운로드와 백업 추출을 Agent에서 최종 차단한다. PC 공용·DNC 저장소의 파일 관리는 이 파라미터의 적용 대상이 아니다.
 - `3202#4` 비트 방향과 `axis=0` 읽기 성공 여부는 CNC 시리즈별 실기기에서 화면 보호 상태와 대조한다.

@@ -1,7 +1,7 @@
 // Transfer Page - 2분할 파일 전송 + 백업 (v2)
 
 import { uploadShareBatch, type ShareUploadResult } from '../lib/shareUploadBatch';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMachineStore, useProgramTransferConfig } from '../stores/machineStore';
 import { useAuthStore } from '../stores/authStore';
 import { useFileStore } from '../stores/fileStore';
@@ -26,6 +26,21 @@ interface BackupRecord {
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
   createdAt: string;
   createdBy: string;
+  machineName?: string;
+  errorMessage?: string;
+  /** 보관 기한 (null = 호기·유형별 최근 보관분 또는 진행 중) */
+  expiresAt?: string | null;
+  kept?: boolean;
+  /** 같은 호기·유형의 최근 완료 백업 소요 시간 (진행 중일 때만) */
+  expectedMs?: number | null;
+  progress?: BackupLiveProgress;
+}
+
+interface BackupLiveProgress {
+  percent: number;
+  stage: string;
+  done?: number;
+  total?: number;
 }
 
 export function Transfer({ activeTab = 'transfer' }: { activeTab?: TransferTab }) {
@@ -848,45 +863,55 @@ function TransferSection({ machineId, canTransfer }: { machineId: string; canTra
 // 백업 섹션 (기존 로직 유지)
 // ============================================================
 function BackupSection({ machineId, canTransfer }: { machineId: string; canTransfer: boolean }) {
+  const machines = useMachineStore((state) => state.machines);
+  const machineKey = machines.map((m) => `${m.machineId}\u0000${m.name}`).join('\u0001');
+  const machineOptions = useMemo(
+    () => machineKey ? machineKey.split('\u0001').map((row) => { const [id, name] = row.split('\u0000'); return { id, name }; }) : [],
+    [machineKey],
+  );
+  const [filter, setFilter] = useState('');
   const [backups, setBackups] = useState<BackupRecord[]>([]);
+  const [retention, setRetention] = useState<{ days: number; keepLatest: number }>({ days: 30, keepLatest: 3 });
+  const [live, setLive] = useState<Record<string, BackupLiveProgress>>({});
   const [backupType, setBackupType] = useState<BackupRecord['type']>('FULL');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const loadBackups = useCallback(async () => {
-    if (!machineId) return;
-    setIsLoading(true);
     try {
-      const response = await backupApi.getHistory(machineId);
+      const response = await backupApi.getAll(filter || undefined);
       if (response.success && response.data) {
-        const d = response.data as { items?: BackupRecord[] } | BackupRecord[];
-        setBackups(Array.isArray(d) ? d : (d as { items?: BackupRecord[] }).items ?? []);
+        const d = response.data as { items?: BackupRecord[]; retentionDays?: number; keepLatest?: number };
+        setBackups(d.items ?? []);
+        if (d.retentionDays && d.keepLatest) setRetention({ days: d.retentionDays, keepLatest: d.keepLatest });
       }
     } catch (err) {
       console.error('Failed to load backups:', err);
-    } finally {
-      setIsLoading(false);
     }
-  }, [machineId]);
+  }, [filter]);
 
   useEffect(() => {
-    loadBackups();
+    void loadBackups();
   }, [loadBackups]);
 
-  // WS: backup_completed / backup_failed 이벤트 수신 시 이력 갱신
+  // WS: 진행률은 화면 상태만 갱신, 완료/실패는 이력 재조회
   const loadBackupsRef = useRef(loadBackups);
   loadBackupsRef.current = loadBackups;
-  const setErrorRef = useRef(setError);
-  setErrorRef.current = setError;
   useEffect(() => {
     return wsClient.onMessage((msg) => {
-      if (msg.type === 'backup_completed' || msg.type === 'backup_failed') {
-        void loadBackupsRef.current();
+      if (msg.type === 'backup_progress') {
+        const p = msg.payload as ({ backupId?: string } & BackupLiveProgress) | undefined;
+        if (p?.backupId) {
+          const { backupId, ...progress } = p;
+          setLive((current) => ({ ...current, [backupId]: progress }));
+        }
       }
-      if (msg.type === 'backup_failed') {
-        const p = msg.payload as { errorMessage?: string; errorCode?: string } | undefined;
-        setErrorRef.current(p?.errorMessage || p?.errorCode || '백업 처리 중 오류가 발생했습니다');
+      if (msg.type === 'backup_completed' || msg.type === 'backup_failed') {
+        const p = msg.payload as { backupId?: string; errorMessage?: string; errorCode?: string } | undefined;
+        if (p?.backupId) setLive(({ [p.backupId!]: _done, ...rest }) => rest);
+        void loadBackupsRef.current();
+        if (msg.type === 'backup_failed') setError(p?.errorMessage || p?.errorCode || '백업 처리 중 오류가 발생했습니다');
       }
     });
   }, []);
@@ -899,8 +924,8 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
     try {
       const response = await backupApi.create(machineId, backupType);
       if (response.success) {
-        setSuccess('백업 시작됨');
-        loadBackups();
+        setSuccess(`${machineId} 백업 시작됨`);
+        void loadBackups();
       } else {
         setError(response.error?.message || '백업 실패');
       }
@@ -923,7 +948,8 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
         a.click();
         URL.revokeObjectURL(url);
       } else {
-        setError('백업 파일을 찾을 수 없습니다 (서버 재시작 후 이력이 초기화되었을 수 있습니다)');
+        setError('백업 파일을 찾을 수 없습니다 (보관 기한이 지나 삭제되었을 수 있습니다)');
+        void loadBackups();
       }
     } catch {
       setError('백업 다운로드 실패');
@@ -943,7 +969,7 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
       {/* Create Backup */}
       <div className="bg-white rounded-lg shadow p-6">
         <h2 className="text-lg font-semibold text-slate-900 mb-4">
-          새 백업 생성
+          새 백업 생성 {machineId && <span className="ml-1 text-sm font-normal text-slate-600">· {machineId}</span>}
         </h2>
         <div className="flex flex-wrap items-end gap-4">
           <div>
@@ -967,76 +993,121 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
           </div>
           <button
             onClick={handleBackup}
-            disabled={!canTransfer || isLoading}
+            disabled={!canTransfer || isLoading || !machineId}
             className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed"
           >
-            {isLoading ? '백업 중...' : '백업 시작'}
+            {isLoading ? '요청 중...' : '백업 시작'}
           </button>
         </div>
       </div>
 
-      {/* Backup History */}
+      {/* Backup History (all machines) */}
       <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-slate-900 mb-4">
-          백업 이력
-        </h2>
-        <table className="w-full">
-          <thead className="bg-slate-100">
-            <tr>
-              <th className="px-4 py-2 text-left text-xs font-medium text-slate-600 uppercase">유형</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-slate-600 uppercase">파일명</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-slate-600 uppercase">크기</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-slate-600 uppercase">생성일</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-slate-600 uppercase">생성자</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-slate-600 uppercase">작업</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-600">
-            {backups.length === 0 ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">백업 이력</h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              생성 후 {retention.days}일 보관 · 호기·유형별 최근 {retention.keepLatest}개는 기한 없이 보관
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            호기
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="px-2 py-1.5 border border-slate-300 rounded-lg bg-slate-100 text-slate-900"
+            >
+              <option value="">전체</option>
+              {machineOptions.map((m) => (
+                <option key={m.id} value={m.id}>{m.name ? `${m.name} (${m.id})` : m.id}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-slate-100">
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  백업 이력이 없습니다
-                </td>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">호기</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">유형</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">파일명</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">크기 / 진행</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">생성일</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">보관 기한</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">생성자</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-slate-600">작업</th>
               </tr>
-            ) : (
-              backups.map((backup) => (
-                <tr key={backup.id} className="hover:bg-slate-100">
-                  <td className="px-4 py-2">
-                    <BackupTypeBadge type={backup.type} />
-                  </td>
-                  <td className="px-4 py-2 font-mono text-sm text-slate-900">
-                    {backup.fileName}
-                  </td>
-                  <td className="px-4 py-2 text-sm text-slate-600">
-                    {backup.status === 'PARTIAL' ? '부분 완료 · ' + formatFileSize(backup.fileSize) : backup.status === 'COMPLETED' ? formatFileSize(backup.fileSize) : (
-                      <BackupProgressStatus status={backup.status} />
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-sm text-slate-600">
-                    {new Date(backup.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-2 text-sm text-slate-600">
-                    {backup.createdBy}
-                  </td>
-                  <td className="px-4 py-2">
-                    {['COMPLETED', 'PARTIAL'].includes(backup.status) ? (
-                      <button
-                        onClick={() => handleBackupDownload(backup.id, backup.fileName)}
-                        className="text-blue-700 hover:text-blue-300 text-sm"
-                      >
-                        다운로드
-                      </button>
-                    ) : (
-                      <span className="text-gray-600 text-sm">—</span>
-                    )}
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {backups.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
+                    백업 이력이 없습니다
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                backups.map((backup) => (
+                  <tr key={backup.id} className="hover:bg-slate-50">
+                    <td className="px-3 py-2 text-sm text-slate-900 whitespace-nowrap">
+                      <div className="font-medium">{backup.machineName ?? backup.machineId}</div>
+                      {backup.machineName && <div className="text-xs text-slate-500">{backup.machineId}</div>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <BackupTypeBadge type={backup.type} />
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs text-slate-900 break-all">
+                      {backup.fileName}
+                    </td>
+                    <td className="px-3 py-2 text-sm text-slate-600 whitespace-nowrap">
+                      {backup.status === 'PARTIAL' ? '부분 완료 · ' + formatFileSize(backup.fileSize) : backup.status === 'COMPLETED' ? formatFileSize(backup.fileSize) : (
+                        <BackupProgressStatus backup={backup} live={live[backup.id]} />
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-sm text-slate-600 whitespace-nowrap">
+                      {new Date(backup.createdAt).toLocaleString()}
+                    </td>
+                    <td className="px-3 py-2 text-sm whitespace-nowrap">
+                      <RetentionCell backup={backup} keepLatest={retention.keepLatest} />
+                    </td>
+                    <td className="px-3 py-2 text-sm text-slate-600">
+                      {backup.createdBy}
+                    </td>
+                    <td className="px-3 py-2">
+                      {['COMPLETED', 'PARTIAL'].includes(backup.status) ? (
+                        <button
+                          onClick={() => handleBackupDownload(backup.id, backup.fileName)}
+                          className="text-blue-700 hover:text-blue-500 text-sm"
+                        >
+                          다운로드
+                        </button>
+                      ) : (
+                        <span className="text-gray-600 text-sm">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
+  );
+}
+
+function RetentionCell({ backup, keepLatest }: { backup: BackupRecord; keepLatest: number }) {
+  if (backup.status === 'PENDING' || backup.status === 'IN_PROGRESS') return <span className="text-slate-500">—</span>;
+  if (backup.kept) {
+    return <span className="text-emerald-700" title={`호기·유형별 최근 ${keepLatest}개는 기한 없이 보관됩니다. 새 백업이 생기면 생성일 기준 기한이 적용됩니다.`}>보관 유지</span>;
+  }
+  if (!backup.expiresAt) return <span className="text-slate-500">—</span>;
+  const expires = new Date(backup.expiresAt);
+  const daysLeft = Math.ceil((expires.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+  const date = `${expires.getFullYear()}-${String(expires.getMonth() + 1).padStart(2, '0')}-${String(expires.getDate()).padStart(2, '0')}`;
+  return (
+    <span className={daysLeft <= 7 ? 'text-amber-800' : 'text-slate-600'} title={expires.toLocaleString()}>
+      ~{date}{daysLeft <= 7 && <span className="ml-1 text-xs">({Math.max(0, daysLeft)}일 남음)</span>}
+    </span>
   );
 }
 
@@ -1055,19 +1126,51 @@ function BackupTypeBadge({ type }: { type: string }) {
   );
 }
 
-function BackupProgressStatus({ status }: { status: BackupRecord['status'] }) {
-  if (status === 'FAILED') {
-    return <span className="text-xs text-red-700">실패</span>;
+// Real progress from the Agent (stage weights by read time) plus a slow fill between reports, paced by the
+// median duration of earlier backups of the same machine and type. The bar never runs more than a few points
+// ahead of the reported progress, never moves backwards, and only the list refresh after completion ends it.
+function BackupProgressStatus({ backup, live }: { backup: BackupRecord; live?: BackupLiveProgress }) {
+  const progress = live ?? backup.progress;
+  const actual = Math.min(99, Math.max(0, progress?.percent ?? 0));
+  const startedAt = new Date(backup.createdAt).getTime();
+  const expectedMs = backup.expectedMs ?? null;
+  const [shown, setShown] = useState(actual);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (backup.status === 'FAILED') return;
+    const timer = window.setInterval(() => {
+      const at = Date.now();
+      setNow(at);
+      setShown((previous) => {
+        const ceiling = Math.min(97, actual + 6);
+        const estimate = expectedMs ? ((at - startedAt) / expectedMs) * 100 : ceiling;
+        const goal = Math.max(actual, Math.min(ceiling, estimate));
+        return Math.max(previous, actual, previous + (goal - previous) * 0.08);
+      });
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [actual, expectedMs, startedAt, backup.status]);
+
+  if (backup.status === 'FAILED') {
+    return <span className="text-xs text-red-700" title={backup.errorMessage}>실패{backup.errorMessage ? ` · ${backup.errorMessage}` : ''}</span>;
   }
 
+  const percent = Math.floor(Math.max(shown, actual));
+  const stage = progress?.stage
+    ? `${progress.stage}${progress.total ? ` ${progress.done ?? 0}/${progress.total}` : ''}`
+    : 'Agent 응답 대기';
+  const remainingMs = expectedMs ? expectedMs - (now - startedAt) : null;
+  const remaining = remainingMs == null ? '' : remainingMs > 1500 ? ` · 약 ${Math.ceil(remainingMs / 1000)}초 남음` : ' · 마무리 중';
+
   return (
-    <div className="min-w-[7rem] max-w-[10rem]">
-      <div className="flex items-center justify-between text-[11px] text-amber-800 mb-1">
-        <span>처리 중</span>
-        <span>{status}</span>
+    <div className="min-w-[11rem] max-w-[15rem]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-amber-800 mb-1">
+        <span className="truncate" title={stage}>{stage}{remaining}</span>
+        <span className="tabular-nums">{percent}%</span>
       </div>
       <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-        <div className="h-full w-2/3 rounded-full bg-yellow-500 animate-pulse" />
+        <div className="h-full rounded-full bg-yellow-500 transition-[width] duration-300 ease-linear" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

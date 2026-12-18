@@ -375,6 +375,13 @@ export const backupApi = {
   getHistory: (machineId: string, page = 1, limit = 20) =>
     api.get(`/api/backup/${machineId}?page=${page}&limit=${limit}`),
 
+  /** 전 호기 통합 이력 (machineId를 주면 해당 호기만) */
+  getAll: (machineId?: string, page = 1, limit = 200) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (machineId) params.set('machineId', machineId);
+    return api.get(`/api/backup?${params.toString()}`);
+  },
+
   create: (machineId: string, type: 'PARAMETER' | 'PROGRAM' | 'PCODE' | 'MACRO' | 'PMC' | 'FULL' | 'SRAM') =>
     api.post(`/api/backup/${machineId}`, { type }),
 

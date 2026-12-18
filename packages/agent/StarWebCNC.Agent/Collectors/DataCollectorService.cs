@@ -380,6 +380,8 @@ public class DataCollectorService : BackgroundService
             path2 = _dataReader.ReadPathData(2, _coordinateDecimalPlaces, maxAxes, out _, cacheDetails, refreshSub);
             if (refreshSub) _lastSubPathDetails = subStarted;
         }
+        if (path1 != null) path1.MainProgramComment = _dataReader.ReadMainProgramComment(1, path1.MainProgramNo);
+        if (path2 != null) path2.MainProgramComment = _dataReader.ReadMainProgramComment(2, path2.MainProgramNo);
         var pathsFinished = Stopwatch.GetTimestamp();
 
         if (refreshCounts && template != null)

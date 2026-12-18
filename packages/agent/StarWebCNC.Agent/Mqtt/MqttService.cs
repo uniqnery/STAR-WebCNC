@@ -379,6 +379,11 @@ public class PathData
 {
     [JsonProperty("programNo")]
     public string ProgramNo { get; set; } = string.Empty;
+    // Main (selected) program: stays the product program in MDI/JOG/HANDLE, where programNo is the MDI program.
+    [JsonProperty("mainProgramNo", NullValueHandling = NullValueHandling.Ignore)]
+    public string? MainProgramNo { get; set; }
+    [JsonProperty("mainProgramComment", NullValueHandling = NullValueHandling.Ignore)]
+    public string? MainProgramComment { get; set; }
     [JsonProperty("blockNo")]
     public string BlockNo { get; set; } = string.Empty;
     [JsonProperty("programContent")]

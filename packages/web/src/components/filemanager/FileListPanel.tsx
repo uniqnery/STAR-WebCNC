@@ -27,26 +27,28 @@ interface FileListPanelProps {
   pathComment?: string;
   headerSlot?: ReactNode;
   className?: string;
-  /** CNC 모드: 크기/수정일 대신 코멘트 컬럼 표시 */
+  /** 프로그램 번호 옆에 코멘트 표시 (크기/수정일 컬럼은 항상 표시) */
   showComment?: boolean;
   /** 코멘트 표시 시 프로그램 번호 대신 실제 파일명 표시 */
   showActualFileName?: boolean;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes === 0) return '--';
+function formatFileSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '--';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatDate(iso: string): string {
+// CNC dates arrive as CNC local time without an offset; both parse as local wall-clock time.
+// Other years show the date only, so old system programs stay readable in the narrow column.
+function formatDate(iso?: string | null): string {
+  if (!iso) return '--';
   const d = new Date(iso);
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const h = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${m}/${day} ${h}:${min}`;
+  if (Number.isNaN(d.getTime())) return '--';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  if (d.getFullYear() !== new Date().getFullYear()) return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function FileListPanel({
@@ -172,9 +174,7 @@ export function FileListPanel({
 
       {/* 테이블 헤더 */}
       <div className={`grid ${
-        showComment
-          ? selectable ? 'grid-cols-[32px_1fr]' : 'grid-cols-[1fr]'
-          : selectable ? 'grid-cols-[32px_1fr_64px_80px]' : 'grid-cols-[1fr_64px_80px]'
+        selectable ? 'grid-cols-[32px_1fr_64px_92px]' : 'grid-cols-[1fr_64px_92px]'
       } px-3 py-1.5 bg-white text-xs font-medium text-slate-600 border-b border-slate-200 flex-shrink-0`}>
         {selectable && (
           <div className="flex items-center">
@@ -187,10 +187,8 @@ export function FileListPanel({
           </div>
         )}
         <div>{showComment ? '프로그램 번호 / 코멘트' : '프로그램 번호'}</div>
-        {!showComment && <>
-              <div className="text-right">크기</div>
-              <div className="text-right">수정일</div>
-            </>}
+        <div className="text-right">크기</div>
+        <div className="text-right">수정일</div>
       </div>
 
       {/* 파일 목록 - 남은 공간 전체 사용 + 스크롤 */}
@@ -217,9 +215,7 @@ export function FileListPanel({
               <div
                 key={file.name}
                 className={`grid ${
-                  showComment
-                    ? selectable ? 'grid-cols-[32px_1fr]' : 'grid-cols-[1fr]'
-                    : selectable ? 'grid-cols-[32px_1fr_64px_80px]' : 'grid-cols-[1fr_64px_80px]'
+                  selectable ? 'grid-cols-[32px_1fr_64px_92px]' : 'grid-cols-[1fr_64px_92px]'
                 } px-3 text-sm border-b border-slate-200 transition-colors items-center select-none max-lg:[--file-row-height:22px] ${
                   isProtected ? 'cursor-not-allowed bg-slate-50' : isSelected ? 'cursor-pointer bg-blue-50' : 'cursor-pointer hover:bg-slate-50'
                 }`}
@@ -255,14 +251,12 @@ export function FileListPanel({
                     )}
                   </span>
                 </div>
-                {!showComment && <>
-                      <div className="text-right text-slate-600">
-                        {formatFileSize(file.size)}
-                      </div>
-                      <div className="text-right text-slate-600 text-xs">
-                        {formatDate(file.modifiedAt)}
-                      </div>
-                    </>}
+                <div className="text-right text-slate-600 text-xs whitespace-nowrap">
+                  {formatFileSize(file.size)}
+                </div>
+                <div className="text-right text-slate-600 text-xs whitespace-nowrap" title={file.modifiedAt ? new Date(file.modifiedAt).toLocaleString() : undefined}>
+                  {formatDate(file.modifiedAt)}
+                </div>
               </div>
             );
           })
