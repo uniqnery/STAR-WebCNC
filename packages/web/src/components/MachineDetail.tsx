@@ -133,6 +133,7 @@ export function MachineDetail({ machineId, production, onClose }: {
   const online = machine.realtime?.status === 'online' || Boolean(live);
   const telemetry = online ? live ?? machine.realtime?.telemetry : undefined;
   const status = getStatusFromTelemetry(telemetry, online);
+  const messages = telemetry?.operatorMessages ?? [];
   const programs = dashboardPrograms(telemetry);
   const main = programs[0]?.number;
   const latest = data?.latest?.find(row => row.machineCode === machineId);
@@ -184,11 +185,14 @@ export function MachineDetail({ machineId, production, onClose }: {
         {error && <p role="status" className="text-xs text-amber-700">가동 이력 갱신에 실패했습니다.</p>}
         <section className="rounded-lg border border-slate-200 bg-white p-3">
           <h3 className="font-semibold">현재 알람</h3>
-          {alarms.length ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm">
+          {alarms.length || messages.length ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm">
             {alarms.map(alarm => <li key={alarm.id} className="rounded bg-red-50 p-2 text-red-700">
               <b>{alarm.alarmNo}</b> {alarm.alarmMsg}<br /><span className="text-xs">{timestamp(alarm.occurredAt)}</span>
             </li>)}
-          </ul> : <p className="mt-1 text-sm text-slate-600">{!online || telemetry?.alarmActive ? '알람 상세 확인 불가' : '활성 알람 없음'}</p>}
+            {messages.map(message => <li key={`${message.msgType}-${message.number}-${message.message}`} className="rounded bg-amber-50 p-2 text-amber-800">
+              <b>MSG{message.number > 0 ? ` ${message.number}` : ''}</b> {message.message}
+            </li>)}
+          </ul> :<p className="mt-1 text-sm text-slate-600">{!online || telemetry?.alarmActive ? '알람 상세 확인 불가' : '활성 알람 없음'}</p>}
         </section>
         <details className="rounded-lg border border-slate-200 bg-white p-3">
           <summary className="cursor-pointer font-semibold">장비 정보</summary>

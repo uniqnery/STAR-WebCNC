@@ -1431,3 +1431,4 @@ curl http://localhost:3000/api/diagnostics \
 - 검증: 웹·서버 tsc, 서버 테스트 105개 파일 통과(실패 3건은 output/build-gate-check-20261204223312 옛 사본). Agent 빌드 오류 0. 실기: MC-001 "2050 SETTING MODE", MC-003 "2083 COOLANT 1 SWITCH IS OFF" 읽기, Redis 텔레메트리에 operatorMessages 확인. MC-002는 오프라인이라 미확인. #3006 매크로 대기 중 동작은 미실측.
 - 첫 배포에서 MC-001(0i-F)이 빈 슬롯의 남은 바이트를 메시지로 읽는 문제가 있어 곧바로 수정·재배포했다. 그 사이(약 1분) 카운터 이력에 수량 0인 message_changed가 몇 건 남았을 수 있다. 앞으로도 메시지가 바뀔 때마다 수량 0인 message_changed가 기록된다(생산 수량 영향 없음).
 - 적용: Agent DLL 교체(staff-agents.cjs stop → 복사 → windows-startup 재기동), API 재시작, 5180 진입 index-BlEGvDAW.js. 직전 StarWebCNC.Agent.dll/pdb와 index.html은 output/staff-development/20261206164908/rollback-agent-opmsg-20261218.
+- 같은 날 추가: 대시보드 장비 상세보기 "현재 알람" 칸에도 CNC 운영자 메시지를 알람 아래 주황 줄 `MSG <번호> <문구>`로 표시(오프라인이면 표시 안 함). 웹만 변경, 5180 진입 index-XWJFGYdY.js. 직전 index.html은 output/staff-development/20261206164908/rollback-detail-msg-20261218.
