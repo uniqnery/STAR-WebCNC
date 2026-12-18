@@ -137,7 +137,8 @@ public sealed class OperatorMessageReader : IDisposable
             if (number == -1 || length <= 0) continue;
             int bytes = Math.Min(length, textLength), end = Array.IndexOf(buffer, (byte)0, at + 6, bytes);
             if (end >= 0) bytes = end - (at + 6);
-            var text = TextEncoding.Value.GetString(buffer, at + 6, bytes).TrimEnd(' ');
+            // Control characters never belong in a CNC message; the server's JSON store also rejects NUL.
+            var text = new string(TextEncoding.Value.GetString(buffer, at + 6, bytes).Where(c => !char.IsControl(c)).ToArray()).Trim();
             if (text.Length == 0) continue;
             list.Add(new OperatorMsgData { Number = number, MsgType = type, Message = text });
         }

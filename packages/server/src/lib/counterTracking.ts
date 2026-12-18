@@ -5,9 +5,11 @@ import { normalizeProgram, recordProduction } from './productionTracking';
 
 const count = z.number().int().min(0).max(2147483647).nullable().default(null);
 const text = z.string().max(500).nullable().optional();
+// PostgreSQL JSON cannot hold NUL; a garbled CNC read must not block the agent's ordered delivery.
+const messages = z.string().max(16000).transform(value => value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')).nullable().optional();
 const sample = z.object({ at: z.string().datetime(), sessionId: z.string().uuid(), programNo: text, executingProgramNo: text,
   programComment: text, schedulerRowId: text, schedulerComment: text, programSha256: text,
-  counterSource: z.string().max(500), count, preset: count, operatorMessages: z.string().max(16000).nullable().optional(),
+  counterSource: z.string().max(500), count, preset: count, operatorMessages: messages,
   state: z.enum(['running', 'idle', 'alarm_stop', 'unknown']), green: z.boolean().nullable().default(null), red: z.boolean().nullable().default(null) });
 export const counterEventSchema = z.object({ eventId: z.string().uuid(), machineId: z.string().regex(/^MC-\d+$/), runId: z.string().uuid(),
   sequence: z.number().int().positive().safe(), current: sample, previous: sample.nullable().default(null), counterBefore: sample.nullable().default(null),

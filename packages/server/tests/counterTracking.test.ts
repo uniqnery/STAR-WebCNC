@@ -20,5 +20,10 @@ describe('counter evidence classification',()=>{
  it('holds positive quantity when the production identity changed',()=>expect(classifyCounter(event({current:{...before,programNo:'O1002',count:105}}))).toMatchObject({quality:'review',quantity:5}));
  it('does not split production on executing subprogram changes',()=>expect(classifyCounter(event({current:{...before,count:101,executingProgramNo:'O9999'}}))).toMatchObject({quantity:1,quality:'confirmed'}));
  it('does not compare different counter addresses',()=>expect(classifyCounter(event({current:{...before,count:500,counterSource:'path1:pcode:10001'}}))).toMatchObject({kind:'source_changed',quantity:0}));
+ it('strips NUL and control characters from operator messages but keeps line breaks',()=>{
+   const parsed=event({current:{...before,operatorMessages:'[0/2050] SETTING MODE\n[2/-1] q\u0000x\u0010y'},previous:{...before,operatorMessages:'a\u0000'}});
+   expect(parsed.current.operatorMessages).toBe('[0/2050] SETTING MODE\n[2/-1] qxy');
+   expect(parsed.previous?.operatorMessages).toBe('a');
+ });
  it('does not turn a failed read into a reset',()=>expect(classifyCounter(event({current:{...before,count:null}}))).toMatchObject({kind:'count_unavailable',quantity:0}));
 });

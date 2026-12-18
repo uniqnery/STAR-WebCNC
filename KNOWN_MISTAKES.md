@@ -261,6 +261,17 @@
 
 ---
 
+## [M-24] CNC에서 읽은 글자에 NUL이 섞여 카운터 이력 전달이 통째로 막힘
+
+**증상**: 2026-12-18 1호기 생산 카운터 이력이 09:59부터 서버에 들어오지 않음. Agent `counter-journal/MC-001/state.json`에 미전달 306건이 쌓임. 화면 동작·명령은 정상이라 눈에 띄지 않음.
+**원인**: 첫 운영자 메시지 배포 때 빈 슬롯의 남은 바이트(`\u0000` 포함)를 메시지로 읽었고, 그 문구가 카운터 이력에 담김. PostgreSQL JSON은 NUL을 저장하지 못해 서버 저장이 계속 실패 → ack 없음 → Agent가 순서대로 20건씩 재전송하므로 뒤의 정상 이력까지 모두 막힘.
+**재발 방지**:
+- 서버 `counterTracking.ts`가 operatorMessages에서 NUL·제어 문자를 지우고 저장(줄바꿈 유지). Agent `OperatorMessageReader`도 제어 문자를 버린다.
+- CNC·외부에서 읽은 문자열을 DB JSON에 넣는 새 필드는 같은 정리를 거친다.
+- Agent 배포 뒤에는 화면만 보지 말고 `production_counter_events`의 호기별 최근 시각과 각 Agent `state.json`의 Pending 개수를 확인한다.
+
+---
+
 ## 체크리스트 (코드 작업 전)
 
 - [ ] FOCAS thread 내에서 `await` 사용 여부 확인
