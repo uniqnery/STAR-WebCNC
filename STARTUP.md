@@ -1441,3 +1441,8 @@ curl http://localhost:3000/api/diagnostics \
 - 서버(routes/templates.ts): POST/DELETE /api/templates/:id/photo(HQ_ENGINEER, 감사 로그 template.photo_upload/photo_delete), GET은 로그인 없이(img 태그용, 사진만 응답). 파일 내용으로 JPG·PNG·WebP만 허용, 10MB 제한. 저장 위치 DATA_DIR/template-photos/<템플릿 UUID>.<확장자>(개발: packages/server/data, 설치본: 데이터 폴더 files). 템플릿당 한 장. DB 변경 없음.
 - 휴대폰·태블릿 상세보기는 여전히 사진을 보여주지 않는다(PC 전용, 이번에 변경 안 함).
 - 검증: 서버 tsc·사진 API 테스트 7개, 루트 기준 서버 테스트 106개 파일 통과(실패 3건은 output 옛 사본). API 재시작 후 GET 404(사진 없음)/POST·DELETE 401(미인증), 5180 경유 접근 확인. 5180 진입 index-DVpKgwn0.js. 직전 index.html은 output/staff-development/20261206164908/rollback-template-photo-20261218. 실제 업로드는 사용자 확인 대기.
+
+### 2026-12-18 Docker 대시보드 창이 자꾸 뜨던 문제
+- 원인: tools/windows-startup.cjs가 15초마다 `docker info`(20초 제한)로 Docker를 확인하고, 한 번만 실패해도 Docker Desktop.exe를 실행했다. Docker 엔진이 이미 돌고 있으면 Docker Desktop.exe는 대시보드 창만 띄운다(docker.log "backend already running, signaling show-dashboard"). PC가 바쁠 때 잠깐 응답이 늦은 것뿐이고 컨테이너는 42시간 재시작 없이 계속 돌고 있었다. 12/17 20:46·22:14·22:59, 12/18 10:12·12:26(KST)에 떴다.
+- 수정: 3번 연속 실패하고 Docker 엔진 프로세스(com.docker.backend.exe)도 없을 때만 Docker Desktop을 실행한다. 실패 횟수는 status.json의 failures로 남는다.
+- 적용 중 주의(실수): 감시 프로그램(node windows-startup.cjs)만 종료하면 될 줄 알았지만, 예약 작업(Star-WebCNC-Startup-D7B492112D)이 끝나면서 그 아래 API·웹(5180)·staff-agents·Agent 3대도 함께 종료됐다. Start-ScheduledTask 후 새 감시 프로그램이 약 50초 만에 모두 다시 띄웠고(12:51:55 ready), Agent CNC 연결·카운터 이력 전달(미전달 0~1건) 정상을 확인했다. 앞으로 감시 프로그램을 재시작하면 전체가 약 1분 끊긴다는 전제로 사용자 승인을 받는다.

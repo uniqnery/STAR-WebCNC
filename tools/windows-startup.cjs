@@ -110,11 +110,25 @@ async function agentState() {
   return JSON.parse(await command(powershell, ['-NoProfile', '-NonInteractive', '-Command', script]));
 }
 
+// A busy PC can make one `docker info` miss its timeout. Launching Docker Desktop while its engine runs
+// only pops up the dashboard, so it is started only after repeated failures with no engine process.
+const DOCKER_FAILURES_BEFORE_START = 3;
+let dockerFailures = 0;
+async function dockerEngineRunning() {
+  try {
+    const list = await command(path.join(windows, 'System32', 'tasklist.exe'), ['/FI', 'IMAGENAME eq com.docker.backend.exe', '/NH', '/FO', 'CSV']);
+    return /"com\.docker\.backend\.exe"/i.test(list);
+  } catch { return false; }
+}
+
 async function cycle(env) {
-  try { await command(dockerCli, ['info', '--format', '{{.ServerVersion}}']); }
+  try { await command(dockerCli, ['info', '--format', '{{.ServerVersion}}']); dockerFailures = 0; }
   catch {
-    launch('docker', dockerDesktop, [], path.dirname(dockerDesktop), process.env, 120000);
-    return { stage: 'waiting', component: 'docker' };
+    dockerFailures++;
+    if (dockerFailures >= DOCKER_FAILURES_BEFORE_START && !await dockerEngineRunning()) {
+      launch('docker', dockerDesktop, [], path.dirname(dockerDesktop), process.env, 120000);
+    }
+    return { stage: 'waiting', component: 'docker', failures: dockerFailures };
   }
 
   for (const [service, port] of [['database', 17401], ['redis', 17402], ['mqtt', 17403]]) {
