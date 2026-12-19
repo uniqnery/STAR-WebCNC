@@ -1,7 +1,7 @@
 // Settings Page - 시스템 설정
 
 import { useState, useCallback, useEffect } from 'react';
-import { useAuthStore } from '../stores/authStore';
+import { canManageUsers, useAuthStore } from '../stores/authStore';
 import { CONTROL_LOCK_DURATION_OPTIONS } from '../stores/machineStore';
 import { diagnosticsApi, DiagnosticsData, AgentDiagStatus, settingsApi, notificationApi } from '../lib/api';
 import type { WindowsStartupStatus } from '../lib/api';
@@ -179,7 +179,7 @@ export function Settings() {
         )}
       </div>
 
-      {isAdmin && <UserManagement />}
+      {canManageUsers(user) && <UserManagement />}
 
       {/* 푸시 알림 */}
       <PushNotificationSection />

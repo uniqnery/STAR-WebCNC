@@ -43,6 +43,7 @@ import machines from '../src/routes/machines';
 import templates from '../src/routes/templates';
 import settings from '../src/routes/settings';
 import audit from '../src/routes/audit';
+import users from '../src/routes/users';
 import scheduler from '../src/routes/scheduler';
 import commands from '../src/routes/commands';
 import production from '../src/routes/production';
@@ -85,6 +86,7 @@ beforeAll(async () => {
   app.use('/api/templates', templates);
   app.use('/api/settings', settings);
   app.use('/api/audit', audit);
+  app.use('/api/users', users);
   app.use('/api/scheduler', scheduler);
   app.use('/api/commands', commands);
   app.use('/api/production', production);
@@ -150,6 +152,24 @@ describe('audit log access', () => {
       expect(dependencies.auditList).not.toHaveBeenCalled();
       expect(dependencies.auditFind).not.toHaveBeenCalled();
       expect(dependencies.auditGroup).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('user management access', () => {
+  it.each([
+    [UserRole.HQ_ENGINEER, false, 200],
+    [UserRole.ADMIN, true, 200],
+    [UserRole.ADMIN, false, 403],
+    [UserRole.USER, false, 403],
+    [undefined, false, 401],
+  ])('lists subscribers only for HQ and the representative: %s (%s)', async (role, representative, status) => {
+    expect((await request('GET', '/api/users', role, {}, undefined, representative)).status).toBe(status);
+  });
+
+  it('rejects account changes by a non-representative company admin', async () => {
+    for (const [method, path] of [['PATCH', '/api/users/other'], ['POST', '/api/users/other/reset-password'], ['DELETE', '/api/users/other']]) {
+      expect((await request(method, path, UserRole.ADMIN, { isApproved: true, confirmUsername: 'other' })).status).toBe(403);
     }
   });
 });

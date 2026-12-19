@@ -21,6 +21,9 @@ export function canViewAuditLog(user: User | null): boolean {
   return user?.role === 'HQ_ENGINEER' || (user?.role === 'ADMIN' && user.isRepresentative === true);
 }
 
+// 가입자 목록·계정 관리도 감사 로그와 같은 범위(본사 엔지니어·대표 관리자)만 허용한다.
+export const canManageUsers = canViewAuditLog;
+
 function applyTestRole(user: User, actualRole: UserRole, testRole: TestRole | null): User {
   return { ...user, actualRole, role: testRole === 'REPRESENTATIVE_ADMIN' ? 'ADMIN' : testRole ?? actualRole,
     isRepresentative: actualRole === 'HQ_ENGINEER' ? testRole === 'REPRESENTATIVE_ADMIN' : user.isRepresentative };

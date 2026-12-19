@@ -10,7 +10,14 @@ import { hashPassword } from '../auth/password';
 import { accountAttempt, AccountPolicyError } from '../auth/accountPolicy';
 
 const router = Router();
-router.use(authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']));
+router.use(authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), (req, res, next) => {
+  // 가입자 목록·계정 관리는 본사 엔지니어와 대표 관리자만 (업체 관리자 제외).
+  const user = req.user;
+  if (user?.role === 'HQ_ENGINEER' || (user?.role === 'ADMIN' && user.isRepresentative === true)) return next();
+  return res.status(403).json({ success: false, error: {
+    code: 'FORBIDDEN', message: '사용자 관리는 본사 엔지니어와 대표 관리자만 할 수 있습니다.',
+  } });
+});
 const userFields = { id: true, username: true, displayName: true, email: true, role: true, isRepresentative: true,
   isApproved: true, isActive: true, createdAt: true, lastLoginAt: true } as const;
 
@@ -25,7 +32,10 @@ async function lockedActor(tx: Prisma.TransactionClient, actor: NonNullable<Expr
   if (!current?.isActive || !current.isApproved || current.deletedAt || current.mustChangePassword || !['ADMIN', 'HQ_ENGINEER'].includes(current.role))
     throw new UserManagementError(403, '사용자 관리 권한이 없습니다.');
   // Role testing may reduce permissions, never restore the underlying HQ privileges.
-  return { ...current, role: actor.testRole ? actor.role : current.role, isRepresentative: actor.testRole ? actor.isRepresentative : current.isRepresentative };
+  const effective = { ...current, role: actor.testRole ? actor.role : current.role, isRepresentative: actor.testRole ? actor.isRepresentative : current.isRepresentative };
+  if (effective.role !== 'HQ_ENGINEER' && !(effective.role === 'ADMIN' && effective.isRepresentative))
+    throw new UserManagementError(403, '사용자 관리는 본사 엔지니어와 대표 관리자만 할 수 있습니다.');
+  return effective;
 }
 
 function fail(res: import('express').Response, error: unknown) {
