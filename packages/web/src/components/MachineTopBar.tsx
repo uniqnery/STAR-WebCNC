@@ -153,6 +153,7 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
   const towerRed    = telemetry?.alarmActive ?? false;
   const towerGreen  = (telemetry?.runState ?? -1) === 2 || (telemetry?.runState ?? -1) === 3;
   const towerYellow = !towerGreen && !towerRed && telemetry != null;
+  const machineStatus = towerRed ? 'alarm' : towerGreen ? 'running' : telemetry ? 'idle' : 'offline';
 
   const hasTelemetry = !!telemetry;
   const pmcBits = telemetry?.pmcBits;
@@ -258,11 +259,11 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
       {/* Row 2: 좌측(장비선택+경광등) | 우측(인터록 pills) */}
       <div className="machine-topbar-status grid grid-cols-2 gap-4 max-lg:portrait:grid-cols-1 max-lg:portrait:gap-2">
         {/* 좌측: Machine selector + info + Tower light */}
-        <div className="flex items-center gap-3 bg-white dark:bg-gray-800 rounded-lg shadow px-4 py-2.5 max-lg:portrait:px-3 max-lg:portrait:gap-2 min-w-0">
+        <div data-status={machineStatus} className="vx-machine flex items-center gap-3 bg-white dark:bg-gray-800 rounded-lg shadow px-4 py-2.5 max-lg:portrait:px-3 max-lg:portrait:gap-2 min-w-0">
           <select
             value={selectedMachineId || ''}
             onChange={(e) => selectMachine(e.target.value || null)}
-            className="bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-white flex-shrink-0 max-lg:portrait:w-auto max-lg:portrait:max-w-[11rem]"
+            className="vx-machine-select bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-white flex-shrink-0 max-lg:portrait:w-auto max-lg:portrait:max-w-[11rem]"
           >
             <option value="">장비 선택</option>
             {machines.map((m) => (
@@ -325,7 +326,8 @@ export function MachineTopBar({ pageTitle, pageId, settingsContent, settingsAdja
 
       {/* Row 3: Control lock status */}
       <div
-        className={`machine-topbar-interlock rounded-b-lg px-4 py-2 text-sm border-t ${
+        data-tone={operationPermissionNotice ? 'warn' : hasControlLock ? 'ok' : lockOwner ? 'danger' : 'warn'}
+        className={`vx-notice machine-topbar-interlock rounded-b-lg px-4 py-2 text-sm border-t ${
           operationPermissionNotice
             ? 'bg-amber-50 text-amber-800 border-amber-100 dark:bg-amber-900/20 dark:text-amber-300 dark:border-amber-900/30'
             : hasControlLock

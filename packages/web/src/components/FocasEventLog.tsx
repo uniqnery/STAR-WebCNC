@@ -86,7 +86,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
             </button>
           </>
         ) : (
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">이벤트 로그</h3>
+          <h3 className="vx-section-title text-sm font-semibold text-gray-900 dark:text-white">이벤트 로그</h3>
         )}
       </div>
 

@@ -64,7 +64,7 @@ describe('dashboard production semantics', () => {
   it('retains last results with a visible refresh warning', () => {
     const html = renderToStaticMarkup(<DashboardProductionSummary data={data} stats={{ running: 1, total: 3, idle: 1, alarm: 0, offline: 1 }} updatedAt={Date.now()} error />);
     expect(html).toContain('갱신 확인 중'); expect(html).toContain('1/3');
-    expect(html).not.toContain('128'); expect(html).toContain('2시간 24분');
+    expect(html).not.toContain('128'); expect(html.replace(/<[^>]+>/g, '')).toContain('2시간 24분');
   });
   it('renders layout production inside the existing geometry without changing layout settings', () => {
     const layout = { ...useLayoutStore.getState().layout, items: [{ id: 'm', type: 'machine' as const, machineId: 'MC-001', label: '설비', x: 40, y: 40, width: 160, height: 120, rotation: 0 }] };

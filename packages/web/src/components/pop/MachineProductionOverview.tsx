@@ -24,7 +24,7 @@ export function MachineRunTimeline({ data, machineId }: { data: PopData | null; 
   const unknown = state?.unknown ?? elapsed;
 
   return <section aria-label="가동 시간" className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
-    <h3 className="font-semibold">가동 타임라인</h3>
+    <h3 className="vx-section-title font-semibold">가동 타임라인</h3>
     <p className="mt-1 text-xs text-slate-600">기준 {duration(elapsed)} 경과 · 한국 시간</p>
     <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_13rem]">
       <div className="min-w-0">
@@ -66,7 +66,7 @@ export function MachineRunTimeline({ data, machineId }: { data: PopData | null; 
 
 export function ProductionItemTable({ rows, today = false, loaded = true, selectedKey, onSelect }: { rows: ItemRow[]; today?: boolean; loaded?: boolean; selectedKey?: string; onSelect?: (key: string) => void }) {
   return <section className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
-    <h3 className="font-semibold">품목별 생산 현황</h3>
+    <h3 className="vx-section-title font-semibold">품목별 생산 현황</h3>
     <div className={`mt-2 overflow-auto ${onSelect ? 'min-h-0 flex-1' : today ? 'max-h-44' : ''}`}>
       <table className="w-full text-left text-xs sm:text-sm">
         <thead><tr className="text-slate-600"><th scope="col" className="py-1">품목</th>

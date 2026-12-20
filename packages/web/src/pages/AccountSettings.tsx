@@ -1,6 +1,7 @@
 import { ProfileSettings } from '../components/ProfileSettings';
 import { PasswordChange } from '../components/PasswordChange';
 import { useScreenTheme } from '../stores/screenThemeStore';
+import type { ScreenTheme } from '../lib/api';
 
 export function AccountSettings() {
   const { theme, busy, error, save } = useScreenTheme();
@@ -10,9 +11,10 @@ export function AccountSettings() {
       <h2 className="mb-3 text-lg font-semibold text-gray-900 dark:text-white">화면 테마</h2>
       <select aria-label="화면 테마" value={theme} disabled={busy}
         className="w-full max-w-xs rounded border border-gray-300 bg-white p-2 text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-        onChange={(event) => void save(event.target.value === 'dark' ? 'dark' : 'current')}>
+        onChange={(event) => void save(event.target.value as ScreenTheme)}>
         <option value="current">라이트 모드</option>
         <option value="dark">다크 모드</option>
+        <option value="violet">바이올렛 모드</option>
       </select>
       {error && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
     </section>

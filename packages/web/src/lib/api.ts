@@ -674,7 +674,7 @@ export interface WindowsStartupStatus {
   report?: { stage: string; message: string; checkedAt: string } | null;
 }
 
-export type ScreenTheme = 'current' | 'dark';
+export type ScreenTheme = 'current' | 'dark' | 'violet';
 
 export const settingsApi = {
   getScreenTheme: () => api.get<{ theme: ScreenTheme }>('/api/settings/screen-theme'),

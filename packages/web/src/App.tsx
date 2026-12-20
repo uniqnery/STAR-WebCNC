@@ -244,9 +244,12 @@ function App() {
   const loadTheme = useScreenTheme((state) => state.load);
   useEffect(() => { void loadTheme(userId); }, [loadTheme, userId]);
   useEffect(() => {
-    const dark = Boolean(userId && userId === accountId && theme === 'dark');
-    document.documentElement.classList.toggle('dark', dark);
-    return () => { document.documentElement.classList.remove('dark'); };
+    const own = Boolean(userId && userId === accountId);
+    // 바이올렛은 다크 화면 위에 색·모양만 덮는 모드라 dark 클래스도 함께 켠다.
+    const violet = own && theme === 'violet';
+    document.documentElement.classList.toggle('dark', violet || (own && theme === 'dark'));
+    document.documentElement.classList.toggle('theme-violet', violet);
+    return () => { document.documentElement.classList.remove('dark', 'theme-violet'); };
   }, [accountId, theme, userId]);
   const showAuditLog = useAuthStore(state => canViewAuditLog(state.user));
   return (

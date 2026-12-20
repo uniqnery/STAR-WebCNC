@@ -549,8 +549,8 @@ export function Scheduler() {
                     : <span className="text-gray-500 text-xs">대기 중</span>}
                 </span>
                 {currentRow && (
-                  <span className="text-cyan-800 font-mono text-sm shrink-0">
-                    {currentRow.count} / {currentRow.preset}
+                  <span className="vx-count text-cyan-800 font-mono text-sm shrink-0">
+                    <span className="vx-count-value">{currentRow.count}</span> <span className="vx-count-target">/ {currentRow.preset}</span>
                   </span>
                 )}
 
@@ -923,7 +923,7 @@ function ConfirmModal({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             </svg>
           </div>
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          <h3 className="vx-section-title text-base font-semibold text-slate-900">{title}</h3>
         </div>
         {/* 내용 */}
         <div className="px-5 py-4">

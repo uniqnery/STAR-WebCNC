@@ -15,18 +15,21 @@ import { factoryPersonalViewSchema, factoryStudioSchema } from '../lib/factorySt
 const router = Router();
 
 const screenThemeKey = (userId: string) => `account.screenTheme.${userId}`;
+const screenThemes = ['current', 'dark', 'violet'] as const;
+const isScreenTheme = (value: unknown): value is typeof screenThemes[number] =>
+  screenThemes.includes(value as typeof screenThemes[number]);
 
 router.get('/screen-theme', authenticate, asyncHandler(async (req, res) => {
   const saved = await prisma.globalSetting.findUnique({
     where: { key: screenThemeKey(req.user!.id) },
     select: { value: true },
   });
-  res.json({ success: true, data: { theme: saved?.value === 'current' ? 'current' : 'dark' } });
+  res.json({ success: true, data: { theme: isScreenTheme(saved?.value) ? saved.value : 'dark' } });
 }));
 
 router.put('/screen-theme', authenticate, asyncHandler(async (req, res) => {
   const theme = req.body?.theme;
-  if (theme !== 'current' && theme !== 'dark') {
+  if (!isScreenTheme(theme)) {
     res.status(400).json({ success: false, error: { code: 'INVALID_THEME', message: '화면 테마를 선택해 주세요.' } });
     return;
   }

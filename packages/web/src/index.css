@@ -2,12 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tailwind gray·blue의 원래 색(RGB). tailwind.config.js가 이 변수를 읽는다. */
+:root {
+  --gray-50: 249 250 251; --gray-100: 243 244 246; --gray-200: 229 231 235; --gray-300: 209 213 219;
+  --gray-400: 156 163 175; --gray-500: 107 114 128; --gray-600: 75 85 99; --gray-700: 55 65 81;
+  --gray-800: 31 41 55; --gray-900: 17 24 39; --gray-950: 3 7 18;
+  --blue-50: 239 246 255; --blue-100: 219 234 254; --blue-200: 191 219 254; --blue-300: 147 197 253;
+  --blue-400: 96 165 250; --blue-500: 59 130 246; --blue-600: 37 99 235; --blue-700: 29 78 216;
+  --blue-800: 30 64 175; --blue-900: 30 58 138; --blue-950: 23 37 84;
+}
+
 /* Custom Base Styles */
 body {
-  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto,
-    'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR',
-    'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-    sans-serif;
+  /* 영문 Segoe UI, 한글 맑은 고딕(Windows 기본). 다른 기기는 그 기기의 기본 서체로 넘어간다. */
+  font-family: 'Segoe UI', 'Malgun Gothic', '맑은 고딕', -apple-system, BlinkMacSystemFont,
+    system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', Roboto, 'Helvetica Neue',
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
   background-color: var(--operator-canvas);
   color: var(--operator-ink);
 }
@@ -304,16 +314,16 @@ body {
    Later account, production, and transfer screens share the same surfaces. */
 .dark {
   color-scheme: dark;
-  --operator-ink: #f3f4f6;
-  --operator-sidebar: #1f2937;
+  --operator-ink: rgb(var(--gray-100));
+  --operator-sidebar: rgb(var(--gray-800));
   --nc-current-line: #67e8f9;
-  --operator-accent: #2563eb;
+  --operator-accent: rgb(var(--blue-600));
   --operator-accent-soft: #263c5f;
-  --operator-canvas: #111827;
+  --operator-canvas: rgb(var(--gray-900));
 }
 
 .dark #root :is(.hover\:bg-blue-500, .hover\:bg-blue-600, .hover\:bg-blue-700):hover {
-  background-color: #1d4ed8;
+  background-color: rgb(var(--blue-700));
 }
 
 /* Keep the original native checkbox palette in both app themes. */
@@ -322,27 +332,27 @@ body {
 }
 
 .dark .operator-main :is(.bg-white, .bg-slate-50, .bg-gray-50) {
-  background-color: #1f2937;
+  background-color: rgb(var(--gray-800));
 }
 
 .dark .operator-main :is(.bg-slate-100, .bg-gray-100, .bg-slate-200, .bg-gray-200),
 .dark .operator-main :is(.hover\:bg-slate-50, .hover\:bg-slate-100, .hover\:bg-gray-100):hover {
-  background-color: #374151;
+  background-color: rgb(var(--gray-700));
 }
 
 .dark .operator-main :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-gray-200, .border-gray-300) {
-  border-color: #4b5563;
+  border-color: rgb(var(--gray-600));
 }
 
 .dark .operator-main :is(.text-slate-900, .text-slate-800, .text-slate-700, .text-gray-900, .text-gray-800, .text-gray-700) {
-  color: #f3f4f6;
+  color: rgb(var(--gray-100));
 }
 
 .dark .operator-main :is(.text-slate-600, .text-slate-500, .text-gray-600, .text-gray-500) {
-  color: #d1d5db;
+  color: rgb(var(--gray-300));
 }
 
-.dark .operator-main :is(.text-blue-700, .text-blue-800, .text-sky-800) { color: #93c5fd; }
+.dark .operator-main :is(.text-blue-700, .text-blue-800, .text-sky-800) { color: rgb(var(--blue-300)); }
 .dark .operator-main :is(.text-green-700, .text-green-800, .text-emerald-700) { color: #86efac; }
 .dark .operator-main :is(.text-amber-700, .text-amber-800, .text-yellow-800) { color: #fde68a; }
 .dark .operator-main :is(.text-red-700, .text-red-800, .text-rose-700) { color: #fca5a5; }
@@ -351,20 +361,20 @@ body {
 .dark .operator-main :is(.bg-red-50, .bg-red-100, .bg-rose-50) { background-color: #472228; }
 
 .dark #root :is(.operator-card-shadow, .bg-white.shadow, .bg-white.shadow-lg, .bg-white.shadow-xl, .bg-white.shadow-2xl) {
-  box-shadow: inset 0 0 0 1px #374151, 0 2px 6px rgb(0 0 0 / 25%);
+  box-shadow: inset 0 0 0 1px rgb(var(--gray-700)), 0 2px 6px rgb(0 0 0 / 25%);
 }
 
 .dark .operator-main :is(.nc-monitor, .nc-program-code) {
-  background-color: #111827;
+  background-color: rgb(var(--gray-900));
 }
 
 .dark .operator-main :is(.operation-panel, .nc-entry-bar, .nc-path-label, .nc-coordinate-label) {
-  background-color: #1f2937;
+  background-color: rgb(var(--gray-800));
 }
 
 .dark .operator-main .nc-coordinate-label { color: #67e8f9; }
-.dark .operator-main .nc-entry-bar input { color: #f3f4f6; }
-.dark .operator-main .nc-entry-bar input:disabled { color: #9ca3af; }
+.dark .operator-main .nc-entry-bar input { color: rgb(var(--gray-100)); }
+.dark .operator-main .nc-entry-bar input:disabled { color: rgb(var(--gray-400)); }
 
 /* Theme colors shared by the program editor, NC popups and production charts. */
 :root {
@@ -380,15 +390,15 @@ body {
 }
 
 .dark {
-  --program-surface: #111827;
-  --program-muted: #9ca3af;
-  --program-command: #93c5fd;
+  --program-surface: rgb(var(--gray-900));
+  --program-muted: rgb(var(--gray-400));
+  --program-command: rgb(var(--blue-300));
   --program-alternate: #fff;
-  --chart-grid: #374151;
-  --chart-label: #d1d5db;
-  --chart-tooltip: #1f2937;
+  --chart-grid: rgb(var(--gray-700));
+  --chart-label: rgb(var(--gray-300));
+  --chart-tooltip: rgb(var(--gray-800));
   --offset-data: #fff;
-  --offset-zero: #9ca3af;
+  --offset-zero: rgb(var(--gray-400));
 }
 
 .program-surface { background-color: var(--program-surface); }
@@ -399,19 +409,293 @@ body {
 .offset-zero { color: var(--offset-zero); }
 
 .dark .operator-main :is(.bg-white\/30, .bg-white\/50, .bg-white\/60) {
-  background-color: rgb(55 65 81 / 60%);
+  background-color: rgb(var(--gray-700) / 60%);
 }
 
 .dark .operator-main :is(.hover\:bg-gray-50, .hover\:bg-gray-200, .hover\:bg-gray-300,
   .hover\:bg-slate-100\/20, .hover\:bg-slate-100\/30, .hover\:bg-slate-100\/40, .hover\:bg-slate-100\/50):hover {
-  background-color: #374151;
+  background-color: rgb(var(--gray-700));
 }
 
 .dark .operator-main :is(.hover\:text-slate-900, .hover\:text-gray-900, .hover\:text-gray-700):hover {
-  color: #f3f4f6;
+  color: rgb(var(--gray-100));
 }
 
 .dark .operator-main .border-slate-200\/50,
 .dark .operator-main :is(.divide-slate-100, .divide-slate-200, .divide-gray-200) > :not([hidden]) ~ :not([hidden]) {
-  border-color: #4b5563;
+  border-color: rgb(var(--gray-600));
+}
+
+/* ── 바이올렛 모드 ──────────────────────────────────────────────
+   다크 화면(html.dark) 위에 색·모서리·선만 덮는다. 배치와 구조는 바꾸지 않는다.
+   gray·blue 변수를 남보라·보라로 옮기면 화면 코드의 회색·파랑이 한 번에 따라온다. */
+html.theme-violet {
+  --gray-50: 247 246 251; --gray-100: 238 237 246; --gray-200: 222 220 236; --gray-300: 198 195 218;
+  --gray-400: 152 148 182; --gray-500: 113 109 146; --gray-600: 74 70 108; --gray-700: 47 44 76;
+  --gray-800: 31 29 54; --gray-900: 21 19 38; --gray-950: 12 11 23;
+  --blue-50: 245 243 255; --blue-100: 236 232 254; --blue-200: 221 213 254; --blue-300: 198 182 254;
+  --blue-400: 168 142 252; --blue-500: 141 106 246; --blue-600: 122 88 232; --blue-700: 105 72 210;
+  --blue-800: 88 60 178; --blue-900: 72 50 146; --blue-950: 44 30 96;
+  --violet-line: rgb(255 255 255 / 7%);
+  --violet-line-strong: rgb(255 255 255 / 11%);
+  --operator-ink: #f2f0fa;
+  --operator-sidebar: #17152b;
+  --operator-accent: rgb(var(--blue-600));
+  --operator-accent-soft: #2b2550;
+  --operator-canvas: #141226;
+  --nc-current-line: #d4c8ff;
+  --program-surface: #151328;
+  --program-muted: #8f8bad;
+  --program-command: #c6b6fe;
+  --chart-grid: #2c2948;
+  --chart-label: #c6c3da;
+  --chart-tooltip: #1f1d36;
+  --offset-zero: #8f8bad;
+  scrollbar-color: rgb(var(--gray-600)) transparent;
+}
+
+html.theme-violet body { font-variant-numeric: tabular-nums; }
+html.theme-violet ::selection { background: rgb(var(--blue-600) / 45%); color: #fff; }
+
+/* PC에서는 기본 글씨를 조금 작고 촘촘하게 (rem 기준이라 여백도 같은 비율로 줄어든다). */
+@media screen and (min-width: 1025px) {
+  html.theme-violet { font-size: 15px; }
+}
+
+/* 바탕: 남보라 한 색에, 화면 가장자리에만 보라·자홍 빛을 아주 옅게. */
+html.theme-violet .operator-main {
+  background-color: var(--operator-canvas);
+  background-image:
+    radial-gradient(55% 45% at 100% 0%, rgb(140 100 235 / 14%), transparent 70%),
+    radial-gradient(45% 40% at 0% 100%, rgb(205 80 190 / 11%), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* 사이드바: 가는 경계선, 선택된 메뉴는 흰 알약. */
+html.theme-violet aside.operator-light { border-right: 1px solid var(--violet-line); }
+html.theme-violet aside.operator-light .border-white\/15 { border-color: var(--violet-line); }
+@media screen and (min-width: 1025px) {
+  html.theme-violet aside.operator-light nav :is(a, button) { border-radius: 999px; }
+}
+html.theme-violet aside.operator-light .bg-\[\#24436d\] {
+  background-color: #fff;
+  color: #17142c;
+  font-weight: 600;
+}
+html.theme-violet aside.operator-light .bg-\[\#24436d\] svg { color: rgb(var(--blue-600)); }
+html.theme-violet #root .hover\:bg-\[\#1a365e\]:hover,
+html.theme-violet #root .hover\:bg-\[\#24436d\]:hover { background-color: rgb(255 255 255 / 6%); }
+
+/* 모서리: PC 폭에서만 한 단계씩 둥글게. 모바일·태블릿 세로는 다크 모드와 같은 둥글기를 쓴다. */
+@media screen and (min-width: 1025px) {
+  html.theme-violet #root .rounded-md { border-radius: 8px; }
+  html.theme-violet #root .rounded-lg { border-radius: 12px; }
+  html.theme-violet #root .rounded-xl { border-radius: 16px; }
+  html.theme-violet #root .rounded-2xl { border-radius: 20px; }
+  html.theme-violet dialog.rounded-xl { border-radius: 18px; }
+  html.theme-violet :is(.factory-studio-board, .factory-studio-panel, .factory-studio-empty) { border-radius: 16px; }
+  html.theme-violet .factory-studio-dialog { border-radius: 18px; }
+  html.theme-violet .vx-card-head { border-radius: 12px 12px 0 0; }
+}
+
+/* 카드: 그림자 대신 옅은 흰 테두리. 떠 있는 창만 부드러운 그림자를 남긴다. */
+html.theme-violet #root :is(.shadow-sm, .shadow, .shadow-md, .operator-card-shadow,
+  .bg-white.shadow, .bg-white.shadow-sm, .bg-white.shadow-md) {
+  box-shadow: inset 0 0 0 1px var(--violet-line);
+}
+html.theme-violet #root :is(.shadow-lg, .shadow-xl, .shadow-2xl, .bg-white.shadow-lg, .bg-white.shadow-xl, .bg-white.shadow-2xl),
+html.theme-violet dialog.shadow-xl {
+  box-shadow: inset 0 0 0 1px var(--violet-line-strong), 0 20px 50px rgb(6 4 16 / 55%);
+}
+html.theme-violet #root :is(.border-gray-700, .border-gray-600) { border-color: var(--violet-line-strong); }
+html.theme-violet #root :is(.divide-gray-700) > :not([hidden]) ~ :not([hidden]) { border-color: var(--violet-line); }
+
+/* 주 버튼: 보라 한 색, 위쪽에 아주 옅은 광택선. */
+html.theme-violet #root button:is(.bg-blue-500, .bg-blue-600):not(:disabled) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+html.theme-violet .dark\:hover\:bg-blue-700:hover,
+html.theme-violet #root :is(.hover\:bg-blue-500, .hover\:bg-blue-600, .hover\:bg-blue-700):hover {
+  background-color: rgb(var(--blue-700));
+}
+
+/* 입력칸: 테두리를 가늘게, 포커스는 보라 테두리 하나로. */
+html.theme-violet #root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  border-color: var(--violet-line-strong);
+}
+html.theme-violet #root :is(input, select, textarea):focus-visible {
+  outline: 2px solid rgb(var(--blue-500) / 55%);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+
+/* 3D 공장 카드와 편집 패널도 같은 바탕·선으로. (3D 장면 자체는 그대로) */
+html.theme-violet :is(.factory-studio-board, .factory-studio-panel, .factory-studio-empty) {
+  background: rgb(var(--gray-800));
+  border-color: var(--violet-line);
+}
+html.theme-violet .factory-studio-dialog { background: rgb(var(--gray-800)); }
+html.theme-violet :is(.factory-studio-view-tools, .factory-studio-view-notice) { background: rgb(var(--gray-900) / 92%); border-radius: 999px; }
+/* 장비 표시·수량·구역 제목 통일 (바이올렛 전용). 화면 코드는 vx-* 이름표만 달고, 모양은 여기서만 입힌다. */
+html.theme-violet .vx-machine { --st: 152 148 182; }
+html.theme-violet .vx-machine[data-status="running"] { --st: 52 211 153; }
+html.theme-violet .vx-machine[data-status="idle"] { --st: 251 191 36; }
+html.theme-violet .vx-machine[data-status="alarm"] { --st: 248 113 113; }
+
+/* 장비 카드 머리: 꽉 찬 상태색 띠 대신 위쪽 상태선 + 옅은 상태색 */
+html.theme-violet .vx-card-head {
+  background: linear-gradient(180deg, rgb(var(--st) / 13%), rgb(var(--st) / 0%)) !important;
+  color: rgb(var(--gray-100)) !important;
+  box-shadow: inset 0 2px 0 rgb(var(--st));
+  padding-top: 12px;
+}
+
+/* 장비 ID·기종은 작게 위로, 장비 이름은 상태색 알약 */
+html.theme-violet .vx-ident { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+html.theme-violet .vx-machine-meta {
+  order: -1;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: rgb(var(--gray-400)) !important;
+  opacity: 1;
+}
+html.theme-violet .vx-only { display: inline; }
+html.theme-violet .vx-machine-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 3px 12px 3px 10px;
+  border: 1px solid rgb(var(--st) / 55%);
+  border-radius: 999px;
+  background: rgb(var(--st) / 12%);
+  color: rgb(var(--gray-50)) !important;
+  font-weight: 700;
+  line-height: 1.3;
+}
+html.theme-violet .vx-machine-name::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--st));
+  box-shadow: 0 0 0 3px rgb(var(--st) / 18%);
+}
+html.theme-violet h2.vx-machine-name { font-size: 1.05rem; padding: 4px 14px 4px 12px; }
+html.theme-violet .vx-status-chip {
+  border-color: rgb(var(--st) / 40%) !important;
+  border-radius: 999px;
+  background: rgb(var(--st) / 10%);
+  color: rgb(var(--st)) !important;
+}
+html.theme-violet #root .vx-machine-select {
+  border: 1px solid rgb(var(--st) / 55%) !important;
+  border-radius: 999px;
+  background-color: rgb(var(--st) / 10%);
+  padding-left: 14px;
+  font-weight: 700;
+  color: rgb(var(--gray-50));
+}
+html.theme-violet .machine-detail-status {
+  border: 1px solid rgb(var(--st) / 40%);
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: rgb(var(--st) / 10%) !important;
+  color: rgb(var(--st)) !important;
+  font-size: 12px;
+}html.theme-violet .vx-machine-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--violet-line-strong);
+  border-radius: 999px;
+  color: rgb(var(--gray-100));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 수량: 현재값만 크고 밝게, 목표는 작고 흐리게, 막대는 얇게 */
+html.theme-violet .vx-count-value {
+  font-size: 1.35em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: rgb(var(--gray-50));
+  font-variant-numeric: tabular-nums;
+}
+html.theme-violet .vx-count-target { font-size: 0.8em; font-weight: 500; color: rgb(var(--gray-400)) !important; }
+html.theme-violet .vx-count-pct { color: rgb(var(--blue-300)) !important; font-weight: 600; }
+html.theme-violet .vx-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 7%) !important;
+}
+html.theme-violet .vx-progress-fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgb(var(--blue-600)), rgb(var(--blue-400))) !important;
+}
+html.theme-violet .vx-count-sub { font-size: 12px; }
+
+/* 카드 안 구역 제목과 항목 이름: 작고 흐리게, 넓은 자간 */
+html.theme-violet .vx-section-title {
+  font-size: 11px !important;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgb(var(--gray-400)) !important;
+}
+html.theme-violet .vx-label { font-size: 11px; letter-spacing: 0.02em; color: rgb(var(--gray-400)) !important; }
+/* PC 마무리 (바이올렛 전용, 1025px 이상): 요약 숫자 강조, 안내 줄, 표 */
+@media screen and (min-width: 1025px) {
+  /* 요약 카드: 숫자는 크고 밝게, 단위·설명은 작고 흐리게 */
+  html.theme-violet .vx-kpi-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    color: rgb(var(--gray-400)) !important;
+  }
+  html.theme-violet .vx-kpi-value { margin-top: 6px; line-height: 1.1; }
+  html.theme-violet .vx-kpis .vx-num {
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: rgb(var(--gray-50));
+    font-variant-numeric: tabular-nums;
+  }
+  html.theme-violet .vx-kpis .vx-unit {
+    margin: 0 0.12em;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: rgb(var(--gray-400));
+  }
+  html.theme-violet .vx-ring-value { font-size: 1.15rem; font-weight: 700; color: rgb(var(--gray-50)); }
+  html.theme-violet .vx-kpi-note { margin-top: 4px; font-size: 11px; color: rgb(var(--gray-500)) !important; }
+
+  /* 제어권 안내 줄: 꽉 찬 색 띠 대신 옅은 바탕 + 왼쪽 색선 */
+  html.theme-violet .vx-notice { --tone: 251 191 36; }
+  html.theme-violet .vx-notice[data-tone="ok"] { --tone: 52 211 153; }
+  html.theme-violet .vx-notice[data-tone="danger"] { --tone: 248 113 113; }
+  html.theme-violet #root .vx-notice {
+    background: linear-gradient(90deg, rgb(var(--tone) / 11%), rgb(var(--tone) / 3%)) !important;
+    border-top-color: var(--violet-line) !important;
+    box-shadow: inset 3px 0 0 rgb(var(--tone));
+    color: rgb(var(--tone)) !important;
+    font-size: 13px;
+  }
+
+  /* 표: 머리글은 작고 흐리게, 행은 가는 선, 마우스를 올린 행만 옅게 밝게 */
+  html.theme-violet #root table thead,
+  html.theme-violet #root table thead tr,
+  html.theme-violet #root table thead th { background: transparent !important; }
+  html.theme-violet #root table thead th {
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(var(--gray-400)) !important;
+    border-bottom: 1px solid var(--violet-line-strong);
+  }
+  html.theme-violet #root table tbody tr { border-color: var(--violet-line); }
+  html.theme-violet #root table tbody td { border-color: var(--violet-line); }
+  html.theme-violet #root table tbody tr:not(.bg-green-100\/20) { transition: background-color 0.15s ease; }
+  html.theme-violet #root table tbody tr:not(.bg-green-100\/20):hover { background-color: rgb(255 255 255 / 3.5%) !important; }
 }

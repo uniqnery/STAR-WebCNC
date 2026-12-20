@@ -49,6 +49,9 @@ test('only the current authenticated account can update its theme', async () => 
     expect((await write('current')).status).toBe(200);
     expect(await read('account-a')).toBe('current');
     expect(await read('account-b')).toBe('dark');
+    expect((await write('violet')).status).toBe(200);
+    expect(await read('account-a')).toBe('violet');
+    expect(await read('account-b')).toBe('dark');
     expect(values.has('account.screenTheme.account-b')).toBe(false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));

@@ -70,16 +70,16 @@ function ProductionProgress({ machineId }: { machineId: string }) {
   const progress = typeof count === 'number' && count >= 0 && target > 0
     ? Math.min(100, 100 * counterInteger(count) / target) : null;
   const remaining = remainingCountSeconds(preset, count, snapshot?.cycle);
-  return <div className="mt-3 rounded border border-slate-200 p-3">
+  return <div className="vx-count mt-3 rounded border border-slate-200 p-3">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <span className="text-sm font-semibold">카운트 진행률</span>
-      <span className="text-sm font-semibold tabular-nums">{formatCounter(count)} / {formatCounter(preset)}{progress !== null && <span className="ml-2 text-xs text-slate-600">{Math.floor(progress)}%</span>}</span>
+      <span className="vx-label text-sm font-semibold">카운트 진행률</span>
+      <span className="text-sm font-semibold tabular-nums"><span className="vx-count-value">{formatCounter(count)}</span> <span className="vx-count-target">/ {formatCounter(preset)}</span>{progress !== null && <span className="vx-count-pct ml-2 text-xs text-slate-600">{Math.floor(progress)}%</span>}</span>
     </div>
-    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
+    <div className="vx-progress mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
       role={progress === null ? undefined : 'progressbar'} aria-label="카운트 진행률" aria-valuenow={progress ?? undefined}>
-      {progress !== null && <div className="h-full rounded-full bg-[var(--operator-accent,#1d4ed8)]" style={{ width: `${progress}%` }} />}
+      {progress !== null && <div className="vx-progress-fill h-full rounded-full bg-[var(--operator-accent,#1d4ed8)]" style={{ width: `${progress}%` }} />}
     </div>
-    <p className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
+    <p className="vx-count-sub mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
       <span className="text-slate-600">예상 종료 시각</span>
       <strong className="tabular-nums">{snapshot ? formatExpectedFinish(now, remaining) : '—'}</strong>
     </p>
@@ -88,7 +88,7 @@ function ProductionProgress({ machineId }: { machineId: string }) {
 
 function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="min-w-0 rounded bg-slate-50 p-2">
-    <dt className="text-xs text-slate-600">{label}</dt>
+    <dt className="vx-label text-xs text-slate-600">{label}</dt>
     <dd className="mt-1 break-words font-semibold">{children}</dd>
   </div>;
 }
@@ -148,9 +148,9 @@ export function MachineDetail({ machineId, production, onClose }: {
     <div className="p-4 sm:p-5">
       <header className={`machine-detail-header mb-4 flex items-start justify-between gap-3 max-sm:-mx-4 max-sm:-mt-4 max-sm:border-t-2 max-sm:px-4 max-sm:py-3 sm:border-0 sm:!bg-transparent sm:!text-[color:var(--operator-ink)] ${mobileHeaderStatus[status][1]}`}>
         <div className="machine-detail-header-main flex min-w-0 items-center gap-3">
-          <div className="machine-detail-identity min-w-0">
-            <h2 id="machine-detail-title" className="break-words text-xl font-semibold max-sm:!text-inherit">{machine.name}</h2>
-            <p className="text-sm opacity-90 sm:text-slate-600">{machine.machineId}{machine.modelName ? ` · ${machine.modelName}` : ''}</p>
+          <div className="machine-detail-identity vx-machine vx-ident min-w-0" data-status={status}>
+            <h2 id="machine-detail-title" className="vx-machine-name break-words text-xl font-semibold max-sm:!text-inherit">{machine.name}</h2>
+            <p className="vx-machine-meta text-sm opacity-90 sm:text-slate-600">{machine.machineId}{machine.modelName ? ` · ${machine.modelName}` : ''}</p>
             <p role="status" className="mt-1.5 flex items-center gap-1.5 text-sm font-bold sm:hidden">
               <span aria-hidden="true">{mobileHeaderStatus[status][0]}</span>
               {statusBadge[status][0]}
@@ -170,7 +170,7 @@ export function MachineDetail({ machineId, production, onClose }: {
           ) : <p className="text-sm text-slate-600">장비 사진 미등록</p>}
         </div>
         <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
-          <h3 className="mb-2 font-semibold">생산 정보</h3>
+          <h3 className="vx-section-title mb-2 font-semibold">생산 정보</h3>
           <dl className="grid grid-cols-2 gap-2">
             <Metric label="가공 품목">{telemetry ? name : '—'}</Metric>
             <Metric label="설비 사이클 타임">{telemetry ? cycle(telemetry.cycleTime) : '—'}</Metric>
@@ -184,7 +184,7 @@ export function MachineDetail({ machineId, production, onClose }: {
         <MachineRunTimeline data={data} machineId={machineId} />
         {error && <p role="status" className="text-xs text-amber-700">가동 이력 갱신에 실패했습니다.</p>}
         <section className="rounded-lg border border-slate-200 bg-white p-3">
-          <h3 className="font-semibold">현재 알람</h3>
+          <h3 className="vx-section-title font-semibold">현재 알람</h3>
           {alarms.length || messages.length ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm">
             {alarms.map(alarm => <li key={alarm.id} className="rounded bg-red-50 p-2 text-red-700">
               <b>{alarm.alarmNo}</b> {alarm.alarmMsg}<br /><span className="text-xs">{timestamp(alarm.occurredAt)}</span>
@@ -195,7 +195,7 @@ export function MachineDetail({ machineId, production, onClose }: {
           </ul> :<p className="mt-1 text-sm text-slate-600">{!online || telemetry?.alarmActive ? '알람 상세 확인 불가' : '활성 알람 없음'}</p>}
         </section>
         <details className="rounded-lg border border-slate-200 bg-white p-3">
-          <summary className="cursor-pointer font-semibold">장비 정보</summary>
+          <summary className="vx-section-title cursor-pointer font-semibold">장비 정보</summary>
           <dl className="mt-2 grid grid-cols-2 gap-2">
             <Metric label="시리얼 번호">{machine.serialNumber || '—'}</Metric>
             <Metric label="CNC 모델">{[machine.template?.cncType, machine.template?.seriesName].filter(Boolean).join(' ') || '—'}</Metric>

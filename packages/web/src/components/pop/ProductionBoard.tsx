@@ -37,7 +37,7 @@ export function ProductionBoard({ data, range, updatedAt, onSelectMachine }: { d
     </section>
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
       <section className={`${panel} p-3 sm:p-4`} aria-label="설비별 작업 진행">
-        <h2 className="font-semibold">설비별 작업 진행</h2>
+        <h2 className="vx-section-title font-semibold">설비별 작업 진행</h2>
         <p className="mt-1 text-xs text-slate-600">현재 CNC 카운트 / 프리셋</p>
         <div className="mt-2 divide-y divide-slate-100">
           {!orderedStats.length && <p className="py-4 text-sm text-slate-600">{data ? '등록된 설비가 없습니다.' : '설비 정보를 불러오는 중'}</p>}
@@ -55,7 +55,7 @@ export function ProductionBoard({ data, range, updatedAt, onSelectMachine }: { d
         </div>
       </section>
       <section className={`${panel} p-3 sm:p-4`} aria-label="누적 생산량">
-        <h2 className="font-semibold">누적 생산량</h2>
+        <h2 className="vx-section-title font-semibold">누적 생산량</h2>
         <p className="mt-1 text-xs text-slate-600">{range === 'today' ? '시간대별' : '일별'} 생산 실적 · 개</p>
         {trend.length ? <div className="mt-2 h-36 min-w-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -71,7 +71,7 @@ export function ProductionBoard({ data, range, updatedAt, onSelectMachine }: { d
       </section>
     </div>
     <section className={`${panel} px-3 py-2 sm:px-4`} aria-label="설비별 생산 현황">
-      <h2 className="pt-1 font-semibold">설비별 생산 현황</h2>
+      <h2 className="vx-section-title pt-1 font-semibold">설비별 생산 현황</h2>
       <table className="mt-1 w-full text-left text-xs sm:text-sm">
         <thead className="text-slate-600"><tr><th scope="col" className="py-2">설비</th><th scope="col">상태</th><th scope="col" className="hidden sm:table-cell">프로그램</th><th scope="col" className="text-right">실적</th><th scope="col" className="text-right">가동률</th></tr></thead>
         <tbody className="divide-y divide-slate-100 border-t border-slate-200">
@@ -150,7 +150,7 @@ export function ProductionBoard({ data, range, updatedAt, onSelectMachine }: { d
         </div>)}</div>
       </section>
       <section className={`${panel} min-w-0 p-4 sm:p-5`} aria-label="집계 내역">
-        <h2 className="font-semibold">집계 내역</h2>
+        <h2 className="vx-section-title font-semibold">집계 내역</h2>
         <dl className="mt-3 space-y-2 text-sm text-slate-700">
           <div className="flex justify-between"><dt>단절 구간 추정 · 실적 포함</dt><dd>{data ? `${integer(estimated)}개` : '—'}</dd></div>
           <div className="flex justify-between"><dt>수동 보정 · 실적 포함</dt><dd>{data ? `${integer(corrected)}개` : '—'}</dd></div>

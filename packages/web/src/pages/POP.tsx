@@ -94,12 +94,12 @@ export function POP() {
     </details>
     <details className="bg-white rounded-lg border border-slate-200 overflow-hidden"><summary className="font-medium p-4 cursor-pointer">상태별 시간·구간 상세</summary>
     <section className="bg-white rounded shadow p-4 space-y-3">
-      <h2 className="font-semibold">최근 카운터 및 상태별 시간</h2>
+      <h2 className="vx-section-title font-semibold">최근 카운터 및 상태별 시간</h2>
       <p className="text-xs text-gray-500">상단 표시와 동일한 가동·알람 정보 사용 · 초록 우선 · 수집 중단 시간은 확인 불가</p>
       <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead><tr>{['설비', '프로그램 / 프리셋 / 카운트', '최근 상태', '가동', '대기', '알람 정지', '확인 불가'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead><tbody>{(data?.states ?? []).map(s=>{ const latest=data?.latest?.find(l=>l.machineCode===s.machineCode); return <tr key={s.machineCode} className="border-t"><td className="p-2">{s.machineCode}</td><td className="p-2">{latest?.programNo ?? '—'} / {latest?.preset ?? '—'} / {latest?.count ?? '—'}{latest && <p className="text-xs text-gray-500">{time(latest.observedAt)}</p>}</td><td className="p-2">{stateNames[latest?.state ?? 'unknown']}</td>{[s.running,s.idle,s.alarm_stop,s.unknown].map((v,i)=><td key={i} className="p-2 whitespace-nowrap">{duration(v)}</td>)}</tr>})}</tbody></table></div>
     </section>
     <section className="bg-white rounded shadow p-4">
-      <h2 className="font-semibold mb-3">가동 상태 구간 (최근 200건)</h2>
+      <h2 className="vx-section-title font-semibold mb-3">가동 상태 구간 (최근 200건)</h2>
       <div className="overflow-x-auto"><table className="w-full min-w-[500px] text-sm"><thead><tr>{['설비','상태','시작','종료 / 최근 확인'].map(x=><th key={x} className="p-2 text-left">{x}</th>)}</tr></thead><tbody>{(data?.segments ?? []).map((s,i)=><tr key={`${s.machineCode}:${s.startAt}:${i}`} className="border-t"><td className="p-2">{s.machineCode}</td><td className="p-2">{stateNames[s.state] ?? s.state}</td><td className="p-2">{time(s.startAt)}</td><td className="p-2">{time(s.endAt)}</td></tr>)}</tbody></table></div>
     </section>
     </details>

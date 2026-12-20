@@ -23,7 +23,7 @@ export function DashboardRunHistory({ data, machines }: {
   const available = Number.isFinite(start) && Number.isFinite(end) && end > start && data?.timeline != null;
   return <section className={panel + ' mt-3 flex min-h-0 flex-col lg:mt-0'} aria-label="오늘 설비별 가동 타임라인">
     <div className="flex flex-wrap items-center justify-between gap-1">
-      <h3 className="font-semibold">오늘 설비별 가동 타임라인</h3>
+      <h3 className="vx-section-title font-semibold">오늘 설비별 가동 타임라인</h3>
       <div className="flex flex-wrap gap-2 text-[10px] text-slate-600">
         {Object.entries(stateColors).map(([key, color]) =>
           <span key={key} className="flex items-center gap-1"><i className={'h-2 w-2 rounded-sm ' + color} />{popStateNames[key]}</span>)}
@@ -70,7 +70,7 @@ export function DashboardProductTrend({ data, product }: { data: PopData | null;
   }
 
   return <section className={panel + ' flex min-h-[13rem] flex-col lg:min-h-0'} aria-label="시간대별 품목 누적 생산량">
-    <h3 className="font-semibold">오늘 품목별 생산 추이</h3>
+    <h3 className="vx-section-title font-semibold">오늘 품목별 생산 추이</h3>
     {product && <p className="mt-1 truncate text-sm" title={product.name}>{product.name} · <strong>{dashboardInteger(product.quantity)}개</strong></p>}
     {points.length > 1 ? <div className="mt-2 min-h-0 flex-1">
       <ResponsiveContainer width="100%" height="100%" minHeight={125}>

@@ -256,7 +256,7 @@ export function WorkOrder() {
                     <div className="text-xs text-gray-500">{order.productCode}</div>
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500">
-                    {order.assignedMachineName || '-'}
+                    {order.assignedMachineName ? <span className="vx-machine-tag">{order.assignedMachineName}</span> : '-'}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-center gap-2">
