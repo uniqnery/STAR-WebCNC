@@ -19,8 +19,12 @@ export async function counterReport(codes: string[], start: Date, now: Date, db:
       ) SELECT machine_code AS "machineCode", state, MIN(start_at) AS "startAt", MAX(end_at) AS "endAt"
         FROM grouped GROUP BY machine_code, state, section ORDER BY machine_code, MIN(start_at)`),
     db.$queryRaw<({ machineCode: string; observedAt: Date; countAfter: number | null; presetAfter: number | null; programNo: string | null; programComment: string | null; raw: Prisma.JsonValue })[]>(Prisma.sql`
-      SELECT DISTINCT ON(machine_code) machine_code AS "machineCode", observed_at AS "observedAt", count_after AS "countAfter", preset_after AS "presetAfter", program_no AS "programNo", program_comment AS "programComment", raw
-      FROM production_counter_events WHERE machine_code IN (${Prisma.join(codes)}) AND observed_at <= (${now}::timestamptz AT TIME ZONE 'UTC') AND kind <> 'correction' ORDER BY machine_code, observed_at DESC, created_at DESC`),
+      SELECT e.* FROM unnest(ARRAY[${Prisma.join(codes)}]::text[]) AS m(code) CROSS JOIN LATERAL (
+        -- 장비별 최신 1건만 (machine_code, observed_at) 색인으로 찾는다. 전체 이력 정렬은 임시 파일로 디스크를 채운다.
+        SELECT machine_code AS "machineCode", observed_at AS "observedAt", count_after AS "countAfter", preset_after AS "presetAfter", program_no AS "programNo", program_comment AS "programComment", raw
+        FROM production_counter_events WHERE machine_code = m.code AND observed_at <= (${now}::timestamptz AT TIME ZONE 'UTC') AND kind <> 'correction'
+        ORDER BY observed_at DESC, created_at DESC LIMIT 1
+      ) e ORDER BY e."machineCode"`),
     includeDetails ? db.productionCounterEvent.findMany({ where: { machineCode: { in: codes }, observedAt: { gte: start, lte: now }, kind: { not: 'heartbeat' } }, orderBy: [{ observedAt: 'desc' }, { createdAt: 'desc' }], take: 100 }) : Promise.resolve([]),
     includeDetails ? db.productionCounterEvent.aggregate({ where: { machineCode: { in: codes }, observedAt: { gte: start, lte: now }, quality: 'review' }, _sum: { quantity: true } }) : Promise.resolve({ _sum: { quantity: null } }),
   ]);
