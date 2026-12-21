@@ -50,8 +50,8 @@ export interface InterlockStatus {
   extra2?: boolean;            // 기타2 (확장용)
 }
 
-// 사용자 기록
-export type UserActivityPage = 'scheduler' | 'control';
+// 사용자 기록: scheduler(스케줄러), control(조작반 키·MDI·제어권), monitor(오프셋·카운터·공구수명 수정)
+export type UserActivityPage = 'scheduler' | 'control' | 'monitor';
 
 export interface UserActivity {
   id: string;

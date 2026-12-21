@@ -81,6 +81,9 @@ export function Scheduler() {
   // 모바일 세로: 모니터·스케줄러를 나란히 두고 손가락을 따라 밀어 넘긴다(공통 hooks/useMobilePaneSwipe).
   const { rootRef: swipeRootRef, trackRef: swipeTrackRef } =
     useMobilePaneSwipe(SCHEDULER_PANES, mobileTab, setMobileTab, selectedMachineId);
+  // 기록 박스: 모니터 쪽(오프셋·카운터·공구수명 수정 + 이벤트 로그) / 스케줄러 쪽(스케줄러 기록)
+  const monitorLog = <FocasEventLog events={focasEvents} userActivityContent={<UserActivityFeed machineId={selectedMachineId || ''} page="monitor" />} userActivityLabel="모니터 기록" />;
+  const schedulerLog = <FocasEventLog events={focasEvents} userActivityContent={<UserActivityFeed machineId={selectedMachineId || ''} page="scheduler" />} userActivityLabel="스케줄러 기록" showEventTab={false} />;
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -487,7 +490,7 @@ export function Scheduler() {
           </div>
 
           {/* PC: lg:grid-cols-2 / 모바일 landscape: grid-cols-2 */}
-          <div ref={swipeTrackRef} className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:portrait:flex max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
+          <div ref={swipeTrackRef} className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:portrait:flex max-lg:portrait:flex-1 max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
             {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
             <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
               <div className="flex-1 min-h-0 max-lg:portrait:flex-none lg:flex-none lg:shrink-0">
@@ -502,7 +505,7 @@ export function Scheduler() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 max-lg:portrait:h-auto max-lg:portrait:min-h-24 max-lg:portrait:flex-1 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
+              <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">
                 {TABS.map((tab) => (
                   <button
@@ -518,11 +521,13 @@ export function Scheduler() {
                   </button>
                 ))}
               </div>
+              {/* 모바일 portrait: 모니터 기록 박스 — 칸과 함께 넘어가고 화면 끝까지 채움(최소 10rem, 안에서 스크롤) */}
+              <div className="lg:hidden landscape:hidden max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0">{monitorLog}</div>
             </div>
 
             {/* 우측: 스케줄러 */}
             <div className={`flex flex-col gap-2 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
-            <div className="bg-white text-slate-900 rounded-lg shadow p-4 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-1">
+            <div className="bg-white text-slate-900 rounded-lg shadow p-4 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none">
 
               {/* 현재 실행 상태 + 제어 버튼 (같은 줄, 우측 정렬) */}
               <div className="mb-3 p-3 bg-slate-100 rounded-lg flex items-center gap-2">
@@ -677,12 +682,15 @@ export function Scheduler() {
               </div>
             </div>
 
+              {/* 모바일 portrait: 스케줄러 기록 박스 — 칸과 함께 넘어감 */}
+              <div className="lg:hidden landscape:hidden max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0">{schedulerLog}</div>
             </div>
           </div>
 
-          {/* 이벤트 로그 — PC/landscape: 나머지 공간 채움(최소 5rem), 모바일 portrait: 넘기는 영역 아래에서 화면 끝까지 채움(최소 10rem, 안에서 스크롤) */}
-          <div className="max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
-            <FocasEventLog events={focasEvents} userActivityContent={<UserActivityFeed machineId={selectedMachineId || ''} page="scheduler" />} />
+          {/* 기록 박스 — PC/landscape: 위 두 칸 아래에 좌우로 나눠 나머지 공간 채움(최소 4rem). 모바일 portrait는 각 칸 안에 있음 */}
+          <div className="max-lg:portrait:hidden grid grid-cols-2 gap-4 max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
+            <div className="min-h-0 overflow-hidden">{monitorLog}</div>
+            <div className="min-h-0 overflow-hidden">{schedulerLog}</div>
           </div>
           <GCodeViewer />
         </>

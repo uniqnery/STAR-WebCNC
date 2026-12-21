@@ -1,6 +1,8 @@
 import { prisma } from './prisma';
 
-export type UserActivityPage = 'scheduler' | 'control';
+/** 사용자 기록 종류: scheduler(스케줄러), control(조작반 키·MDI·제어권), monitor(오프셋·카운터·공구수명 수정) */
+export type UserActivityPage = 'scheduler' | 'control' | 'monitor';
+export const USER_ACTIVITY_PAGES: readonly UserActivityPage[] = ['scheduler', 'control', 'monitor'];
 
 export interface UserActivityActor {
   id?: string;

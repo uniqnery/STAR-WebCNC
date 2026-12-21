@@ -10,7 +10,7 @@ import { verifyAccessToken, verifyRefreshToken } from '../auth/jwt';
 import { config } from '../config';
 import { prisma } from './prisma';
 import { UserRole } from '@prisma/client';
-import { recordUserActivity } from './userActivityHistory';
+import { recordUserActivity, type UserActivityPage } from './userActivityHistory';
 import { resolveTestRole } from '../auth/roleTest';
 
 // Client info attached to WebSocket
@@ -450,7 +450,7 @@ class WebSocketService {
    */
   sendUserActivity(
     machineId: string,
-    page: 'scheduler' | 'control',
+    page: UserActivityPage,
     actor: { id?: string; username: string; displayName?: string; role: string } | null,
     action: string,
     detail?: string

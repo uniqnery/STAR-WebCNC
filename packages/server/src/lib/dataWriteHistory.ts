@@ -1,5 +1,17 @@
+/** NC 모니터 쪽 화면(OFFSET·COUNT·TOOL-LIFE)에서 하는 데이터 수정 명령 */
+export const DATA_WRITE_COMMANDS = ['WRITE_OFFSET', 'WRITE_COUNT', 'WRITE_TOOL_LIFE_PRESET'] as const;
+
+export function isDataWriteCommand(command: string): boolean {
+  return (DATA_WRITE_COMMANDS as readonly string[]).includes(command.toUpperCase());
+}
+
+/** 명령 결과 사용자 기록의 종류: 데이터 수정은 모니터 기록, 그 밖(키 조작·MDI 등)은 조작반 기록 */
+export function activityPageForCommand(command: string): 'monitor' | 'control' {
+  return isDataWriteCommand(command) ? 'monitor' : 'control';
+}
+
 export function dataWriteActivity(command: string, params: unknown, result: unknown) {
-  if (!['WRITE_OFFSET', 'WRITE_COUNT', 'WRITE_TOOL_LIFE_PRESET'].includes(command)) return null;
+  if (!isDataWriteCommand(command)) return null;
   const p = (params ?? {}) as Record<string, unknown>;
   const r = (result ?? {}) as Record<string, unknown>;
   const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : undefined;

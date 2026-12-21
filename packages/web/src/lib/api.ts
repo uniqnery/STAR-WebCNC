@@ -611,7 +611,7 @@ export const fileApi = {
 
 // User Activity History API
 export const userActivityApi = {
-  getHistory: (machineId: string, page: 'control' | 'scheduler', limit = 100) =>
+  getHistory: (machineId: string, page: 'control' | 'scheduler' | 'monitor', limit = 100) =>
     api.get(`/api/user-activities?machineId=${encodeURIComponent(machineId)}&page=${encodeURIComponent(page)}&limit=${limit}`),
 };
 // Template API (HQ_ENGINEER/ADMIN 전용 - 장비 템플릿 관리)

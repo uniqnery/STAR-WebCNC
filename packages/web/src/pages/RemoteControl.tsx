@@ -37,6 +37,10 @@ export function RemoteControl() {
   const controlLock = useControlLock(selectedMachineId || '');
   const selectedMachine = machines.find((m) => m.machineId === selectedMachineId);
   const userActivityContent = useMemo(() => <UserActivityFeed machineId={selectedMachineId || ''} page="control" />, [selectedMachineId]);
+  const monitorActivityContent = useMemo(() => <UserActivityFeed machineId={selectedMachineId || ''} page="monitor" />, [selectedMachineId]);
+  // 기록 박스: 모니터 쪽(오프셋·카운터·공구수명 수정 + 이벤트 로그) / 조작반 쪽(키·MDI·제어권)
+  const monitorLog = <FocasEventLog events={focasEvents} userActivityContent={monitorActivityContent} userActivityLabel="모니터 기록" />;
+  const controlLog = <FocasEventLog events={focasEvents} userActivityContent={userActivityContent} userActivityLabel="조작반 기록" showEventTab={false} />;
 
   // 템플릿에서 panelLayout 로드: 장비에 할당된 템플릿을 우선 사용
   const { templates, loadTemplates, selectedTemplateId } = useTemplateStore();
@@ -231,7 +235,7 @@ export function RemoteControl() {
           </div>
 
           {/* PC: lg:grid-cols-2 / 모바일 landscape: grid-cols-2 */}
-          <div ref={swipeTrackRef} className="remote-swipe-track grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:landscape:gap-1 max-lg:portrait:flex max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
+          <div ref={swipeTrackRef} className="remote-swipe-track grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:landscape:gap-1 max-lg:portrait:flex max-lg:portrait:flex-1 max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
             {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
             <div className={`remote-monitor-column flex flex-col gap-2 max-lg:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
               <div className="flex-1 min-h-0 max-lg:portrait:flex-none max-lg:landscape:flex-none lg:flex-none lg:shrink-0">
@@ -246,7 +250,7 @@ export function RemoteControl() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 max-lg:portrait:h-auto max-lg:portrait:min-h-24 max-lg:portrait:flex-1 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
+              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
               {/* NC 탭 바 */}
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200 max-lg:landscape:h-6">
                 {TABS.map((tab) => (
@@ -263,11 +267,13 @@ export function RemoteControl() {
                   </button>
                 ))}
               </div>
+              {/* 모바일 portrait: 모니터 기록 박스 — 칸과 함께 넘어가고 화면 끝까지 채움(최소 10rem, 안에서 스크롤) */}
+              <div className="lg:hidden landscape:hidden max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0">{monitorLog}</div>
             </div>
 
             {/* 우측: 오퍼레이션 패널 */}
             <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
-              <div className="operation-panel bg-gray-800 text-white rounded-lg shadow p-4 max-lg:p-2 max-lg:landscape:p-1 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-1 max-lg:portrait:max-h-[38rem] max-lg:portrait:overflow-hidden">
+              <div className="operation-panel bg-gray-800 text-white rounded-lg shadow p-4 max-lg:p-2 max-lg:landscape:p-1 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none max-lg:portrait:max-h-[38rem] max-lg:portrait:overflow-hidden">
                 <OperationPanel
                   groups={panelGroups}
                   lampStates={lampStates}
@@ -281,12 +287,15 @@ export function RemoteControl() {
                   onExecute={handleButtonExecute}
                 />
               </div>
+              {/* 모바일 portrait: 조작반 기록 박스 — 칸과 함께 넘어감 */}
+              <div className="lg:hidden landscape:hidden max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0">{controlLog}</div>
             </div>
           </div>
 
-          {/* 이벤트 로그 — PC: 나머지 공간 채움(최소 5rem), 모바일 portrait: 넘기는 영역 아래에서 화면 끝까지 채움(최소 10rem, 안에서 스크롤), landscape: 숨김 */}
-          <div className="max-lg:landscape:hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0">
-            <FocasEventLog events={focasEvents} userActivityContent={userActivityContent} />
+          {/* 기록 박스 — PC: 위 두 칸 아래에 좌우로 나눠 나머지 공간 채움(최소 4rem). 모바일은 각 칸 안에 있음(landscape 숨김) */}
+          <div className="max-lg:hidden lg:grid lg:grid-cols-2 lg:gap-4 lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
+            <div className="min-h-0 overflow-hidden">{monitorLog}</div>
+            <div className="min-h-0 overflow-hidden">{controlLog}</div>
           </div>
 
           {/* 롱프레스 중앙 오버레이 */}

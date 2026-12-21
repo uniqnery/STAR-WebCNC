@@ -46,12 +46,17 @@ function getImpliedLevel(type: FocasEvent['type']): 'error' | 'warn' | 'info' {
 interface FocasEventLogProps {
   events: FocasEvent[];
   userActivityContent?: React.ReactNode;
+  /** 사용자 기록 탭 이름 (기본: 사용자 기록) */
+  userActivityLabel?: string;
+  /** false면 이벤트 로그 탭 없이 사용자 기록만 보여준다 (조작반·스케줄러 기록 박스) */
+  showEventTab?: boolean;
 }
 
 const timeFormatter = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export const FocasEventLog = memo(function FocasEventLog({ events, userActivityContent }: FocasEventLogProps) {
+export const FocasEventLog = memo(function FocasEventLog({ events, userActivityContent, userActivityLabel = '사용자 기록', showEventTab = true }: FocasEventLogProps) {
   const hasUserActivity = userActivityContent !== undefined;
+  const activityOnly = hasUserActivity && !showEventTab;
   const [activeTab, setActiveTab] = useState<'user' | 'event'>('user');
   const rows = useMemo(() => [...events].reverse().map(event => {
     const date = new Date(event.timestamp);
@@ -62,7 +67,9 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
     <div className="focas-event-log bg-white dark:bg-gray-800 rounded-lg shadow flex flex-col h-full">
       {/* 헤더 / 탭 */}
       <div className="flex items-center gap-1 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 shrink-0">
-        {hasUserActivity ? (
+        {activityOnly ? (
+          <h3 className="vx-section-title text-sm font-semibold text-gray-900 dark:text-white">{userActivityLabel}</h3>
+        ) : hasUserActivity ? (
           <div className="vx-tabs flex items-center gap-1">
             <button
               data-active={activeTab === 'user' || undefined}
@@ -73,7 +80,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
                   : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
               }`}
             >
-              사용자 기록
+              {userActivityLabel}
             </button>
             <button
               data-active={activeTab === 'event' || undefined}
@@ -94,7 +101,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
 
       {/* 콘텐츠 */}
       <div className="flex-1 overflow-y-auto font-mono text-xs">
-        {hasUserActivity && activeTab === 'user' ? (
+        {hasUserActivity && (activityOnly || activeTab === 'user') ? (
           userActivityContent
         ) : (
           events.length === 0 ? (

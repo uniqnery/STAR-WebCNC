@@ -1,5 +1,5 @@
 import express from 'express';
-import { dataWriteActivity } from './lib/dataWriteHistory';
+import { dataWriteActivity, activityPageForCommand, isDataWriteCommand } from './lib/dataWriteHistory';
 import { recordCompletion, type ProductionCompletion } from './lib/productionTracking';
 import { recordCounterEvent } from './lib/counterTracking';
 import cors from 'cors';
@@ -174,7 +174,7 @@ async function emitSuccessfulCommandActivity(
       include: { machine: { select: { machineId: true } } },
     });
     if (!commandLog) return;
-    if (status !== 'success' && !['WRITE_OFFSET', 'WRITE_COUNT', 'WRITE_TOOL_LIFE_PRESET'].includes(commandLog.command)) return;
+    if (status !== 'success' && !isDataWriteCommand(commandLog.command)) return;
     if (commandLog.command === 'WRITE_OFFSET' && !commandUpdated) return;
 
     const activity = buildControlActivity(commandLog.command, commandLog.params, result);
@@ -188,7 +188,7 @@ async function emitSuccessfulCommandActivity(
 
     wsService.sendUserActivity(
       commandLog.machine?.machineId ?? machineId,
-      'control',
+      activityPageForCommand(commandLog.command),
       auditLog?.user ? {
         id: auditLog.user.id,
         username: auditLog.user.username,
