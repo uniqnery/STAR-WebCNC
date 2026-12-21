@@ -137,7 +137,7 @@ export function WorkOrder() {
   if (!mesEnabled) return <div className="p-6 text-gray-500">MES 작업지시 기능이 비활성화되어 있습니다.</div>;
 
   return (
-    <div className="p-6">
+    <div className="p-6 max-lg:portrait:p-3">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>

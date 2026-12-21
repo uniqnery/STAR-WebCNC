@@ -136,17 +136,17 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
 
   if (!machineId) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-500 text-sm">
+      <div className="vx-ncv-empty flex items-center justify-center h-full text-gray-500 text-sm">
         장비를 선택하면 공구 수명 데이터가 표시됩니다
       </div>
     );
   }
 
-  if (templateLoading || templateError) return <div role="status" className="p-3 text-sm text-slate-600">{templateLoading ? '템플릿 확인 중...' : templateError}</div>;
+  if (templateLoading || templateError) return <div role="status" className="vx-ncv-empty p-3 text-sm text-slate-600">{templateLoading ? '템플릿 확인 중...' : templateError}</div>;
 
   if (!pathConfig || columns.length === 0 || entries.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-2 text-gray-500">
+      <div className="vx-ncv-empty flex flex-col items-center justify-center h-full gap-2 text-gray-500">
         <div className="text-sm">템플릿 설정 필요</div>
         <div className="text-xs text-gray-600">
           템플릿 편집기 &gt; 툴라이프 설정에서 PATH{activePath} 공구 목록을 추가하세요
@@ -167,9 +167,9 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
   const gridTemplate = `var(--nc-tool-number-width, 10%) repeat(${columns.length + (showUsage ? 1 : 0)}, minmax(0, 1fr))`;
 
   return (
-    <div className="nc-tool-view flex flex-col h-full text-[var(--operator-ink)] font-mono text-xs">
+    <div className="vx-ncv nc-tool-view flex flex-col h-full text-[var(--operator-ink)] font-mono text-xs">
       {/* 헤더 */}
-      <div className="flex items-center justify-between px-2 py-1.5 bg-white border-b border-slate-200 flex-shrink-0">
+      <div className="vx-ncv-bar flex items-center justify-between px-2 py-1.5 bg-white border-b border-slate-200 flex-shrink-0">
         <div className="flex items-center gap-2">
           <ToggleBtn active={activePath === 1} onClick={() => setActivePath(1)}>PATH1</ToggleBtn>
           <ToggleBtn active={activePath === 2} onClick={() => setActivePath(2)}>PATH2</ToggleBtn>
@@ -184,7 +184,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
 
       {/* 컬럼 헤더 */}
       <div
-        className="nc-tool-columns bg-white px-2 py-1 text-[var(--operator-ink)] text-[10px] font-semibold border-b border-slate-200 flex-shrink-0"
+        className="vx-ncv-head nc-tool-columns bg-white px-2 py-1 text-[var(--operator-ink)] text-[10px] font-semibold border-b border-slate-200 flex-shrink-0"
         style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
       >
         <div>TOOL</div>
@@ -204,15 +204,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
       <div className="flex-1 min-h-0 overflow-y-auto">
         {toolData.map((td) => {
           if (td.entry.isSeparator) {
-            return (
-              <div
-                key={td.entry.id}
-                className="border-b border-slate-200 px-2 py-0.5"
-                style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
-              >
-                <div className="col-span-full border-t border-slate-200 my-1" style={{ gridColumn: `1 / -1` }} />
-              </div>
-            );
+            return <div key={td.entry.id} role="separator" className="vx-ncv-sep" />;
           }
 
           const preset = presetKey ? td.values[presetKey] : null;
@@ -223,10 +215,10 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
           return (
             <div
               key={td.entry.id}
-              className="nc-tool-row border-b border-slate-200 hover:bg-slate-100/50 items-center px-2 py-0.5"
+              className="vx-ncv-row nc-tool-row border-b border-slate-200 hover:bg-slate-100/50 items-center px-2 py-0.5"
               style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
             >
-              <div className="text-[var(--operator-ink)] font-semibold text-[11px]">{td.entry.toolNo}</div>
+              <div className="vx-ncv-key text-[var(--operator-ink)] font-semibold text-[11px]">{td.entry.toolNo}</div>
 
               {columns.map((col) => {
                 const cellKey = `${td.entry.id}:${col.key}`;
@@ -267,7 +259,7 @@ export function ToolLifeView({ machineId }: ToolLifeViewProps) {
           );
         })}
         {toolData.length === 0 && !loading && (
-          <div className="text-center text-gray-600 py-4 text-xs">데이터 없음</div>
+          <div className="vx-ncv-empty text-center text-gray-600 py-4 text-xs">데이터 없음</div>
         )}
       </div>
     </div>
@@ -317,7 +309,7 @@ function CellValue({ value, editable, onCommit }: {
   return (
     <span
       onClick={startEdit}
-      className={`text-xs font-mono font-semibold ${value === null ? 'text-slate-500' : 'text-[var(--operator-ink)]'} ${
+      className={`vx-ncv-num text-xs font-mono font-semibold ${value === null ? 'text-slate-500' : 'text-[var(--operator-ink)]'} ${
         editable ? 'cursor-pointer pl-1 hover:bg-slate-100/50' : ''
       }`}
     >
@@ -334,7 +326,8 @@ function ToggleBtn({ active, onClick, children }: {
   return (
     <button
       onClick={onClick}
-      className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-sm transition-colors ${
+      data-active={active || undefined}
+      className={`vx-ncv-toggle px-2.5 py-0.5 text-[10px] font-semibold rounded-sm transition-colors ${
         active
           ? 'bg-[var(--operator-accent)] text-white'
           : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-[var(--operator-ink)]'

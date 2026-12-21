@@ -5,7 +5,7 @@ import type { ScreenTheme } from '../lib/api';
 
 export function AccountSettings() {
   const { theme, busy, error, save } = useScreenTheme();
-  return <div className="p-6 max-w-4xl">
+  return <div className="p-6 max-w-4xl max-lg:portrait:p-3">
     <h1 className="mb-6 text-2xl font-bold text-gray-900 dark:text-white">계정 설정</h1>
     <section className="mb-6 rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
       <h2 className="mb-3 text-lg font-semibold text-gray-900 dark:text-white">화면 테마</h2>

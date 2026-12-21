@@ -281,7 +281,7 @@ export function MachineAdmin() {
   const ipChanged = editTarget && editForm.ipAddress.trim() !== editTarget.ipAddress;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-6 max-w-5xl mx-auto max-lg:portrait:p-3">
       {/* 헤더 */}
       <div className="flex items-center justify-between mb-6">
         <div>

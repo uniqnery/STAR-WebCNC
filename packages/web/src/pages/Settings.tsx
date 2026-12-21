@@ -91,7 +91,7 @@ export function Settings() {
   };
 
   return (
-    <div className="p-6 max-w-4xl">
+    <div className="p-6 max-w-4xl max-lg:portrait:p-3">
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">시스템 설정</h1>

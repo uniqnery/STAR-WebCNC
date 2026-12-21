@@ -167,7 +167,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className={`operator-light text-[color:var(--operator-ink)] min-h-full p-6 ${viewMode === 'factory' ? 'lg:flex lg:flex-col' : ''}`}>
+    <div className={`operator-light text-[color:var(--operator-ink)] min-h-full p-6 max-lg:portrait:p-3 ${viewMode === 'factory' ? 'lg:flex lg:flex-col' : ''}`}>
       {/* Header */}
       <div className={`operator-title-row flex items-center justify-between ${viewMode === 'factory' ? 'lg:shrink-0 mb-3' : 'mb-6'}`}>
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">

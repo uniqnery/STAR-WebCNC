@@ -368,6 +368,11 @@ body {
   background-color: rgb(var(--gray-900));
 }
 
+/* NC 모니터 둘레 1px 선: 바이올렛 모드와 같은 방식으로 다크 모드에도 둔다. */
+html.dark:not(.theme-violet) #root .nc-monitor {
+  box-shadow: inset 0 0 0 1px rgb(var(--gray-700)), 0 2px 6px rgb(0 0 0 / 25%);
+}
+
 .dark .operator-main :is(.operation-panel, .nc-entry-bar, .nc-path-label, .nc-coordinate-label) {
   background-color: rgb(var(--gray-800));
 }
@@ -754,4 +759,145 @@ html.theme-violet .vx-label { font-size: 11px; letter-spacing: 0.02em; color: rg
     border-radius: 50%;
   }
   html.theme-violet .vx-empty-quiet { color: rgb(var(--gray-500)) !important; }
+}
+
+/* ── NC 모니터 보조 화면(OFFSET·COUNT·TOOL-LIFE): 각 모드의 모니터 탭 기준으로 통일 (라이트·다크·바이올렛, PC·모바일 공통) ── */
+html {
+  --ncv-bg: #fff;
+  --ncv-bar: #f1f4f8;
+  --ncv-head-bg: var(--operator-accent);
+  --ncv-head: #fff;
+  --ncv-head-sub: rgb(255 255 255 / 70%);
+  --ncv-title: var(--operator-accent);
+  --ncv-line: #dbe2ea;
+  --ncv-line-soft: #e8edf3;
+  --ncv-sep: #b9c5d3;
+  --ncv-key: var(--operator-ink);
+  --ncv-label: #475569;
+  --ncv-muted: #64748b;
+  --ncv-accent: #075985;
+  --ncv-row-hover: rgb(15 23 42 / 3%);
+  --ncv-toggle-bg: #e2e8f0;
+  --ncv-toggle-fg: #475569;
+  --ncv-toggle-hover-bg: #cbd5e1;
+  --ncv-toggle-hover-fg: var(--operator-ink);
+  --ncv-active: var(--operator-accent);
+}
+html.dark {
+  --ncv-bg: rgb(var(--gray-900));
+  --ncv-bar: rgb(var(--gray-800));
+  --ncv-head-bg: rgb(var(--gray-800));
+  --ncv-head: #67e8f9;
+  --ncv-head-sub: rgb(var(--gray-500));
+  --ncv-title: #67e8f9;
+  --ncv-line: rgb(var(--gray-700));
+  --ncv-line-soft: rgb(var(--gray-700) / 60%);
+  --ncv-sep: rgb(var(--gray-600));
+  --ncv-key: #67e8f9;
+  --ncv-label: rgb(var(--gray-300));
+  --ncv-muted: rgb(var(--gray-500));
+  --ncv-accent: #67e8f9;
+  --ncv-row-hover: rgb(255 255 255 / 3.5%);
+  --ncv-toggle-bg: rgb(255 255 255 / 5%);
+  --ncv-toggle-fg: rgb(var(--gray-400));
+  --ncv-toggle-hover-bg: rgb(255 255 255 / 9%);
+  --ncv-toggle-hover-fg: rgb(var(--gray-100));
+  --ncv-active: rgb(var(--blue-600));
+}
+html.theme-violet {
+  --ncv-line: var(--violet-line-strong);
+  --ncv-line-soft: var(--violet-line);
+  --ncv-sep: var(--violet-line-strong);
+}
+
+html #root .vx-ncv { background: var(--ncv-bg); }
+html.dark #root .vx-ncv { color: rgb(var(--gray-100)); }
+html #root .vx-ncv :is(.vx-ncv-bar, .vx-ncv-foot) {
+  background: var(--ncv-bar) !important;
+  border-color: var(--ncv-line) !important;
+}
+html #root .vx-ncv .vx-ncv-head {
+  background: var(--ncv-head-bg) !important;
+  border-color: var(--ncv-line) !important;
+}
+html #root .vx-ncv .vx-ncv-bar { min-height: 34px; padding: 4px 8px !important; }
+html #root .vx-ncv :is(.vx-ncv-head, .vx-ncv-title) {
+  font-size: 10px !important;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+html #root .vx-ncv .vx-ncv-head { color: var(--ncv-head) !important; }
+html #root .vx-ncv .vx-ncv-title { color: var(--ncv-title) !important; }
+html #root .vx-ncv-head .text-gray-500 { color: var(--ncv-head-sub) !important; }
+html #root .vx-ncv :not(.vx-ncv-head, .vx-ncv-head *).text-cyan-800 { color: var(--ncv-accent) !important; }
+html #root .vx-ncv .vx-ncv-row { border-color: var(--ncv-line-soft) !important; }
+html #root .vx-ncv .vx-ncv-row:hover { background-color: var(--ncv-row-hover); }
+/* 공구 그룹 구분선: 위 줄의 밑줄 위에 겹쳐 진한 선 한 줄만 보이게 한다. */
+html #root .vx-ncv .vx-ncv-sep {
+  position: relative;
+  height: 0;
+  margin-top: -1px;
+  border-top: 1px solid var(--ncv-sep) !important;
+}
+html #root .vx-ncv :is(.vx-ncv-num, .vx-ncv-key) {
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums;
+}
+html #root .vx-ncv .vx-ncv-key { color: var(--ncv-key) !important; font-weight: 600; }
+
+/* PATH 토글·페이지 버튼 */
+html #root .vx-ncv-toggle,
+html #root .vx-ncv .vx-ncv-btn {
+  border-radius: 6px !important;
+  background: var(--ncv-toggle-bg) !important;
+  color: var(--ncv-toggle-fg) !important;
+}
+html #root .vx-ncv-toggle:hover,
+html #root .vx-ncv .vx-ncv-btn:enabled:hover {
+  background: var(--ncv-toggle-hover-bg) !important;
+  color: var(--ncv-toggle-hover-fg) !important;
+}
+html #root .vx-ncv-toggle[data-active] {
+  background: var(--ncv-active) !important;
+  color: #fff !important;
+}
+
+/* COUNT: 둥근 상자 목록 → 줄 단위 표. 수정 버튼 높이(40px)는 터치용으로 유지 */
+html #root .vx-ncv .vx-ncv-list { padding: 0 !important; }
+html #root .vx-ncv :is(.vx-ncv-list, .vx-ncv-times) > :not([hidden]) ~ :not([hidden]) { margin-top: 0 !important; }
+html #root .vx-ncv .vx-ncv-list .vx-ncv-row {
+  background: transparent !important;
+  border-radius: 0 !important;
+  border-bottom: 1px solid var(--ncv-line-soft);
+  padding: 4px 10px !important;
+}
+html #root .vx-ncv .vx-ncv-label { color: var(--ncv-label) !important; font-size: 12px; }
+html #root .vx-ncv .vx-ncv-count-value { font-size: 14px !important; font-weight: 700; }
+html #root .vx-ncv .vx-ncv-times {
+  border-top: 0 !important;
+  padding-top: 0 !important;
+  font-size: 12px !important;
+}
+html #root .vx-ncv .vx-ncv-times > div {
+  padding: 8px 10px !important;
+  border-bottom: 1px solid var(--ncv-line-soft);
+}
+
+/* 빈 화면·안내 문구 */
+html #root .vx-ncv-empty,
+html #root .vx-ncv-empty :is(.text-sm, .text-xs) {
+  font-size: 12px !important;
+  color: var(--ncv-muted) !important;
+}
+
+/* 모바일(1024px 이하): 위 고정 크기 대신 모바일 축소(rem)를 따라 모니터 탭과 같은 비율로 */
+@media screen and (max-width: 1024px) {
+  html #root .vx-ncv :is(.vx-ncv-head, .vx-ncv-title, .vx-ncv-num, .vx-ncv-key, .vx-ncv-label) { font-size: 0.75rem !important; }
+  html #root .vx-ncv .vx-ncv-count-value { font-size: 1rem !important; }
+  html #root .vx-ncv .vx-ncv-times { font-size: 0.75rem !important; }
+  html #root .vx-ncv .vx-ncv-bar { min-height: 0; padding: 0.375rem 0.5rem !important; }
+  html #root .vx-ncv .vx-ncv-list .vx-ncv-row { padding: 0.25rem 1rem !important; }
+  html #root .vx-ncv .vx-ncv-times > div { padding: 0.6rem 1rem !important; }
+  html #root .vx-ncv-empty,
+  html #root .vx-ncv-empty :is(.text-sm, .text-xs) { font-size: 0.8rem !important; }
 }

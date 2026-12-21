@@ -95,17 +95,17 @@ function MachineCountView({ machineId }: CountViewProps) {
       if (mounted.current) { setSaving(false); void load(); }
     }
   };
-  if (!machineId) return <div className="flex items-center justify-center h-full text-gray-500 text-sm">장비를 선택하면 카운트 데이터가 표시됩니다</div>;
-  return <div className="nc-count-view flex flex-col h-full font-mono text-xs overflow-y-auto">
-    <div className="flex items-center justify-between gap-2 px-2 py-2 bg-white border-b border-slate-200 shrink-0">
-      <span className="text-cyan-800 text-[10px] font-semibold tracking-widest">COUNTER VARS</span>
+  if (!machineId) return <div className="vx-ncv-empty flex items-center justify-center h-full text-gray-500 text-sm">장비를 선택하면 카운트 데이터가 표시됩니다</div>;
+  return <div className="vx-ncv nc-count-view flex flex-col h-full font-mono text-xs overflow-y-auto">
+    <div className="vx-ncv-bar flex items-center justify-between gap-2 px-2 py-2 bg-white border-b border-slate-200 shrink-0">
+      <span className="vx-ncv-title text-cyan-800 text-[10px] font-semibold tracking-widest">COUNTER VARS</span>
     </div>
     {error && <p role="alert" className="px-3 py-2 text-red-400">{error}</p>}
     {readError && <p role="alert" className="px-3 py-2 text-red-400">{readError}</p>}
     {notice && <p role="status" className="px-3 py-2 text-cyan-800">{notice}</p>}
-    <div className="nc-count-fields p-2 space-y-2">
-      {displayFields.map(field => <div key={field.key} className="nc-count-row flex flex-wrap items-center justify-between gap-2 p-3 bg-white rounded">
-        <div className="flex items-center gap-2"><span className="text-slate-700">{field.label}</span></div>
+    <div className="vx-ncv-list nc-count-fields p-2 space-y-2">
+      {displayFields.map(field => <div key={field.key} className="vx-ncv-row nc-count-row flex flex-wrap items-center justify-between gap-2 p-3 bg-white rounded">
+        <div className="flex items-center gap-2"><span className="vx-ncv-label text-slate-700">{field.label}</span></div>
         {edit?.field.key === field.key ? <div className="w-full space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <input aria-label={`${field.label} 입력값`} type="number" inputMode="numeric" step="1" min={field.key === 'preset' ? minimum ?? 0 : 0} max="2147483647" autoFocus disabled={saving} value={edit.draft}
@@ -116,11 +116,11 @@ function MachineCountView({ machineId }: CountViewProps) {
             <button type="button" disabled={saving} onClick={() => { setEdit(null); setError(''); }} className="min-h-10 px-4 rounded border border-gray-500 text-slate-800 disabled:opacity-40">취소</button>
           </div>
           {field.key === 'preset' && <p className={presetBlocked ? 'text-amber-400' : 'text-slate-600'}>{!presetGuardReady ? '에이전트의 프리셋 저장 조건 지원을 확인해야 합니다.' : minimum === null || !fresh ? '현재 카운트 확인이 필요합니다.' : `현재 카운트 ${formatCounter(currentCount)} · 최소 프리셋 ${minimum} (카운트 + 2)`}</p>}
-        </div> : <button type="button" aria-label={`${field.label} 수정`} disabled={!canWrite || field.readonly || field.value === null || Boolean(edit) || saving} onClick={() => { setEdit({ field, draft: quantityKeys.includes(field.key) ? formatCounter(field.value) : String(field.value) }); setError(''); setNotice(''); }} className="min-h-10 text-slate-900 text-base font-bold px-2 disabled:cursor-default enabled:border-b enabled:border-dashed enabled:border-blue-500">
+        </div> : <button type="button" aria-label={`${field.label} 수정`} disabled={!canWrite || field.readonly || field.value === null || Boolean(edit) || saving} onClick={() => { setEdit({ field, draft: quantityKeys.includes(field.key) ? formatCounter(field.value) : String(field.value) }); setError(''); setNotice(''); }} className="vx-ncv-num vx-ncv-count-value min-h-10 text-slate-900 text-base font-bold px-2 disabled:cursor-default enabled:border-b enabled:border-dashed enabled:border-blue-500">
           {quantityKeys.includes(field.key) ? formatCounter(field.value) : field.value ?? '—'}{field.unit && <span className="ml-1 text-xs text-slate-600">{field.unit}</span>}
         </button>}
       </div>)}
-      <div className="nc-count-times border-t border-slate-200 pt-3 space-y-3 text-sm">
+      <div className="vx-ncv-times nc-count-times border-t border-slate-200 pt-3 space-y-3 text-sm">
         {[['사이클 타임', !lastReadAt ? '—' : fresh && cycle !== null ? formatCountDuration(cycle) : '계산 불가'], ['잔여 시간', !lastReadAt ? '—' : formatCountDuration(remaining)], ['예상 종료 시각', !lastReadAt ? '—' : formatExpectedFinish(now, remaining)]].map(([label,value]) => <div key={label} className="flex flex-wrap justify-between gap-2 px-2"><span className="text-slate-600">{label}</span><span className="text-slate-900">{value}</span></div>)}
       </div>
     </div>

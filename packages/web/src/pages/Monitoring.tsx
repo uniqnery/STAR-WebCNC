@@ -54,7 +54,7 @@ export function Monitoring() {
 
   return (
     <div
-      className="operator-light monitoring-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden"
+      className="operator-light monitoring-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >

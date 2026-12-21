@@ -292,7 +292,7 @@ export function Simtos() {
 
   // ─── 렌더 ────────────────────────────────────────────────────────────────
   return (
-    <div className="p-6 space-y-4">
+    <div className="p-6 space-y-4 max-lg:portrait:p-3">
 
       {/* ── 표준 TopBar — rightSlot에 SIMTOS 고정 인터록 pills 삽입 ── */}
       <MachineTopBar

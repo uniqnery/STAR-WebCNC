@@ -205,7 +205,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
 
   if (!machineId) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-500 text-sm">
+      <div className="vx-ncv-empty flex items-center justify-center h-full text-gray-500 text-sm">
         장비를 선택하면 오프셋 데이터가 표시됩니다
       </div>
     );
@@ -218,9 +218,9 @@ export function OffsetView({ machineId }: OffsetViewProps) {
   const focusDisplayValue = focusValue !== null && focusValue !== undefined ? focusValue.toFixed(4) : '—';
 
   return (
-    <div className="flex flex-col h-full text-green-400 font-mono text-xs relative">
+    <div className="vx-ncv flex flex-col h-full text-green-400 font-mono text-xs relative">
       {/* 헤더: Path 토글 + 페이지 네비게이션 */}
-      <div className="flex items-center justify-between px-2 py-1.5 bg-white border-b border-slate-200 flex-shrink-0">
+      <div className="vx-ncv-bar flex items-center justify-between px-2 py-1.5 bg-white border-b border-slate-200 flex-shrink-0">
         <div className="flex items-center gap-2">
           <ToggleBtn active={activePath === 1} onClick={() => { setActivePath(1); setCurrentPage(0); }}>PATH1</ToggleBtn>
           <ToggleBtn active={activePath === 2} onClick={() => { setActivePath(2); setCurrentPage(0); }}>PATH2</ToggleBtn>
@@ -230,7 +230,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
           <button
             onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
             disabled={currentPage === 0}
-            className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded disabled:opacity-30 hover:bg-slate-100"
+            className="vx-ncv-btn px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded disabled:opacity-30 hover:bg-slate-100"
           >
             ▲ PG
           </button>
@@ -240,7 +240,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
           <button
             onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={currentPage >= totalPages - 1}
-            className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded disabled:opacity-30 hover:bg-slate-100"
+            className="vx-ncv-btn px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded disabled:opacity-30 hover:bg-slate-100"
           >
             ▼ PG
           </button>
@@ -248,7 +248,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
       </div>
 
       {/* 테이블 헤더 */}
-      <div className="grid grid-cols-[40px_1fr_1fr_1fr_1fr] bg-white px-1 py-1 text-cyan-800 text-[10px] font-semibold border-b border-slate-200 flex-shrink-0">
+      <div className="vx-ncv-head grid grid-cols-[40px_1fr_1fr_1fr_1fr] bg-white px-1 py-1 text-cyan-800 text-[10px] font-semibold border-b border-slate-200 flex-shrink-0">
         <div className="text-center">NO</div>
         {AXES.map((a) => (
           <div key={a.key} className="text-center">{a.label}</div>
@@ -263,11 +263,11 @@ export function OffsetView({ machineId }: OffsetViewProps) {
           return (
             <div
               key={entry.no}
-              className={`grid grid-cols-[40px_1fr_1fr_1fr_1fr] px-1 py-0.5 border-b border-slate-200 ${
+              className={`vx-ncv-row grid grid-cols-[40px_1fr_1fr_1fr_1fr] px-1 py-0.5 border-b border-slate-200 ${
                 isRowFocused ? 'bg-white/60' : 'hover:bg-slate-100/30'
               }`}
             >
-              <div className="text-center font-semibold text-[color:var(--operator-ink)]">{String(entry.no).padStart(2, '0')}</div>
+              <div className="vx-ncv-key text-center font-semibold text-[color:var(--operator-ink)]">{String(entry.no).padStart(2, '0')}</div>
               {AXES.map((a, ai) => {
                 const isFocused = isRowFocused && focusCell?.axisIdx === ai;
                 const displayedValue = entry[a.key].toFixed(4);
@@ -276,7 +276,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
                   <div
                     key={a.key}
                     onClick={() => moveFocus(globalIdx, ai)}
-                    className={`text-right px-1 cursor-pointer select-none transition-colors ${
+                    className={`vx-ncv-num text-right px-1 cursor-pointer select-none transition-colors ${
                       isFocused
                         ? 'bg-[#e9f0fa] text-[color:var(--operator-ink)] rounded-sm dark:bg-blue-600 dark:text-white'
                         : hasDisplayedValue
@@ -302,7 +302,7 @@ export function OffsetView({ machineId }: OffsetViewProps) {
       )}
 
       {/* 하단 입력 바 */}
-      <div className="flex-shrink-0 border-t border-slate-200 bg-white px-2 py-1.5">
+      <div className="vx-ncv-foot flex-shrink-0 border-t border-slate-200 bg-white px-2 py-1.5">
         <div className="flex items-center">
           {/* 좌측: WEAR · PATH + 포커스 셀 정보 */}
           <div className="flex items-center gap-2 flex-1">
@@ -417,7 +417,8 @@ function ToggleBtn({ active, onClick, children }: {
   return (
     <button
       onClick={onClick}
-      className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-sm transition-colors ${
+      data-active={active || undefined}
+      className={`vx-ncv-toggle px-2.5 py-0.5 text-[10px] font-semibold rounded-sm transition-colors ${
         active
           ? 'bg-blue-600 text-white'
           : 'bg-slate-100 text-slate-600 hover:bg-slate-100 hover:text-gray-200'

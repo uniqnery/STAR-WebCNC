@@ -207,7 +207,7 @@ export function RemoteControl() {
 
   return (
     <div
-      className="operator-light remote-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:h-full max-lg:landscape:flex max-lg:landscape:flex-col max-lg:landscape:overflow-hidden max-lg:landscape:space-y-0 max-lg:landscape:gap-1 max-lg:portrait:overflow-x-hidden"
+      className="operator-light remote-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:h-full max-lg:landscape:flex max-lg:landscape:flex-col max-lg:landscape:overflow-hidden max-lg:landscape:space-y-0 max-lg:landscape:gap-1 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >

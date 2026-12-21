@@ -57,7 +57,7 @@ export function POP() {
     return () => { active = false; clearInterval(timer); };
   }, [machineId, range, refresh]);
 
-  return <div className="operator-light min-h-full p-3 pt-4 lg:p-5 space-y-3 text-slate-900">
+  return <div className="operator-light min-h-full p-3 pt-4 max-lg:portrait:pt-3 lg:p-5 space-y-3 text-slate-900">
     <div className="operator-title-row flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-semibold tracking-tight">생산 현황 <span className="text-sm font-normal text-slate-600">POP</span></h1><p className="text-xs leading-4 text-slate-600">{updatedAt ? `마지막 갱신 ${time(updatedAt)}` : '실적을 불러오는 중'}</p></div>
       <div className="flex flex-wrap gap-2">
