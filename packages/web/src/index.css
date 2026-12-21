@@ -29,6 +29,7 @@ body {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
   height: 100dvh;
+  height: var(--app-height, 100dvh); /* main.tsx installAppHeightSync 가 실제 보이는 화면 높이를 넣는다 */
   box-sizing: border-box;
 }
 
@@ -900,4 +901,27 @@ html #root .vx-ncv-empty :is(.text-sm, .text-xs) {
   html #root .vx-ncv .vx-ncv-times > div { padding: 0.6rem 1rem !important; }
   html #root .vx-ncv-empty,
   html #root .vx-ncv-empty :is(.text-sm, .text-xs) { font-size: 0.8rem !important; }
+}
+
+/* 원격 조작반 길게 누르기 원형 표시: 0.15초 뒤에 나타나게 해서, 그 안에 가로 넘김으로 취소되면 깜빡이지 않게 한다.
+   진행 시간 계산은 누른 순간부터라 명령이 나가는 시점은 같다. */
+@keyframes long-press-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.long-press-overlay {
+  animation: long-press-overlay-in 120ms ease-out 150ms both;
+}
+
+/* 모바일 세로 넘김 화면(리모트 패널·스케줄러·모니터링, hooks/useMobilePaneSwipe): 본문 영역을 세로 배치로 바꿔 페이지가 남는 높이를 늘어나서 채운다.
+   (iOS Safari는 flex 항목 높이 기준의 min-height:100% 를 계산하지 못하고, 페이지 전환 직후 :has() 도 놓치는 경우가 있어
+   넘김 기능이 본문 영역에 operator-main-fill 표시를 직접 붙인다.) */
+@media screen and (max-width: 1023.98px) and (orientation: portrait) {
+  .operator-main.operator-main-fill {
+    display: flex;
+    flex-direction: column;
+  }
+  .operator-main > .mobile-pane-root {
+    flex: 1 0 auto;
+  }
 }

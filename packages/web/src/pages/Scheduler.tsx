@@ -21,6 +21,7 @@ import { useAuthStore } from '../stores/authStore';
 import { schedulerApi, programTransferApi, fileApi } from '../lib/api';
 import { NCMonitor, TABS, type MonitorTab } from '../components/NCMonitor';
 import { FocasEventLog } from '../components/FocasEventLog';
+import { useMobilePaneSwipe } from '../hooks/useMobilePaneSwipe';
 import { UserActivityFeed } from '../components/UserActivityFeed';
 import { GCodeViewer } from '../components/filemanager/GCodeViewer';
 import { ProgramRepositoryModal } from '../components/filemanager/ProgramRepositoryModal';
@@ -77,18 +78,9 @@ export function Scheduler() {
   const [mobileTab, setMobileTab] = useState<'monitor' | 'scheduler'>('monitor');
   const [programChecks, setProgramChecks] = useState<Record<string, ProgramCheck>>({});
   const [subProgramChecks, setSubProgramChecks] = useState<Record<string, ProgramCheck>>({});
-  const SCHED_TABS_ORDER: ('monitor' | 'scheduler')[] = ['monitor', 'scheduler'];
-  const swipeStartX = useRef<number | null>(null);
-  const handleTouchStart = (e: React.TouchEvent) => { swipeStartX.current = e.touches[0].clientX; };
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (swipeStartX.current === null) return;
-    const dx = e.changedTouches[0].clientX - swipeStartX.current;
-    swipeStartX.current = null;
-    if (Math.abs(dx) < 50) return;
-    const idx = SCHED_TABS_ORDER.indexOf(mobileTab);
-    if (dx < 0 && idx < SCHED_TABS_ORDER.length - 1) setMobileTab(SCHED_TABS_ORDER[idx + 1]);
-    if (dx > 0 && idx > 0) setMobileTab(SCHED_TABS_ORDER[idx - 1]);
-  };
+  // 모바일 세로: 모니터·스케줄러를 나란히 두고 손가락을 따라 밀어 넘긴다(공통 hooks/useMobilePaneSwipe).
+  const { rootRef: swipeRootRef, trackRef: swipeTrackRef } =
+    useMobilePaneSwipe(SCHEDULER_PANES, mobileTab, setMobileTab, selectedMachineId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -415,9 +407,8 @@ export function Scheduler() {
 
   return (
     <div
-      className="operator-light scheduler-workspace p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      className="operator-light scheduler-workspace p-6 lg:p-4 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3 mobile-pane-root max-lg:portrait:min-h-full max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:space-y-0 max-lg:portrait:gap-4"
+      ref={swipeRootRef}
     >
       <div className="lg:shrink-0">
         <MachineTopBar
@@ -496,9 +487,9 @@ export function Scheduler() {
           </div>
 
           {/* PC: lg:grid-cols-2 / 모바일 landscape: grid-cols-2 */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
+          <div ref={swipeTrackRef} className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:portrait:flex max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
             {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
-            <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+            <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
               <div className="flex-1 min-h-0 max-lg:portrait:flex-none lg:flex-none lg:shrink-0">
                 <NCMonitor
                   path1={telemetry?.path1}
@@ -511,7 +502,7 @@ export function Scheduler() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
+              <div className="shrink-0 h-24 max-lg:portrait:h-auto max-lg:portrait:min-h-24 max-lg:portrait:flex-1 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">
                 {TABS.map((tab) => (
                   <button
@@ -527,15 +518,11 @@ export function Scheduler() {
                   </button>
                 ))}
               </div>
-              {/* 모바일 portrait 전용 로그 — PC(lg:) 및 landscape에서 숨김 */}
-              <div className="lg:hidden landscape:hidden shrink-0 h-40 max-lg:portrait:mt-0">
-                <FocasEventLog events={focasEvents} userActivityContent={<UserActivityFeed machineId={selectedMachineId || ''} page="scheduler" />} />
-              </div>
             </div>
 
             {/* 우측: 스케줄러 */}
-            <div className={`flex flex-col gap-2 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'scheduler' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
-            <div className="bg-white text-slate-900 rounded-lg shadow p-4 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none">
+            <div className={`flex flex-col gap-2 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
+            <div className="bg-white text-slate-900 rounded-lg shadow p-4 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-1">
 
               {/* 현재 실행 상태 + 제어 버튼 (같은 줄, 우측 정렬) */}
               <div className="mb-3 p-3 bg-slate-100 rounded-lg flex items-center gap-2">
@@ -690,15 +677,11 @@ export function Scheduler() {
               </div>
             </div>
 
-              {/* 모바일 portrait 전용 로그 — PC(lg:) 및 landscape에서 숨김 */}
-              <div className="lg:hidden landscape:hidden shrink-0 h-40 max-lg:portrait:mt-0">
-                <FocasEventLog events={focasEvents} userActivityContent={<UserActivityFeed machineId={selectedMachineId || ''} page="scheduler" />} />
-              </div>
             </div>
           </div>
 
-          {/* 이벤트 로그 — PC/landscape: 나머지 공간 채움(최소 5rem), 모바일 portrait: 숨김 */}
-          <div className="max-lg:portrait:hidden max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
+          {/* 이벤트 로그 — PC/landscape: 나머지 공간 채움(최소 5rem), 모바일 portrait: 넘기는 영역 아래에서 화면 끝까지 채움(최소 10rem, 안에서 스크롤) */}
+          <div className="max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
             <FocasEventLog events={focasEvents} userActivityContent={<UserActivityFeed machineId={selectedMachineId || ''} page="scheduler" />} />
           </div>
           <GCodeViewer />
@@ -1260,3 +1243,5 @@ function ProgramTransferSettingsContent({
 function UploadFileIcon({ className }: { className?: string }) {
   return <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 002 2h10a2 2 0 002-2v-4" /></svg>;
 }
+
+const SCHEDULER_PANES = ['monitor', 'scheduler'] as const;

@@ -1,7 +1,7 @@
 // Monitoring Page — NC모니터(좌) + 카메라(우) + 이벤트로그(하단) 3분할
 // 리모트패널과 동일한 레이아웃 비율 적용
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { AlarmStrip } from '../components/AlarmStrip';
 import {
   useMachineStore, useMachineTelemetry, useMachineAlarms,
@@ -12,6 +12,7 @@ import { NCMonitor, TABS, type MonitorTab } from '../components/NCMonitor';
 import { CameraMultiView } from '../components/CameraMultiView';
 import { FocasEventLog } from '../components/FocasEventLog';
 import { MachineTopBar } from '../components/MachineTopBar';
+import { useMobilePaneSwipe } from '../hooks/useMobilePaneSwipe';
 import './Monitoring.mobile.css';
 
 const MOBILE_PORTRAIT_QUERY = '(width < 1024px) and (orientation: portrait)';
@@ -37,32 +38,23 @@ export function Monitoring() {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+  // 세로 화면에서는 데이터 사용을 줄이려고 카메라 칸이 보일 때만 영상을 켠다.
   const showCamera = !isMobilePortrait || mobileTab === 'camera';
-  const MOBILE_TABS: ('monitor' | 'camera')[] = ['monitor', 'camera'];
 
-  const swipeStartX = useRef<number | null>(null);
-  const handleTouchStart = (e: React.TouchEvent) => { swipeStartX.current = e.touches[0].clientX; };
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (swipeStartX.current === null) return;
-    const dx = e.changedTouches[0].clientX - swipeStartX.current;
-    swipeStartX.current = null;
-    if (Math.abs(dx) < 50) return;
-    const idx = MOBILE_TABS.indexOf(mobileTab);
-    if (dx < 0 && idx < MOBILE_TABS.length - 1) setMobileTab(MOBILE_TABS[idx + 1]);
-    if (dx > 0 && idx > 0) setMobileTab(MOBILE_TABS[idx - 1]);
-  };
+  // 모바일 세로: 모니터·카메라를 나란히 두고 손가락을 따라 밀어 넘긴다(공통 hooks/useMobilePaneSwipe).
+  const { rootRef: swipeRootRef, trackRef: swipeTrackRef } =
+    useMobilePaneSwipe(MONITORING_PANES, mobileTab, setMobileTab, selectedMachineId);
 
   return (
     <div
-      className="operator-light monitoring-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      className="operator-light monitoring-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:p-1 max-lg:landscape:space-y-1 max-lg:landscape:pl-7 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3 mobile-pane-root max-lg:portrait:min-h-full max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:space-y-0 max-lg:portrait:gap-4"
+      ref={swipeRootRef}
     >
       <MachineTopBar pageId="monitoring" pageTitle="Monitoring" />
 
       {/* 모바일 portrait 탭 바 — PC/landscape 숨김 */}
       <div className="hidden max-lg:portrait:flex rounded-lg overflow-hidden border border-slate-200">
-        {MOBILE_TABS.map((t) => (
+        {MONITORING_PANES.map((t) => (
           <button key={t} onClick={() => setMobileTab(t)}
             className={`flex-1 py-2 text-xs font-medium transition-colors ${mobileTab === t ? 'bg-[var(--operator-accent-soft)] text-[color:var(--operator-ink)]' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
             {t === 'monitor' ? '모니터' : '카메라'}
@@ -71,10 +63,10 @@ export function Monitoring() {
       </div>
 
       {/* ── 상단 2분할: NC모니터(좌) + 카메라(우) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
+      <div ref={swipeTrackRef} className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:portrait:flex max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
 
         {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
-        <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+        <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
           <div className="flex-1 min-h-0 max-lg:portrait:flex-none lg:flex-none lg:shrink-0">
             <NCMonitor
               path1={telemetry?.path1}
@@ -87,7 +79,7 @@ export function Monitoring() {
               hideTabs
             />
           </div>
-          <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0">
+          <div className="shrink-0 h-24 max-lg:portrait:h-auto max-lg:portrait:min-h-24 max-lg:portrait:flex-1 lg:h-auto lg:flex-1 lg:min-h-0">
             <AlarmStrip alarms={activeAlarms} messages={operatorMessages} />
           </div>
           {/* NC 탭 바 — 카메라 탭 제외 (우측 패널에 이미 표시) */}
@@ -101,14 +93,10 @@ export function Monitoring() {
               </button>
             ))}
           </div>
-          {/* 모바일 portrait 전용 이벤트 로그 */}
-          <div className="lg:hidden landscape:hidden shrink-0 h-40 max-lg:portrait:mt-0">
-            <FocasEventLog events={focasEvents} />
-          </div>
         </div>
 
         {/* 우측: 카메라 */}
-        <div className={`monitoring-camera flex flex-col max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex ${mobileTab === 'camera' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+        <div className={`monitoring-camera flex flex-col max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
           {cameraEnabled && camerasForMachine.length > 0 ? (
             showCamera && <CameraMultiView cameras={camerasForMachine} className="flex-1 min-h-0 rounded-lg overflow-hidden" />
           ) : (
@@ -121,19 +109,17 @@ export function Monitoring() {
               <p className="text-xs text-gray-600">설정에서 카메라를 등록하세요</p>
             </div>
           )}
-          {/* 모바일 portrait 전용 이벤트 로그 */}
-          <div className="lg:hidden landscape:hidden max-lg:portrait:flex-1 max-lg:portrait:min-h-[12rem] max-lg:portrait:mt-0 max-lg:portrait:overflow-hidden">
-            <FocasEventLog events={focasEvents} />
-          </div>
         </div>
 
       </div>
 
-      {/* ── 하단: 이벤트 로그 — PC/landscape: 나머지 공간 채움(최소 5rem), 모바일 portrait 숨김 */}
-      <div className="max-lg:portrait:hidden max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
+      {/* ── 하단: 이벤트 로그 — PC/landscape: 나머지 공간 채움(최소 5rem), 모바일 portrait: 넘기는 영역 아래에서 화면 끝까지 채움(최소 10rem, 안에서 스크롤) */}
+      <div className="max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-[4rem] max-lg:landscape:overflow-hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
         <FocasEventLog events={focasEvents} />
       </div>
 
     </div>
   );
 }
+
+const MONITORING_PANES = ['monitor', 'camera'] as const;

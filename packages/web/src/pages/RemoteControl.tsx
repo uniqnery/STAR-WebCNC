@@ -27,6 +27,7 @@ import { UserActivityFeed } from '../components/UserActivityFeed';
 import { MachineTopBar } from '../components/MachineTopBar';
 import { useLongPress } from '../hooks/useLongPress';
 import { useRemoteInterlock } from '../hooks/useRemoteInterlock';
+import { useMobilePaneSwipe, PANE_SWIPE_EVENT } from '../hooks/useMobilePaneSwipe';
 
 export function RemoteControl() {
   const { machines, selectedMachineId, addFocasEvent } = useMachineStore();
@@ -64,18 +65,9 @@ export function RemoteControl() {
 
   const [monitorTab, setMonitorTab] = useState<MonitorTab>('monitor');
   const [mobileTab, setMobileTab] = useState<'monitor' | 'panel'>('monitor');
-  const TABS_ORDER: ('monitor' | 'panel')[] = ['monitor', 'panel'];
-  const swipeStartX = useRef<number | null>(null);
-  const handleTouchStart = (e: React.TouchEvent) => { swipeStartX.current = e.touches[0].clientX; };
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (swipeStartX.current === null) return;
-    const dx = e.changedTouches[0].clientX - swipeStartX.current;
-    swipeStartX.current = null;
-    if (Math.abs(dx) < 50) return;
-    const idx = TABS_ORDER.indexOf(mobileTab);
-    if (dx < 0 && idx < TABS_ORDER.length - 1) setMobileTab(TABS_ORDER[idx + 1]);
-    if (dx > 0 && idx > 0) setMobileTab(TABS_ORDER[idx - 1]);
-  };
+  // 모바일 세로: 모니터·패널을 나란히 두고 손가락을 따라 밀어 넘긴다(공통 hooks/useMobilePaneSwipe).
+  const { rootRef: swipeRootRef, trackRef: swipeTrackRef } =
+    useMobilePaneSwipe(REMOTE_PANES, mobileTab, setMobileTab, selectedMachineId);
   const [activePressId, setActivePressId] = useState<string | null>(null);
   const progressCircleRef = useRef<SVGCircleElement>(null);
   const updatePressProgress = useCallback((progress: number) => {
@@ -207,9 +199,8 @@ export function RemoteControl() {
 
   return (
     <div
-      className="operator-light remote-workspace p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:h-full max-lg:landscape:flex max-lg:landscape:flex-col max-lg:landscape:overflow-hidden max-lg:landscape:space-y-0 max-lg:landscape:gap-1 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      className="operator-light remote-workspace mobile-pane-root p-6 lg:p-4 lg:pt-6 space-y-4 lg:space-y-0 lg:gap-3 lg:h-full lg:flex lg:flex-col lg:overflow-hidden max-lg:landscape:h-full max-lg:landscape:flex max-lg:landscape:flex-col max-lg:landscape:overflow-hidden max-lg:landscape:space-y-0 max-lg:landscape:gap-1 max-lg:portrait:overflow-x-hidden max-lg:portrait:p-3 max-lg:portrait:min-h-full max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:space-y-0 max-lg:portrait:gap-4"
+      ref={swipeRootRef}
     >
       {/* MachineTopBar */}
       <div className="lg:shrink-0">
@@ -240,9 +231,9 @@ export function RemoteControl() {
           </div>
 
           {/* PC: lg:grid-cols-2 / 모바일 landscape: grid-cols-2 */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:landscape:gap-1 lg:flex-[4_1_0%] lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
+          <div ref={swipeTrackRef} className="remote-swipe-track grid grid-cols-1 lg:grid-cols-2 max-lg:landscape:grid-cols-2 gap-4 max-lg:landscape:gap-1 max-lg:portrait:flex max-lg:portrait:items-stretch max-lg:portrait:gap-3 lg:flex-[4_1_0%] lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 max-lg:portrait:overflow-x-hidden">
             {/* 좌측: NC 모니터 + 알람 + 탭 바 */}
-            <div className={`remote-monitor-column flex flex-col gap-2 max-lg:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex ${mobileTab === 'monitor' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
+            <div className={`remote-monitor-column flex flex-col gap-2 max-lg:gap-1 overflow-hidden max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
               <div className="flex-1 min-h-0 max-lg:portrait:flex-none max-lg:landscape:flex-none lg:flex-none lg:shrink-0">
                 <NCMonitor
                   path1={telemetry?.path1}
@@ -255,7 +246,7 @@ export function RemoteControl() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
+              <div className="shrink-0 h-24 max-lg:portrait:h-auto max-lg:portrait:min-h-24 max-lg:portrait:flex-1 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
               {/* NC 탭 바 */}
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200 max-lg:landscape:h-6">
                 {TABS.map((tab) => (
@@ -272,15 +263,11 @@ export function RemoteControl() {
                   </button>
                 ))}
               </div>
-              {/* 모바일 portrait 전용 로그 — PC(lg:) 및 landscape에서 숨김 */}
-              <div className="lg:hidden landscape:hidden shrink-0 h-40 max-lg:portrait:mt-0">
-                <FocasEventLog events={focasEvents} userActivityContent={userActivityContent} />
-              </div>
             </div>
 
             {/* 우측: 오퍼레이션 패널 */}
-            <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex ${mobileTab === 'panel' ? 'max-lg:portrait:flex' : 'max-lg:portrait:hidden'}`}>
-              <div className="operation-panel bg-gray-800 text-white rounded-lg shadow p-4 max-lg:p-2 max-lg:landscape:p-1 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-none max-lg:portrait:max-h-[38rem] max-lg:portrait:overflow-hidden">
+            <div className={`flex flex-col gap-2 max-lg:portrait:gap-1 max-lg:portrait:w-full max-lg:portrait:max-w-full max-lg:portrait:min-w-0 lg:h-full max-lg:portrait:h-auto max-lg:landscape:h-full max-lg:landscape:min-h-0 lg:flex max-lg:landscape:flex max-lg:portrait:flex max-lg:portrait:shrink-0`}>
+              <div className="operation-panel bg-gray-800 text-white rounded-lg shadow p-4 max-lg:p-2 max-lg:landscape:p-1 flex flex-col lg:flex-1 lg:min-h-0 max-lg:landscape:flex-1 max-lg:landscape:min-h-0 max-lg:portrait:flex-1 max-lg:portrait:max-h-[38rem] max-lg:portrait:overflow-hidden">
                 <OperationPanel
                   groups={panelGroups}
                   lampStates={lampStates}
@@ -294,15 +281,11 @@ export function RemoteControl() {
                   onExecute={handleButtonExecute}
                 />
               </div>
-              {/* 모바일 portrait 전용 로그 — PC(lg:) 및 landscape에서 숨김 */}
-              <div className="lg:hidden landscape:hidden shrink-0 h-40 max-lg:portrait:mt-0">
-                <FocasEventLog events={focasEvents} userActivityContent={userActivityContent} />
-              </div>
             </div>
           </div>
 
-          {/* 이벤트 로그 — PC: 나머지 공간 채움(최소 5rem), 모바일 portrait: 숨김 */}
-          <div className="max-lg:hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden">
+          {/* 이벤트 로그 — PC: 나머지 공간 채움(최소 5rem), 모바일 portrait: 넘기는 영역 아래에서 화면 끝까지 채움(최소 10rem, 안에서 스크롤), landscape: 숨김 */}
+          <div className="max-lg:landscape:hidden lg:flex-1 lg:min-h-[4rem] lg:overflow-hidden max-lg:portrait:flex max-lg:portrait:flex-col max-lg:portrait:flex-1 max-lg:portrait:basis-0 max-lg:portrait:min-h-40 max-lg:portrait:[&>*]:flex-1 max-lg:portrait:[&>*]:min-h-0">
             <FocasEventLog events={focasEvents} userActivityContent={userActivityContent} />
           </div>
 
@@ -460,6 +443,11 @@ function PmcButton({ panelKey, lampOn, warning, disabled, onPressStart, onPressP
     },
     disabled,
   });
+  const cancelPress = handlers.onPointerCancel;
+  useEffect(() => {
+    window.addEventListener(PANE_SWIPE_EVENT, cancelPress);
+    return () => window.removeEventListener(PANE_SWIPE_EVENT, cancelPress);
+  }, [cancelPress]);
 
   const colorConfig: Record<string, { bg: string; bgPressed: string; text: string }> = {
     green: {
@@ -599,7 +587,7 @@ function LongPressOverlay({ circleRef, label }: { circleRef: React.RefObject<SVG
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 pointer-events-none">
+    <div className="long-press-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 pointer-events-none">
       <div className="flex flex-col items-center gap-3">
         <svg width="120" height="120" className="transform -rotate-90">
           <circle cx="60" cy="60" r={radius} stroke="#53647A" strokeWidth="6" fill="none" />
@@ -621,3 +609,5 @@ function LongPressOverlay({ circleRef, label }: { circleRef: React.RefObject<SVG
     </div>
   );
 }
+
+const REMOTE_PANES = ['monitor', 'panel'] as const;
