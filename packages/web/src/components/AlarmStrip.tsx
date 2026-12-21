@@ -42,7 +42,7 @@ export function AlarmStrip({ alarms, messages = [] }: AlarmStripProps) {
           ))}
         </>
       ) : (
-        <span className="text-[11px] max-lg:text-[7.5px] max-lg:font-bold text-gray-600 m-auto">알람 없음</span>
+        <span className="vx-empty-quiet text-[11px] max-lg:text-[7.5px] max-lg:font-bold text-gray-600 m-auto">알람 없음</span>
       )}
     </div>
   );

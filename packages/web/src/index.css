@@ -699,3 +699,59 @@ html.theme-violet .vx-label { font-size: 11px; letter-spacing: 0.02em; color: rg
   html.theme-violet #root table tbody tr:not(.bg-green-100\/20) { transition: background-color 0.15s ease; }
   html.theme-violet #root table tbody tr:not(.bg-green-100\/20):hover { background-color: rgb(255 255 255 / 3.5%) !important; }
 }
+/* PC 작은 마무리 (바이올렛 전용, 1025px 이상): 카드 반응, 탭 통일, 빈 화면 문구 */
+@media screen and (min-width: 1025px) {
+  /* 장비 카드: 마우스·키보드로 가리키면 상태색 테두리와 함께 살짝 떠오른다 */
+  html.theme-violet article.vx-machine[role="button"] {
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  html.theme-violet article.vx-machine[role="button"]:is(:hover, :focus-visible) {
+    transform: translateY(-2px);
+    border-color: rgb(var(--st) / 45%) !important;
+    box-shadow: 0 0 0 1px rgb(var(--st) / 25%), 0 12px 28px rgb(6 4 16 / 45%) !important;
+    outline: none;
+  }
+
+  /* 탭·토글: 옅은 알약 묶음, 선택된 탭만 보라 알약 */
+  html.theme-violet #root .vx-tabs {
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--violet-line) !important;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 4%) !important;
+  }
+  html.theme-violet #root .vx-tabs-bar { margin: 6px; }
+  html.theme-violet #root .vx-tabs > button {
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: rgb(var(--gray-400)) !important;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  html.theme-violet #root .vx-tabs > button:hover {
+    background: rgb(255 255 255 / 5%) !important;
+    color: rgb(var(--gray-100)) !important;
+  }
+  html.theme-violet #root .vx-tabs > button[data-active] {
+    background: rgb(var(--blue-600)) !important;
+    color: #fff !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%);
+  }
+
+  /* 빈 화면 문구: 흐린 점선 동그라미 + 작은 흐린 글씨 */
+  html.theme-violet .vx-empty {
+    font-size: 12px !important;
+    font-family: inherit !important;
+    color: rgb(var(--gray-500)) !important;
+    text-align: center;
+  }
+  html.theme-violet .vx-empty::before {
+    content: "";
+    display: block;
+    width: 26px;
+    height: 26px;
+    margin: 0 auto 8px;
+    border: 1.5px dashed rgb(var(--gray-600));
+    border-radius: 50%;
+  }
+  html.theme-violet .vx-empty-quiet { color: rgb(var(--gray-500)) !important; }
+}

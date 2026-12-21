@@ -63,8 +63,9 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
       {/* 헤더 / 탭 */}
       <div className="flex items-center gap-1 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 shrink-0">
         {hasUserActivity ? (
-          <>
+          <div className="vx-tabs flex items-center gap-1">
             <button
+              data-active={activeTab === 'user' || undefined}
               onClick={() => setActiveTab('user')}
               className={`text-xs font-semibold px-2.5 py-0.5 rounded transition-colors ${
                 activeTab === 'user'
@@ -75,6 +76,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
               사용자 기록
             </button>
             <button
+              data-active={activeTab === 'event' || undefined}
               onClick={() => setActiveTab('event')}
               className={`text-xs font-semibold px-2.5 py-0.5 rounded transition-colors ${
                 activeTab === 'event'
@@ -84,7 +86,7 @@ export const FocasEventLog = memo(function FocasEventLog({ events, userActivityC
             >
               이벤트 로그
             </button>
-          </>
+          </div>
         ) : (
           <h3 className="vx-section-title text-sm font-semibold text-gray-900 dark:text-white">이벤트 로그</h3>
         )}

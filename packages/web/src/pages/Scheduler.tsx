@@ -662,7 +662,7 @@ export function Scheduler() {
                     ))}
                     {rows.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-gray-500 text-sm">
+                        <td colSpan={7} className="vx-empty py-8 text-center text-gray-500 text-sm">
                           큐가 비어있습니다. 행을 추가하세요.
                         </td>
                       </tr>

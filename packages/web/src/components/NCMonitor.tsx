@@ -67,10 +67,11 @@ export function NCMonitor({ path1, path2, machineMode, mode, machineId, activeTa
       </div>
 
       {!hideTabs && (
-        <div className="flex border-t border-gray-700 shrink-0">
+        <div className="vx-tabs vx-tabs-bar flex border-t border-gray-700 shrink-0">
           {TABS.map((tab) => (
             <button
               key={tab.id}
+              data-active={activeTab === tab.id || undefined}
               onClick={() => setActiveTab(tab.id)}
               className={`flex-1 py-2 text-xs font-medium transition-colors ${
                 activeTab === tab.id

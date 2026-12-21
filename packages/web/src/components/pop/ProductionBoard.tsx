@@ -88,7 +88,7 @@ export function ProductionBoard({ data, range, updatedAt, onSelectMachine }: { d
               <td className="text-right tabular-nums">{observed > 0 && time ? `${Math.round(time.running / observed * 100)}%` : '—'}</td>
             </tr>;
           })}
-          {!orderedStats.length && <tr><td colSpan={5} className="py-3 text-center text-slate-600">표시할 설비가 없습니다.</td></tr>}
+          {!orderedStats.length && <tr><td colSpan={5} className="vx-empty py-3 text-center text-slate-600">표시할 설비가 없습니다.</td></tr>}
         </tbody>
       </table>
       <p className="mt-1 text-xs text-slate-600">가동률은 상태가 확인된 시간 기준</p>
@@ -102,7 +102,7 @@ export function ProductionBoard({ data, range, updatedAt, onSelectMachine }: { d
       </div>
       <div className="divide-y divide-slate-100">
         {!data && <div className="p-8 text-sm text-slate-600 text-center">생산 흐름을 불러오는 중...</div>}
-        {data && !stats.length && <div className="p-8 text-sm text-slate-600 text-center">등록된 설비가 없습니다.</div>}
+        {data && !stats.length && <div className="vx-empty p-8 text-sm text-slate-600 text-center">등록된 설비가 없습니다.</div>}
         {orderedStats.map(machine => {
           const last = latest.find(l => l.machineCode === machine.machineId), state = freshPopState(last, now);
           const recent = [...(data?.products ?? [])].filter(p => p.machineId === machine.machineId).sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt))[0];

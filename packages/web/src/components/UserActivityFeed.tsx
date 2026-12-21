@@ -38,7 +38,7 @@ export const UserActivityFeed = memo(function UserActivityFeed({ machineId, page
 
   if (activities.length === 0) {
     return (
-      <div className="text-center text-gray-500 py-4 font-mono text-xs">기록 없음</div>
+      <div className="vx-empty text-center text-gray-500 py-4 font-mono text-xs">기록 없음</div>
     );
   }
 

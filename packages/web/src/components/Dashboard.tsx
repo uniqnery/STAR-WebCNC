@@ -176,8 +176,9 @@ export function Dashboard() {
 
         <div className="flex flex-wrap justify-end items-center gap-2 sm:gap-4">
           {/* View Toggle */}
-          <div className="flex items-center bg-white border border-slate-200 rounded-lg p-1">
+          <div className="vx-tabs flex items-center bg-white border border-slate-200 rounded-lg p-1">
             <button
+              data-active={viewMode === 'card' || undefined}
               onClick={() => setViewMode('card')}
               className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
                 viewMode === 'card'
@@ -188,6 +189,7 @@ export function Dashboard() {
               카드뷰
             </button>
             <button
+              data-active={viewMode === 'factory' || undefined}
               onClick={() => setViewMode('factory')}
               className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
                 viewMode === 'factory'

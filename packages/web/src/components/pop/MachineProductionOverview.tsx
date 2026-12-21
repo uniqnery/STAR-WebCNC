@@ -84,7 +84,7 @@ export function ProductionItemTable({ rows, today = false, loaded = true, select
           </tr>)}
         </tbody>
       </table>
-      {!rows.length && <p className="py-3 text-center text-sm text-slate-600">{loaded ? '생산 기록이 없습니다.' : '생산 실적을 불러오는 중'}</p>}
+      {!rows.length && <p className="vx-empty py-3 text-center text-sm text-slate-600">{loaded ? '생산 기록이 없습니다.' : '생산 실적을 불러오는 중'}</p>}
     </div>
   </section>;
 }
