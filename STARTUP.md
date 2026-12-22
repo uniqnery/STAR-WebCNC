@@ -9,6 +9,51 @@
 - 배포 규칙의 기준은 `AGENTS.md`(필수 규칙), 이 문서(실행 절차·버전별 검증/복구), `BRIEFING.md`(제품 방향/결정)다. 구현은 `tools/build-installer.cjs`·`tools/release-package.cjs`와 `installer/product.json`·`installer/SmartThinkingPro.iss`에 반영하고 `node --test tools/release-package.test.cjs`로 단일 파일·원본 보존·오류 차단을 검사한다. 단일 파일이어도 빈 환경 신규 설치와 지원 이전 버전 업데이트 검증을 각각 수행하는 원칙은 유지한다.
 - 기존 동일 EXE 두 개를 사용자의 명시 요청으로 통합할 때만 `node tools/release-package.cjs --consolidate <버전>`을 사용한다. 원본 전체를 `output/release-archives/<버전>-dual-layout/`에 보존하고 같은 SHA256의 한 파일을 원래 버전 폴더에 둔다. 배포정보의 installerFile은 배포 파일명이며 embeddedInstallerFile은 바이너리 내부의 기존 제작 파일명이다. 내부 product.json/구성파일 해시는 재작성하지 않는다. EXE 코드·설정 묶음 내용이 바뀌는 재빌드는 반드시 새 버전으로 한다.
 
+### 설치본 생성 체크리스트 (배포 직전 위에서부터 그대로 진행)
+
+마지막 정리: 2026-12-22, 기준 설치본 2.0.0.11(커밋 69bf57b). 새 오류가 생기면 아래 "과거 오류 재발 확인"에 한 줄을 추가한다. 상세 근거는 각 버전 기록에 있다.
+
+**1. 빌드 전**
+- [ ] 개발 웹에서 확인한 변경이 모두 커밋·푸시됐다(`git status` 깨끗). 설치본은 저장소 소스로만 만들어지며 `output/…`에서 직접 고친 파일은 들어가지 않는다.
+- [ ] 버전 올리기: `installer/product.json`의 version·displayVersion·installerFile과 `installer/SmartThinkingPro.iss`를 함께 고치고, `supportedUpgradeVersions`에 직전 배포 버전(현재 2.0.0.11)을 추가한다.
+- [ ] 이 문서에 `<!-- release-notes:새버전 -->` 변경 내역을 쓴다(직전 기준 버전, 화면/기능별 개선, 데이터 변환, 지원 이전 버전, 검증·미검증, 복구 방법). 없거나 버전 폴더가 이미 있으면 빌드가 중단된다.
+- [ ] 본사 인증 원본 `docs/private/installation-key.txt`가 있고 `node tools/verify-install-key.cjs --credentials-only`가 통과한다. 원문은 채팅·로그·EXE에 남기지 않는다.
+- [ ] C: 여유 공간과 `INNO_ISCC`(또는 `output/installer-tools/inno/ISCC.exe`)를 확인하고, `output/installer-build`는 새 폴더로 시작한다.
+- [ ] 서버 테스트(`npx vitest run packages/server/tests`), 서버·웹 `tsc --noEmit`, Agent Checks(`dotnet run --project tests/StarWebCNC.Agent.Checks -c Release`)가 통과한다.
+
+**2. DB·데이터**
+- [ ] 직전 배포 커밋 이후 `packages/server/prisma/schema.prisma`가 바뀌었는지 `git diff <직전커밋> HEAD -- packages/server/prisma/schema.prisma`로 확인한다. 바뀌었으면 기존 설치본 업데이트용 `installer/migrations/<직전버전>/`(migration.sql·schema.prisma·policy.json)를 만들고 `build-installer.cjs`의 schemaUpdates에 연결한다. 없으면 업데이트가 `PRESERVED_DATABASE_REQUIRES_VERIFIED_REINSTALL` 계열로 막힌다.
+- [ ] 데이터만 옮기는 `prisma/migrations`(UPDATE 등)는 새 설치(schema.sql)와 업데이트 어느 쪽에서도 실행되지 않는다. 필요하면 업데이트 변환에 넣고, 아니면 "기존 기록은 그대로" 같은 영향을 변경 내역에 적는다. 예: 20261222090000_monitor_user_activity(기존 오프셋·카운터 수정 기록은 조작반 기록에 남음).
+- [ ] 개발 DB는 migrate 이력 없이 만들어졌으므로 `prisma migrate deploy`를 돌리지 않는다. 개발 DB와 스키마 일치는 `prisma migrate diff --from-url <개발DB> --to-schema-datamodel prisma/schema.prisma`가 빈 결과인지로 본다.
+
+**3. 개발 환경과 설치형 차이 확인**
+- [ ] 템플릿은 설치본에 들어가지 않는다(본사가 따로 공급). 개발 템플릿 원본은 `output/staff-development/20261206164908/templates`(저장소 밖)에 있으므로, 현장에 전달할 최신 템플릿을 내보내 따로 전달한다.
+- [ ] 개발 PC 전용 실행 파일(staff-agents.cjs 등)에는 연결 대상 확인만 두고 동작은 `installer/runtime`과 같아야 한다. 개발 runtime의 `agents.cjs`에는 종료 파이프 `shutdownId` 보완이 있고 저장소 설치형에는 없다(설치형 동작은 같음).
+- [ ] 개발 웹은 별도 웹 서버(5180, vite preview)가, 설치형은 API가 `WEB_DIST_DIR`로 화면을 낸다. 새로고침·주소 직접 입력·바로가기·캐시 갱신을 설치본에서 확인한다.
+- [ ] 서버가 새 환경값을 읽기 시작했다면 `installer/runtime/manage.cjs`의 API 환경값에도 넣는다. 파일 저장 경로는 `DATA_DIR`·`TEMPLATES_DIR`·`PROGRAM_REPOSITORY_ROOT` 기준으로만 쓴다(cwd 기준 경로 금지).
+- [ ] Agent 실행 인수(수집 주기 등)를 바꿨다면 `installer/runtime/agents.cjs`와 개발 runtime을 함께 맞춘다. 새 Agent 설정은 코드 기본값으로 둔다.
+
+**4. 과거 오류 재발 확인**
+- [ ] 실행 의존성 누락(web-push 등): `node tools/verify-runtime-dependencies.cjs`와 독립 설치·로딩 검사.
+- [ ] 런처 URL/시작 오류: 설치 후 시작·/health 200 확인.
+- [ ] EXE 두 개 중복: `output/releases/<버전>/`에 EXE 한 개만, 기존 EXE는 덮어쓰지 않는다.
+- [ ] 전체 백업 시간 제한·보호 대상 오탐: 백업 회귀 빌드 단계 통과.
+- [ ] 템플릿 필드 누락(2.0.0.8 PMC 메시지): 템플릿에 새 칸을 추가했으면 `templateSync.ts` 생성/갱신/내보내기 왕복과 `templateSync.test.ts`(KNOWN_MISTAKES M-21).
+- [ ] pg_restore EPIPE·미완료 덤프(2.0.0.10): `node tools/verify-version-update.cjs`로 이전 버전 업데이트·백업 복원 확인.
+- [ ] 비공개 인증 원문 포함 금지: 실제 EXE 추출물에 `node tools/verify-install-key.cjs "<추출 폴더>"`.
+- [ ] 개발 PC 실행 관리 고정 조건(2026-12-22): 설비 삭제 후 나머지 Agent가 계속 뜨는지(설치형 manage.cjs는 활성 설비 전체).
+
+**5. 빌드와 설치본 검증** (별도 테스트 PC가 없으면 아래 격리 도구가 이 PC에서 포트·데이터를 분리해 실행한다)
+- [ ] `node tools/build-installer.cjs` 후 `output/releases/<버전>/SmartThinkingPro-<버전>.exe` 생성, 구성 해시 확인.
+- [ ] 신규 설치: `node tools/verify-extracted-release.cjs "<EXE 추출 폴더>"`로 새 기동·본사 가입·로그인·세션 갱신.
+- [ ] 업데이트: `node tools/verify-version-update.cjs`로 직전 버전→새 버전 업데이트·데이터 보존·DB 복원.
+- [ ] 화면 실사용: 대시보드·모니터링·리모트 패널(램프·롱프레스)·스케줄러·프로그램 입출력·백업·카메라·모바일 세로/가로.
+- [ ] Windows 마법사 표시·재부팅 후 자동 시작·실기기 연결은 격리 도구로 확인되지 않는다. 필요하면 Windows 샌드박스(기능 켜기·재부팅은 사용자가 직접)나 현장 PC에서 확인하고, 못 했으면 미검증으로 적는다.
+
+**6. 기록**
+- [ ] 해당 버전 기록에 커밋·EXE 크기/SHA256·검사 명령과 결과·미검증 항목·복구 방법을 남긴다. 구현 완료·개발 검증·배포 검증·현장 확인을 구분한다.
+- [ ] 실패가 있었으면 위 "배포 오류 처리·재발 방지 절차"대로 기록하고 4번 목록에 예방 확인을 추가한다.
+
 ### 배포 EXE 보존 및 작업 폴더 정리
 
 - 이 개발 PC에는 현재 설치형에 적용된 EXE와 바로 이전 복구용 EXE만 유지한다. 새 버전이 기존 설치를 정상 업데이트하고 접속 및 기본 동작 검증을 통과한 뒤 보존 대상을 갱신한다.
