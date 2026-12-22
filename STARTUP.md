@@ -1455,3 +1455,18 @@ curl http://localhost:3000/api/diagnostics \
 - 백업 진행률: Agent가 단계(경로별 프로그램 n/전체, P코드, 파라미터, 커스텀 변수, PMC, 서버로 전송)마다 POST /api/backup/:id/progress(업로드 토큰)로 보내고, 서버가 WS backup_progress로 전달한다. 단계 비중은 읽기 시간 기준(프로그램 6, P코드 2, 파라미터 1.5, PMC 1.5, 커스텀 변수 1), CNC 읽기 95%까지. 화면은 실제 값보다 최대 6%p만 앞서며, 같은 호기·유형 최근 완료 5건의 중앙 소요 시간으로 사이를 채우고 "약 N초 남음"을 보인다. 서버 percent는 뒤로 가지 않고 저장 전까지 99를 넘지 않는다.
 - 검증: 서버·웹 tsc, 서버 테스트 1039개 통과(실패 3건은 output/build-gate-check 옛 사본), Agent 빌드 오류 0. backupRetention.test.ts 5개, dashboardDisplay MDI 케이스 추가.
 - 적용: Agent DLL 교체(staff-agents.cjs stop → 복사 → 감시 프로그램이 13:30 재기동), API 재시작, 5180 진입 index-KTzvGb0T.js. 직전 StarWebCNC.Agent.dll/pdb·index.html·백업 index.json은 output/staff-development/20261206164908/rollback-1218b. 배포 중(13:28~29) docker info 2회 지연이 있었으나 새 규칙(3회)으로 Docker 창은 뜨지 않았다.
+
+### 2026-12-22 조작 직후 램프 빠른 읽기 (화면용 PMC)
+- 원인: 조작반 램프·인터록·계통 표시용 PMC 비트는 화면용 주기(`PmcMonitorIntervalMs=1000`)로만 읽어, 조작 결과가 화면에 평균 0.5초·최대 1초 늦게 보였다.
+- 변경: Agent `Collectors/PmcMonitorBoost.cs` 추가, `DataCollectorService`에서 조작 명령(PMC_WRITE, WRITE_MDI, CYCLE_START, FEED_HOLD, RESET, START, STOP, SEARCH_PROGRAM, REWIND) 처리 직후 화면용 PMC를 바로 한 번 읽고 3초 동안 0.1초 주기로 읽은 뒤 평소 주기로 돌아간다. 설정 `Collector:PmcBoostIntervalMs`(기본 100), `Collector:PmcBoostDurationMs`(기본 3000, 0이면 끔). M20·스케줄러(100ms), 텔레메트리(220ms), 알람(1000ms), 데이터 수정·조회 명령은 그대로다.
+- 검사: Agent Checks 90개 통과(빠른 읽기 7개 추가), Release 빌드 오류 0.
+- 적용: runtime-2.0.0.11/agent/StarWebCNC.Agent.dll 교체(기존은 StarWebCNC.Agent.dll.pre-pmcboost-old로 이름 변경, 사본 output/staff-development/20261206164908/rollback-pmc-boost-20261222-090119). 교체 전 실행 DLL에 12-18 커밋(b7e1754) 기능 문자열이 있음을 확인했다. 스케줄 실행 0건, 1·3호기 정지(run=0), 2호기 CNC 미연결 상태에서 MC-002, MC-003, MC-001 순서로 종료 파이프 IPC 재시작.
+- 확인: 재시작 후 15초 MQTT 측정에서 평소 pmc_bits 간격 MC-003 중앙값 1035ms, MC-001 1316ms, 텔레메트리 300~370ms로 정상. 조작 직후 0.1초 간격은 실제 키 조작으로 확인이 필요하다.
+- 복구: rollback 폴더의 DLL을 runtime-2.0.0.11/agent에 되돌리고 해당 Agent를 IPC로 재시작한다.
+- 1차 실측(10:00, 1호기 워크라이트 5회): 명령 완료 후 약 1.6초 동안 Agent 발행이 없고, 바로 읽기가 모니터·알람 뒤에 실행돼 명령 완료→램프 변화가 2.4~3초였다. 2차 수정: 명령 처리 직후 모니터·알람보다 먼저 램프 PMC를 읽어 발행하고 소요 시간을 Information 로그(`PMC lamp read after command`)로 남긴다. 기존 1차 DLL은 StarWebCNC.Agent.dll.pmcboost1-old로 이름 변경.
+- 2차 적용 중 문제: 10:34 사용자가 2호기를 설비 설정에서 삭제(비활성)했는데, 직원용 staff-agents.cjs의 "활성 설비가 정확히 MC-001~003 3대" 조건 때문에 재조정이 계속 실패했고(실행 중이던 Agent는 유지), 11:20 재시작 후 Agent가 하나도 다시 뜨지 않았다. 설치형 manage.cjs는 활성 설비를 모두 띄우므로, 사용자 승인으로 staff-agents.cjs의 해당 조건을 삭제해 설치형과 같게 맞췄다(개발 DB·MQTT 포트 확인은 유지, 이전 파일은 rollback-pmc-boost-20261222-090119/staff-agents.cjs.before-scope). 관리 프로그램을 정상 종료 요청 후 감시 프로그램이 즉시 재기동해 MC-001·MC-003이 새 DLL로 떴고 텔레메트리·pmc_bits 발행을 확인했다.
+- 2차 실측(1호기 워크라이트): 명령 완료→램프 변화 0.8~1.0초. 명령 직후 전체 화면용 PMC 읽기 자체가 0.8~1.1초(평소 약 0.2초)로, PMC 쓰기 직후 CNC 응답이 느려지는 구간이었다.
+- 3차 수정: PMC_WRITE의 address와 같은 reqAddr를 가진 패널 키의 lampAddr만 먼저 읽어 직전 전체 값에 덮어 발행하고(`MachineTemplate.LampAddrsForRequest`, `PublishPressedLampsSync`), 전체 읽기는 빠른 주기로 이어서 한다. 램프 없는 키나 읽기 실패 시 전체 읽기. Agent Checks 92개 통과. 직전 DLL은 StarWebCNC.Agent.dll.pmcboost2-old.
+- 3차 실측(13:48, 1호기 워크라이트 7회): 누른 키 램프 읽기 20~170ms, 명령 완료→램프 변화 0.02~0.17초, 웹 명령 발송→램프 변화 0.7~1.3초(최초 약 3.4초). 남은 지연은 FOCAS 명령 대기, 0.3초 누름 유지, 해제 쓰기 시간이다.
+- 4차 수정: 누른 키 램프만 읽으면 모드 전환 때 새 모드 램프만 먼저 켜져 이전 모드 램프와 1~2초 겹쳐 보였다. `LampAddrsForRequest`가 누른 키가 속한 패널 그룹(모드 Y52.0/1/2/4 등)의 램프 전체를 돌려주도록 바꿨다. Agent Checks 94개 통과, 직전 DLL은 StarWebCNC.Agent.dll.pmcboost3-old. MC-003, MC-001 재시작 후 사용자가 모드 전환·램프 반응을 화면에서 확인했다.
+

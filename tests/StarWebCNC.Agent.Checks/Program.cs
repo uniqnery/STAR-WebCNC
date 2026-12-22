@@ -141,4 +141,40 @@ try {
     Check(StarWebCNC.Agent.Template.TemplateReferenceStore.Pin(referenceSettings, stableId));
     Check(!StarWebCNC.Agent.Template.TemplateReferenceStore.Pin(referenceSettings, Guid.NewGuid().ToString()));
 } finally { Environment.SetEnvironmentVariable("SMART_THINKING_AGENT_DATA", oldDataFolder); Directory.Delete(identityFolder, true); }
+// 조작 직후 화면용 PMC 빠른 읽기: 조작 명령 뒤 3초 동안만 0.1초, 그 밖에는 평소 1초
+{
+    long f = System.Diagnostics.Stopwatch.Frequency;
+    var boost = new PmcMonitorBoost(TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(3000));
+    long t0 = 1_000 * f;
+    Check(boost.Interval(t0) == TimeSpan.FromMilliseconds(1000) && !boost.ConsumeImmediate());
+    boost.OnCommandExecuted("LIST_PROGRAMS", t0);
+    boost.OnCommandExecuted("WRITE_OFFSET", t0);
+    Check(!boost.IsBoosted(t0) && !boost.ConsumeImmediate());
+    boost.OnCommandExecuted("pmc_write", t0);
+    Check(boost.ConsumeImmediate() && !boost.ConsumeImmediate());
+    Check(boost.Interval(t0 + 2 * f) == TimeSpan.FromMilliseconds(100));
+    Check(boost.Interval(t0 + 3 * f + 1) == TimeSpan.FromMilliseconds(1000));
+    boost.OnCommandExecuted("WRITE_MDI", t0 + 2 * f);
+    Check(boost.Interval(t0 + 4 * f) == TimeSpan.FromMilliseconds(100));
+    var off = new PmcMonitorBoost(TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(100), TimeSpan.Zero);
+    off.OnCommandExecuted("PMC_WRITE", t0);
+    Check(!off.IsBoosted(t0) && !off.ConsumeImmediate());
+}
+// 누른 키(reqAddr)의 램프 주소만 찾는다
+{
+    var lampTpl = new StarWebCNC.Agent.Template.MachineTemplate();
+    lampTpl.PanelLayout.Add(new() { Keys = new() {
+        new() { Id = "WORK_LIGHT", ReqAddr = "R6150.0", HasLamp = true, LampAddr = "D1.2" },
+        new() { Id = "NO_LAMP", ReqAddr = "R6150.1", HasLamp = false, LampAddr = "D1.3" },
+    } });
+    lampTpl.PanelLayout.Add(new() { Keys = new() {
+        new() { Id = "EDIT", ReqAddr = "R6136.0", HasLamp = true, LampAddr = "Y52.0" },
+        new() { Id = "MEMORY", ReqAddr = "R6137.0", HasLamp = true, LampAddr = "Y52.1" },
+    } });
+    // 같은 그룹 램프만, 다른 그룹은 섞이지 않는다
+    Check(lampTpl.LampAddrsForRequest("r6150.0").SequenceEqual(new[] { "D1.2" }));
+    Check(lampTpl.LampAddrsForRequest("R6150.1").SequenceEqual(new[] { "D1.2" }));
+    Check(lampTpl.LampAddrsForRequest("R6137.0").SequenceEqual(new[] { "Y52.0", "Y52.1" }));
+    Check(lampTpl.LampAddrsForRequest("R9999.0").Count == 0 && lampTpl.LampAddrsForRequest(null).Count == 0);
+}
 Console.WriteLine($"Agent checks passed: {checks}; no CNC loaded or commanded.");

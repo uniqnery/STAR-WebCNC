@@ -62,6 +62,20 @@ public class MachineTemplate
             .Where(k => k.HasLamp && !string.IsNullOrWhiteSpace(k.LampAddr))
             .Select(k => k.LampAddr!)
             .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 요청 주소(reqAddr)로 누른 패널 키가 속한 그룹의 램프 주소 목록.
+    /// 모드처럼 하나가 켜지면 다른 하나가 꺼지는 키들도 함께 갱신되도록 그룹 전체를 돌려준다.
+    /// </summary>
+    public List<string> LampAddrsForRequest(string? reqAddr) =>
+        string.IsNullOrWhiteSpace(reqAddr) ? new List<string>() :
+        PanelLayout
+            .Where(g => g.Keys.Any(k => string.Equals(k.ReqAddr, reqAddr.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .SelectMany(g => g.Keys)
+            .Where(k => k.HasLamp && !string.IsNullOrWhiteSpace(k.LampAddr))
+            .Select(k => k.LampAddr!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 }
 
 // ─── Panel Layout (최소 파싱 — 램프 어드레스 수집용) ────────────

@@ -156,4 +156,14 @@ public class CollectorSettings
     /// 화면용 PMC 비트 수집 주기. 설정하지 않으면 PmcIntervalMs를 사용한다.
     /// </summary>
     public int? PmcMonitorIntervalMs { get; set; }
+
+    /// <summary>
+    /// 조작 명령(키 조작·MDI 등) 직후 화면용 PMC 비트(램프)를 빠르게 읽는 주기 (밀리초)
+    /// </summary>
+    public int PmcBoostIntervalMs { get; set; } = 100;
+
+    /// <summary>
+    /// 조작 명령 직후 빠르게 읽는 시간 (밀리초). 0이면 끈다.
+    /// </summary>
+    public int PmcBoostDurationMs { get; set; } = 3000;
 }

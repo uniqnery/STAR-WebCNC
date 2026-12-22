@@ -270,7 +270,7 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 
 ### PMC 읽기
 
-모니터링용 PMC 비트는 동일 영역에서 최대 5바이트씩 읽은 후 요청한 비트만 발행한다. 범위 읽기 실패 시 개별 읽기를 사용한다. `PmcMonitorIntervalMs`로 화면용 수집 간격을 지정할 수 있으며, 미설정 시 `PmcIntervalMs`를 따른다. M20 및 스케줄러 처리는 `PmcIntervalMs` 기준으로 독립적으로 실행한다. 모든 읽기는 같은 FOCAS 스레드에서 순차 처리되므로 설정값과 실측 간격은 다를 수 있다.
+모니터링용 PMC 비트는 동일 영역에서 최대 5바이트씩 읽은 후 요청한 비트만 발행한다. 범위 읽기 실패 시 개별 읽기를 사용한다. `PmcMonitorIntervalMs`로 화면용 수집 간격을 지정할 수 있으며, 미설정 시 `PmcIntervalMs`를 따른다. M20 및 스케줄러 처리는 `PmcIntervalMs` 기준으로 독립적으로 실행한다. 모든 읽기는 같은 FOCAS 스레드에서 순차 처리되므로 설정값과 실측 간격은 다를 수 있다. 조작 명령(PMC_WRITE, WRITE_MDI, CYCLE_START, FEED_HOLD, RESET, START, STOP, SEARCH_PROGRAM, REWIND)을 처리한 직후에는 화면용 PMC를 바로 한 번 읽고 `PmcBoostDurationMs`(기본 3000ms) 동안 `PmcBoostIntervalMs`(기본 100ms)로 읽은 뒤 평소 주기로 돌아간다(`PmcMonitorBoost`). PMC_WRITE 직후에는 CNC 응답이 1~2초 느려 전체 읽기가 0.8초 이상 걸리므로, 누른 키가 속한 패널 그룹의 램프만 먼저 읽어 직전 전체 값에 덮어 발행하고 전체 읽기는 이어서 한다.
 
 구현 위치: `FocasDataReader.cs`, `DataCollectorService.CollectAndPublishPmcBitsSync()`
 

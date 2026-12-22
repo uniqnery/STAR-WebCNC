@@ -23,6 +23,7 @@ public class DataCollectorService : BackgroundService
     private readonly FocasDataReader _dataReader;
     private readonly MqttService _mqttService;
     private readonly TemplateLoader _templateLoader;
+    private Dictionary<string, int>? _lastPmcBits;  // 직전 화면용 PMC 값 (누른 키 램프만 덮어 보낼 때 사용)
     private readonly CommandHandler _commandHandler;
     private readonly SchedulerManager _schedulerManager;
 
@@ -181,6 +182,10 @@ public class DataCollectorService : BackgroundService
         var alarmInterval = TimeSpan.FromMilliseconds(collector.AlarmIntervalMs);
         var pmcInterval = TimeSpan.FromMilliseconds(collector.PmcIntervalMs);
         var pmcMonitorInterval = TimeSpan.FromMilliseconds(collector.PmcMonitorIntervalMs ?? collector.PmcIntervalMs);
+        // 조작 직후에는 램프 반응을 빨리 보여주도록 화면용 PMC를 잠시 빠르게 읽는다.
+        var pmcBoost = new PmcMonitorBoost(pmcMonitorInterval,
+            TimeSpan.FromMilliseconds(collector.PmcBoostIntervalMs),
+            TimeSpan.FromMilliseconds(collector.PmcBoostDurationMs));
 
         long lastTelemetry = 0;
         long lastAlarm = 0;
@@ -230,12 +235,36 @@ public class DataCollectorService : BackgroundService
             }
 
             // ── FOCAS 스레드에서 큐 명령 처리 (스레드 친화성 보장) ──
+            var pressedLamps = new List<string>();
             while (_commandChannel.Reader.TryRead(out var cmd))
             {
                 _logger.LogInformation("Executing command on FOCAS thread: {Cmd}", cmd.Command);
                 try { _commandHandler.ExecuteOnFocasThread(cmd).GetAwaiter().GetResult(); }
                 catch (Exception ex) { _logger.LogError(ex, "Error executing command: {Cmd}", cmd.Command); }
+                pmcBoost.OnCommandExecuted(cmd.Command, Stopwatch.GetTimestamp());
+                if (string.Equals(cmd.Command, "PMC_WRITE", StringComparison.OrdinalIgnoreCase))
+                    pressedLamps.AddRange(_templateLoader.CurrentTemplate?.LampAddrsForRequest(
+                        cmd.Params?.GetValueOrDefault("address")?.ToString()) ?? new List<string>());
                 _logger.LogInformation("Command completed on FOCAS thread: {Cmd}", cmd.Command);
+            }
+
+            // 조작 직후에는 모니터·알람보다 먼저 램프를 읽어 보낸다.
+            // 누른 키의 램프가 있으면 그 주소만 읽어 직전 값에 덮어 보내고, 전체 읽기는 빠른 주기로 이어서 한다.
+            if (pmcBoost.ConsumeImmediate())
+            {
+                var boostStarted = Stopwatch.GetTimestamp();
+                bool quick = false;
+                try { quick = pressedLamps.Count > 0 && PublishPressedLampsSync(pressedLamps); }
+                catch (Exception ex) { _logger.LogError(ex, "Error in pressed lamp read"); }
+                if (!quick)
+                {
+                    lastPmcMonitor = boostStarted;
+                    try { CollectAndPublishPmcBitsSync(); }
+                    catch (Exception ex) { _logger.LogError(ex, "Error in PMC bits collection"); }
+                }
+                _logger.LogInformation("PMC lamp read after command={Pmc:F1}ms ({Kind})",
+                    Stopwatch.GetElapsedTime(boostStarted).TotalMilliseconds,
+                    quick ? "pressed " + string.Join(",", pressedLamps) : "full");
             }
 
             PollPmcControlIfDue();
@@ -262,7 +291,7 @@ public class DataCollectorService : BackgroundService
             }
 
             now = Stopwatch.GetTimestamp();
-            if (Remaining(lastPmcMonitor, pmcMonitorInterval, now) <= TimeSpan.Zero)
+            if (Remaining(lastPmcMonitor, pmcBoost.Interval(now), now) <= TimeSpan.Zero)
             {
                 lastPmcMonitor = now;
                 try { CollectAndPublishPmcBitsSync(); }
@@ -273,7 +302,7 @@ public class DataCollectorService : BackgroundService
             now = Stopwatch.GetTimestamp();
             double remainingMs = Math.Min(
                 Math.Min(Remaining(lastPmcControl, pmcInterval, now).TotalMilliseconds,
-                    Remaining(lastPmcMonitor, pmcMonitorInterval, now).TotalMilliseconds),
+                    Remaining(lastPmcMonitor, pmcBoost.Interval(now), now).TotalMilliseconds),
                 Math.Min(Remaining(lastTelemetry, telemetryInterval, now).TotalMilliseconds,
                     Remaining(lastAlarm, alarmInterval, now).TotalMilliseconds));
             if (remainingMs > 0)
@@ -331,6 +360,7 @@ public class DataCollectorService : BackgroundService
         var pmcBits = _dataReader.ReadPmcBits(uniqueAddrs);
 
         if (pmcBits.Count == 0) return;
+        _lastPmcBits = pmcBits;
 
         var msg = new PmcBitsMessage
         {
@@ -339,6 +369,31 @@ public class DataCollectorService : BackgroundService
             PmcBits   = pmcBits,
         };
         _mqttService.PublishPmcBitsAsync(msg).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// 누른 키의 램프 주소만 읽어 직전 화면용 PMC 값에 덮어 발행한다. 직전 값이 없거나 읽기에 실패하면 false.
+    /// </summary>
+    private bool PublishPressedLampsSync(IReadOnlyCollection<string> lampAddrs)
+    {
+        if (!_connection.IsConnected || _lastPmcBits == null) return false;
+        var tpl = _templateLoader.CurrentTemplate;
+        if (tpl == null) return false;
+
+        var read = _dataReader.ReadPmcBits(lampAddrs.Distinct(StringComparer.OrdinalIgnoreCase));
+        if (read.Count == 0) return false;
+
+        var merged = new Dictionary<string, int>(_lastPmcBits, StringComparer.OrdinalIgnoreCase);
+        foreach (var (addr, value) in read) merged[addr] = value;
+        _lastPmcBits = merged;
+
+        _mqttService.PublishPmcBitsAsync(new PmcBitsMessage
+        {
+            RemoteInterlockSignature = tpl.TopBarInterlock.Remote.Signature,
+            MachineId = _settings.MachineId,
+            PmcBits   = merged,
+        }).GetAwaiter().GetResult();
+        return true;
     }
 
     private void CollectAndPublishTelemetrySync(Action pollPmcControl)
