@@ -10,6 +10,7 @@ import { OffsetView } from './ncmonitor/OffsetView';
 import { CountView } from './ncmonitor/CountView';
 import { ToolLifeView } from './ncmonitor/ToolLifeView';
 import { ProgramListModal } from './ncmonitor/ProgramListModal';
+import { PagePortal } from './PagePortal';
 
 export type MonitorTab = 'monitor' | 'camera' | 'offset' | 'count' | 'tool-life';
 
@@ -362,8 +363,9 @@ function MonitorView({
 
       {/* MDI 확인 다이얼로그 */}
       {mdiConfirm && (
+        <PagePortal>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="bg-white border border-amber-300 rounded-lg p-5 w-80 shadow-2xl">
+          <div className="bg-white border border-amber-300 rounded-lg p-5 w-80 max-w-[92vw] shadow-2xl">
             <div className="text-amber-800 font-bold text-sm max-lg:text-xs mb-2">MDI 지령 확인</div>
             <div className="text-slate-700 text-xs mb-1">다음 내용을 MDI 버퍼에 기록합니다:</div>
             <pre className="bg-slate-100 rounded p-2 text-green-800 text-xs font-mono mb-4 whitespace-pre-wrap break-all">
@@ -388,6 +390,7 @@ function MonitorView({
             </div>
           </div>
         </div>
+        </PagePortal>
       )}
     </div>
   );

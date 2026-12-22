@@ -119,7 +119,7 @@ export function useMobilePaneSwipe<T extends string>(
       const target = e.target as Element | null;
       const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
       const blocked = zoomed
-        || !!target?.closest?.('input, textarea, select')
+        || !!target?.closest?.('input, textarea, select, [data-page-overlay]')
         || hasHorizontalScroller(target, root);
       const t = e.touches[0];
       g = { x0: t.clientX, y0: t.clientY, t0: performance.now(), dx: 0, axis: null, blocked };

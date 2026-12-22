@@ -5,6 +5,7 @@
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import { GCodeLine } from '../filemanager/GCodeLine';
 import { commandApi } from '../../lib/api';
+import { PagePortal } from '../PagePortal';
 
 interface ProgramEntry {
   programNo: string;   // "O0001"
@@ -125,8 +126,9 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
   );
 
   return (
+    <PagePortal>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="bg-[var(--operator-canvas)] border border-slate-200 rounded-lg shadow-2xl flex flex-col w-[800px] max-w-[90vw] h-[600px] max-h-[85vh]">
+      <div className="bg-[var(--operator-canvas)] border border-slate-200 rounded-lg shadow-2xl flex flex-col w-[800px] max-w-[92vw] h-[600px] max-h-[85dvh]">
 
         {/* ── 헤더: PATH 표시 + X ── */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 shrink-0">
@@ -220,7 +222,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
           {/* 리스트 뷰 */}
           {!loading && !error && view === 'list' && (
-            <div className="overflow-y-auto h-full font-mono text-xs">
+            <div className="overflow-y-auto overscroll-contain h-full font-mono text-xs">
               {programs.length === 0 ? (
                 <div className="flex items-center justify-center h-full text-gray-500">프로그램 없음</div>
               ) : (
@@ -262,7 +264,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
           {/* 프로그램 내용 뷰 (읽기 전용) */}
           {!loading && !error && view === 'content' && (
-            <div className="h-full overflow-auto program-surface p-4">
+            <div className="h-full overflow-auto overscroll-contain program-surface p-4">
               <div className="text-[color:var(--operator-ink)] text-xs font-semibold mb-2 font-mono">{openedProgram}</div>
               <pre className="text-slate-700 font-mono text-xs leading-5 whitespace-pre-wrap select-text">
                 {programContent.split('\n').map((line, index) => (
@@ -285,5 +287,6 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
         )}
       </div>
     </div>
+    </PagePortal>
   );
 }
