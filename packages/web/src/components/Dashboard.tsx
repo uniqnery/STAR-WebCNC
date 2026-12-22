@@ -197,7 +197,7 @@ export function Dashboard() {
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
               }`}
             >
-              3D 배치
+              3D 뷰
             </button>
           </div>
 
@@ -225,13 +225,14 @@ export function Dashboard() {
         </>
       ) : (
         <div ref={factoryRow} className="grid min-w-0 gap-3 lg:h-[var(--factory-row-height,34rem)] lg:grid-cols-3 lg:grid-rows-1">
-          <div className="order-2 min-w-0 lg:order-1 lg:col-span-2 lg:min-h-0 lg:grid lg:grid-rows-[minmax(0,7fr)_minmax(0,3fr)] lg:gap-3">
-            <Suspense fallback={<p>3D 배치를 불러오는 중입니다.</p>}>
+          {/* 모바일·태블릿 세로: 묶음을 풀어 3D → 품목표 → 품목 추이 → 가동 이력 순서로 놓는다 */}
+          <div className="order-2 min-w-0 max-lg:portrait:contents max-lg:portrait:[&>*:last-child]:order-last lg:order-1 lg:col-span-2 lg:min-h-0 lg:grid lg:grid-rows-[minmax(0,7fr)_minmax(0,3fr)] lg:gap-3">
+            <Suspense fallback={<p>3D 뷰를 불러오는 중입니다.</p>}>
               <FactoryDashboard machines={liveMachines} onSelect={openMachine} />
             </Suspense>
             <DashboardRunHistory data={todayProduction} machines={machines} />
           </div>
-          <div className="order-1 grid min-w-0 gap-3 lg:order-2 lg:min-h-0 lg:grid-rows-[minmax(0,45fr)_minmax(0,55fr)] lg:[&>section]:flex lg:[&>section]:min-h-0 lg:[&>section]:flex-col">
+          <div className="order-1 grid min-w-0 gap-3 max-lg:portrait:contents lg:order-2 lg:min-h-0 lg:grid-rows-[minmax(0,45fr)_minmax(0,55fr)] lg:[&>section]:flex lg:[&>section]:min-h-0 lg:[&>section]:flex-col">
             <ProductionItemTable rows={itemRows} today loaded={!!todayProduction} selectedKey={selectedProduct?.key} onSelect={setSelectedProductKey} />
             <DashboardProductTrend data={todayProduction} product={selectedProduct} />
           </div>
