@@ -4,6 +4,7 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useFileStore } from '../../stores/fileStore';
 import { GCodeLine } from './GCodeLine';
 import { useAuthStore } from '../../stores/authStore';
+import { CopyGuard } from '../CopyGuard';
 
 export function GCodeViewer() {
   const viewer = useFileStore((s) => s.viewer);
@@ -125,7 +126,9 @@ export function GCodeViewer() {
               />
             </div>
           ) : (
-            <HighlightedCode lines={lines} />
+            <CopyGuard className="min-h-full">
+              <HighlightedCode lines={lines} />
+            </CopyGuard>
           )}
         </div>
 

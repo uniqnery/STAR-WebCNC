@@ -348,6 +348,8 @@ function formatAction(action: string): string {
     'scheduler.create': '작업 생성',
     'transfer.upload': '프로그램 업로드',
     'transfer.download': '프로그램 다운로드',
+    'backup.create': '백업 생성',
+    'backup.download': '백업 다운로드',
     'transfer.backup': '백업 생성',
     'auth.login': '로그인',
     'auth.logout': '로그아웃',

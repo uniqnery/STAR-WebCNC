@@ -22,7 +22,7 @@
 - [ ] 서버 테스트(`npx vitest run packages/server/tests`), 서버·웹 `tsc --noEmit`, Agent Checks(`dotnet run --project tests/StarWebCNC.Agent.Checks -c Release`)가 통과한다.
 
 **2. DB·데이터**
-- [ ] 직전 배포 커밋 이후 `packages/server/prisma/schema.prisma`가 바뀌었는지 `git diff <직전커밋> HEAD -- packages/server/prisma/schema.prisma`로 확인한다. 바뀌었으면 기존 설치본 업데이트용 `installer/migrations/<직전버전>/`(migration.sql·schema.prisma·policy.json)를 만들고 `build-installer.cjs`의 schemaUpdates에 연결한다. 없으면 업데이트가 `PRESERVED_DATABASE_REQUIRES_VERIFIED_REINSTALL` 계열로 막힌다.
+- [ ] 직전 배포 커밋 이후 `packages/server/prisma/schema.prisma`가 바뀌었는지 `git diff <직전커밋> HEAD -- packages/server/prisma/schema.prisma`로 확인한다. 바뀌었으면 기존 설치본 업데이트용 `installer/migrations/<직전버전>/`(migration.sql·schema.prisma·policy.json)를 만들고 `build-installer.cjs`의 schemaUpdates에 연결한다. 없으면 업데이트가 `PRESERVED_DATABASE_REQUIRES_VERIFIED_REINSTALL` 계열로 막힌다. **2.0.0.11 이후 변경 있음**: 2026-12-22 `push_subscriptions`에 기기별 알림 설정 칸 추가(`prisma/migrations/20261222230000_push_device_settings`, 칸 추가만이라 기존 구독은 전체 장비·받지 않는 시간 없음으로 이어짐) 2026-12-23 `templates`에 알림 설정 칸 `push_config` 추가(`prisma/migrations/20261223100000_template_push_config`, 기본값 `{}`라 기존 템플릿은 모드와 관계없이 보냄·메시지 없음으로 이어짐) → 두 SQL을 묶은 `installer/migrations/2.0.0.11/` 필요.
 - [ ] 데이터만 옮기는 `prisma/migrations`(UPDATE 등)는 새 설치(schema.sql)와 업데이트 어느 쪽에서도 실행되지 않는다. 필요하면 업데이트 변환에 넣고, 아니면 "기존 기록은 그대로" 같은 영향을 변경 내역에 적는다. 예: 20261222090000_monitor_user_activity(기존 오프셋·카운터 수정 기록은 조작반 기록에 남음).
 - [ ] 개발 DB는 migrate 이력 없이 만들어졌으므로 `prisma migrate deploy`를 돌리지 않는다. 개발 DB와 스키마 일치는 `prisma migrate diff --from-url <개발DB> --to-schema-datamodel prisma/schema.prisma`가 빈 결과인지로 본다.
 
@@ -32,6 +32,7 @@
 - [ ] 개발 웹은 별도 웹 서버(5180, vite preview)가, 설치형은 API가 `WEB_DIST_DIR`로 화면을 낸다. 새로고침·주소 직접 입력·바로가기·캐시 갱신을 설치본에서 확인한다.
 - [ ] 서버가 새 환경값을 읽기 시작했다면 `installer/runtime/manage.cjs`의 API 환경값에도 넣는다. 파일 저장 경로는 `DATA_DIR`·`TEMPLATES_DIR`·`PROGRAM_REPOSITORY_ROOT` 기준으로만 쓴다(cwd 기준 경로 금지).
 - [ ] Agent 실행 인수(수집 주기 등)를 바꿨다면 `installer/runtime/agents.cjs`와 개발 runtime을 함께 맞춘다. 새 Agent 설정은 코드 기본값으로 둔다.
+- [ ] 알람 푸시(VAPID) 키: 개발 PC는 `packages/server/.env`에 직접 넣었지만 설치형은 `manage.cjs initialize`가 업체마다 한 번 만들어 데이터 폴더 `installation.json`의 `push`에 두고(업데이트 때 유지), API 환경값 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`로 넘긴다(2026-12-22 구현·단위 검사 완료, 설치본 실기 미검증). 키를 설치 파일·GitHub·로그에 넣지 않는다. 개발 웹에서 푸시 기능(받는 사람 선택·반복 알람 묶기 등)을 더 바꿨다면, 새 설정값·DB 칸이 설치형 환경값·스키마 업데이트에도 들어갔는지 이 줄에서 같이 확인한다.
 
 **4. 과거 오류 재발 확인**
 - [ ] 실행 의존성 누락(web-push 등): `node tools/verify-runtime-dependencies.cjs`와 독립 설치·로딩 검사.
@@ -42,12 +43,14 @@
 - [ ] pg_restore EPIPE·미완료 덤프(2.0.0.10): `node tools/verify-version-update.cjs`로 이전 버전 업데이트·백업 복원 확인.
 - [ ] 비공개 인증 원문 포함 금지: 실제 EXE 추출물에 `node tools/verify-install-key.cjs "<추출 폴더>"`.
 - [ ] 개발 PC 실행 관리 고정 조건(2026-12-22): 설비 삭제 후 나머지 Agent가 계속 뜨는지(설치형 manage.cjs는 활성 설비 전체).
+- [ ] 애플 푸시 BadJwtToken(2026-12-22): 연락처 표시값 `VAPID_SUBJECT`가 `.local` 같은 내부 주소면 아이폰 발송이 403으로 거부된다. 서버 기본값은 `mailto:noreply@example.com`이며 설치형은 이 기본값을 쓴다.
 
 **5. 빌드와 설치본 검증** (별도 테스트 PC가 없으면 아래 격리 도구가 이 PC에서 포트·데이터를 분리해 실행한다)
 - [ ] `node tools/build-installer.cjs` 후 `output/releases/<버전>/SmartThinkingPro-<버전>.exe` 생성, 구성 해시 확인.
 - [ ] 신규 설치: `node tools/verify-extracted-release.cjs "<EXE 추출 폴더>"`로 새 기동·본사 가입·로그인·세션 갱신.
 - [ ] 업데이트: `node tools/verify-version-update.cjs`로 직전 버전→새 버전 업데이트·데이터 보존·DB 복원.
 - [ ] 화면 실사용: 대시보드·모니터링·리모트 패널(램프·롱프레스)·스케줄러·프로그램 입출력·백업·카메라·모바일 세로/가로.
+- [ ] 알람 푸시: 설치본 `/api/notifications/vapid-public-key`가 200(503 "Push 미설정"이면 키가 안 넘어간 것), 아이폰 홈 화면 앱(iOS 16.4+, HTTPS 접속)에서 설정 > 알람 푸시 알림 켜기 → 시험 알림 수신. 업데이트 검증에서는 업데이트 전 켜 둔 구독이 업데이트 후에도 알림을 받는지(키 유지) 확인한다.
 - [ ] Windows 마법사 표시·재부팅 후 자동 시작·실기기 연결은 격리 도구로 확인되지 않는다. 필요하면 Windows 샌드박스(기능 켜기·재부팅은 사용자가 직접)나 현장 PC에서 확인하고, 못 했으면 미검증으로 적는다.
 
 **6. 기록**
@@ -1515,3 +1518,20 @@ curl http://localhost:3000/api/diagnostics \
 - 3차 실측(13:48, 1호기 워크라이트 7회): 누른 키 램프 읽기 20~170ms, 명령 완료→램프 변화 0.02~0.17초, 웹 명령 발송→램프 변화 0.7~1.3초(최초 약 3.4초). 남은 지연은 FOCAS 명령 대기, 0.3초 누름 유지, 해제 쓰기 시간이다.
 - 4차 수정: 누른 키 램프만 읽으면 모드 전환 때 새 모드 램프만 먼저 켜져 이전 모드 램프와 1~2초 겹쳐 보였다. `LampAddrsForRequest`가 누른 키가 속한 패널 그룹(모드 Y52.0/1/2/4 등)의 램프 전체를 돌려주도록 바꿨다. Agent Checks 94개 통과, 직전 DLL은 StarWebCNC.Agent.dll.pmcboost3-old. MC-003, MC-001 재시작 후 사용자가 모드 전환·램프 반응을 화면에서 확인했다.
 
+
+### 2026-12-22 알람 푸시 키 활성화와 설치형 키 자동 생성
+- 현황: 설정 화면 "알람 푸시 알림"(구독), `sw.js`(수신), `/api/notifications`(구독 저장), `pushService.ts`(발송), 알람 occurred 시 발송까지 구현돼 있었으나 VAPID 키가 개발·설치형 어디에도 없어 "Push 미설정"(503)으로 꺼져 있었다.
+- 개발 PC: `web-push`로 키 한 쌍을 만들어 `packages/server/.env`에 넣고(값 미출력, git 제외) 감시 프로그램째 API를 재시작했다(감시 프로그램이 시작 때 .env를 한 번 읽으므로 API만 재시작하면 반영되지 않는다. 감시 프로그램 종료 시 웹·staff-agents·Agent도 함께 내려가며 1분 안에 다시 뜬다). 아이폰 구독 1건 등록 후 시험 발송.
+- 애플 거부: 첫 발송이 403 `BadJwtToken`. 원인은 `VAPID_SUBJECT=mailto:admin@star-webcnc.local`(내부 주소). `mailto:noreply@example.com`으로 바꾸자 201, 서버 발송 코드(`pushService.sendAlarmNotification`) 경로로도 "1 ok, 0 failed" 및 아이폰 수신 확인. 서버 기본값도 같이 바꿨다(config/index.ts).
+- 설치형: `deployment.cjs`의 `pushKeys`/`ensurePushKeys`가 Node crypto(P-256)로 키를 만들고, `manage.cjs initialize`(신규 설치·업데이트 모두 실행)가 `installation.json`에 `push`가 없을 때만 만든다. `environment()`가 API에 `VAPID_PUBLIC_KEY`·`VAPID_PRIVATE_KEY`를 넘긴다. 환경값 서명이 바뀌므로 업데이트 후 API는 새 키로 다시 뜬다.
+- 검증: deployment.test.ts(키 형식 65/32바이트·web-push 수락 20회, 한 번만 생성·유지, 깨진 값 재생성), installationLifecycle.test.ts(환경값 전달·키 없을 때 빈 값). `npx vitest run --dir packages/server/tests` 60개 파일/562개 통과, 서버 tsc 통과. 설치본 실기(설치·업데이트 후 수신)는 다음 설치본 때 확인.
+- 같은 날 추가 — 기기별 알림 설정: 구독(기기)마다 켠 계정(`userId`), 받을 장비(`allMachines`/`machineIds`), 알림 받지 않는 시간(`quietEnabled`/`quietStart`/`quietEnd`, HH:mm, 서버 PC 시각, 끝이 시작보다 이르면 밤을 넘김, 같으면 미적용)을 둔다. 설정 > 알람 푸시 알림에서 기기마다 저장하고 "이 기기로 시험 알림"으로 확인한다. 켠 계정만 그 기기 설정을 보고 바꾸며(다른 계정 기기는 "이 계정으로 받기"로 가져오고 설정은 기본값), 계정 없는 예전 구독은 설정 화면을 연 계정에 연결된다. 지워졌거나 비활성 계정이 켠 기기에는 보내지 않는다(계정 삭제는 소프트 삭제라 구독 행은 남음). 받지 않는 시간의 알람은 알림만 건너뛰고 기록은 남는다. endpoint는 주소가 아니라 본문으로만 주고받는다(`POST/PUT /api/notifications/device`, `POST /api/notifications/device/test`).
+- 적용: 마이그레이션 SQL을 개발 DB에 `prisma db execute`로 적용(이후 migrate diff 빈 결과). 실행 중인 API가 Prisma 엔진 파일을 잡고 있어 `prisma generate`가 EPERM이므로 감시 프로그램·API를 내린 뒤 generate → 5180 반영(index-DAtYBLaK.js) → 예약 작업 재시작. 검증: pushNotifications.test.ts(받지 않는 시간 밤 넘김·당일·같은 시각, 장비·시간·삭제 계정 거르기, 계정별 소유·가져오기·예전 구독 연결·입력 검사·시험 발송), 서버 61개 파일/565개 통과, 서버·웹 tsc 통과. 아이폰 화면 조작·실제 알람 거르기는 사용자 확인 대기.
+- 남은 개선(개발 웹에서 먼저 시험): 같은 알람 반복 묶기, 10초 스냅샷에서 새로 잡힌 알람 발송, 로그아웃 시 그 기기 알림 해제 여부.
+
+- 2026-12-23 추가 — 템플릿 알림 설정(템플릿 편집 "8. 알림 설정 (푸시)", DB `templates.push_config`, 서버 `lib/pushAlerts.ts`·`pushAlertRuntime.ts`):
+  - 머시닝 모드 신호(PMC 주소·A/B접점): 켜져 있을 때만 그 장비의 알람·메시지 알림을 보내고, 꺼져 있으면 세팅 모드로 보고 보내지 않는다(알람 기록·화면은 그대로). 신호를 등록하지 않았거나 값이 5초 넘게 없으면 놓치지 않도록 보낸다.
+  - 알림 메시지(사용·PMC 주소·접점·메시지 번호·알림 문구, 50개까지): 신호가 꺼짐→켜짐으로 바뀌는 순간 "🟡 장비 메시지 / [번호] 문구"를 한 번 보낸다. 켜져 있는 동안·30초 안의 깜박임은 다시 보내지 않고, 서버가 처음 본 값(재시작 때 이미 켜진 신호)은 보내지 않는다. 기기별 설정(받을 장비·받지 않는 시간)이 그대로 적용된다.
+  - 신호 값은 화면용 pmc_bits(평소 약 1초 주기)에서 읽는다. 에이전트는 템플릿을 `GET /api/templates/:id`로 받는데, 서버가 이 응답에서만 알림용 주소를 `extraPmcAddrs`에 합쳐 준다(저장 값·웹 목록은 그대로). 그래서 에이전트 수정이 없고, 새 주소는 템플릿 저장(에이전트 다시 읽기) 또는 에이전트 재시작 후 읽힌다. 템플릿 저장 시 서버 설정 캐시도 비운다(평소 10초 캐시).
+  - 개발 환경 값: 개발 템플릿 폴더(`output/staff-development/20261206164908/templates`, 서버 `.env` TEMPLATES_DIR) 두 템플릿과 개발 DB에 머시닝 모드 X47.5(A접점)를 넣었다(스케줄러 인터록 "머시닝 모드"와 같은 주소, 이전 파일은 output/archive/*.bak-push). 저장소 `templates/` 기본 파일은 0i-TF R6000.0, 31i-B X47.5. 적용 직후 1호기 X47.5=0(세팅, 그때 `2050 SETTING MODE` 메시지), 3호기 1. 실제 모드 전환과 신호 일치, 카운트 업·툴라이프 신호 주소·번호는 장비에서 확인 후 템플릿에 입력한다.
+  - 적용: 마이그레이션 SQL `prisma db execute`(migrate diff 빈 결과) → 5180 반영(index-UfTn9Khf.js, sw.js는 알림 tag를 서버 값으로 사용해 메시지가 같은 장비 알람을 덮지 않음) → 예약 작업 재시작. 검증: pushAlerts.test.ts(설정 검사·주소 합치기·접점·모드 판단·켜지는 순간·처음 값·깜박임·장비별), 서버 62개 파일/571개 통과, 서버·웹 tsc 통과.

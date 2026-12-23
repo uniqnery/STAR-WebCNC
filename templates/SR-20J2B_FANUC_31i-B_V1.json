@@ -1151,5 +1151,12 @@
   "extraPmcAddrs": [
     "R6035.0",
     "R551.0"
-  ]
+  ],
+  "pushConfig": {
+    "machiningMode": {
+      "pmcAddr": "X47.5",
+      "contact": "A"
+    },
+    "messages": []
+  }
 }

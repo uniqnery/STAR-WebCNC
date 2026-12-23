@@ -6,6 +6,7 @@ import { Fragment, useState, useEffect, useCallback } from 'react';
 import { GCodeLine } from '../filemanager/GCodeLine';
 import { commandApi } from '../../lib/api';
 import { PagePortal } from '../PagePortal';
+import { CopyGuard } from '../CopyGuard';
 
 interface ProgramEntry {
   programNo: string;   // "O0001"
@@ -264,14 +265,14 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
 
           {/* 프로그램 내용 뷰 (읽기 전용) */}
           {!loading && !error && view === 'content' && (
-            <div className="h-full overflow-auto overscroll-contain program-surface p-4">
+            <CopyGuard className="h-full overflow-auto overscroll-contain program-surface p-4">
               <div className="text-[color:var(--operator-ink)] text-xs font-semibold mb-2 font-mono">{openedProgram}</div>
-              <pre className="text-slate-700 font-mono text-xs leading-5 whitespace-pre-wrap select-text">
+              <pre className="text-slate-700 font-mono text-xs leading-5 whitespace-pre-wrap">
                 {programContent.split('\n').map((line, index) => (
                   <Fragment key={index}>{index > 0 && '\n'}<GCodeLine text={line} /></Fragment>
                 ))}
               </pre>
-            </div>
+            </CopyGuard>
           )}
         </div>
 

@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), net = require('node:
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { pipeline } = require('node:stream/promises');
-const { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, retireAgentAutostartSwitch } = require('./deployment.cjs');
+const { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, retireAgentAutostartSwitch, ensurePushKeys } = require('./deployment.cjs');
 const exec = promisify(execFile), app = path.resolve(__dirname, '..');
 const product = readJson(path.join(app, 'product.json'));
 const installFile = path.join(app, 'install.json');
@@ -53,6 +53,7 @@ function environment(i) {
     JWT_ACCESS_SECRET: s.accessSecret, JWT_REFRESH_SECRET: s.refreshSecret, HQ_REGISTRATION_CODE: '', HQ_REGISTRATION_CODE_HASH: product.hqRegistrationCodeHash || '',
     COOKIE_SECURE: 'false', CORS_ORIGIN: cloudflare.origins(i).join(','),
     SMART_THINKING_API_PIPE: `SmartThinkingPro-API-${s.id}`, SMART_THINKING_SERVICE_SECRET: s.serviceSecret,
+    VAPID_PUBLIC_KEY: s.push?.publicKey || '', VAPID_PRIVATE_KEY: s.push?.privateKey || '',
     SMART_THINKING_SERVER_MAIN: path.join(i.release, 'server', 'dist', 'index.js'),
     CAMERA_SHARED: '1', CAMERA_SETTINGS_FILE: path.join(i.data, 'camera-transport.json'), CAMERA_WHEP_PORT: String(s.ports.whep), CAMERA_HLS_PORT: String(s.ports.hls), CAMERA_RTSP_PORT: String(s.ports.rtsp), CAMERA_MEDIA_API_PORT: String(s.ports.mediaApi),
     DATA_DIR: path.join(i.data, 'files'), PROGRAM_REPOSITORY_ROOT: path.join(i.data, 'files', 'program-repository'),
@@ -82,6 +83,7 @@ async function initialize(dataArg) {
   }
   settings.installDirectory = app;
   settings.serviceSecret ||= secret(); settings.turnSecret ||= secret();
+  ensurePushKeys(settings);
   if (!settings.ports.whep) { const extra = await selectPorts(17500, 10); for (const key of ['whep', 'hls', 'rtsp', 'mediaApi', 'ice', 'turn']) settings.ports[key] = extra[key]; }
   writeJson(marker, settings);
   const previous = fs.existsSync(installFile) ? readJson(installFile) : null;

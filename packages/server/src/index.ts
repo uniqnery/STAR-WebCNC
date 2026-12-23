@@ -36,6 +36,8 @@ import cameraRoutes from './routes/camera';
 import notificationRoutes from './routes/notifications';
 import { errorHandler } from './middleware/error';
 import { pushService } from './lib/pushService';
+import { pushAlertMonitor } from './lib/pushAlertRuntime';
+import { modeAllowsPush } from './lib/pushAlerts';
 
 // Services
 import { wsService } from './lib/websocket';
@@ -377,6 +379,8 @@ function setupMqttHandlers(): void {
     try { await redisService.set(`machine:${machineId}:interlock-pmc`, { receivedAt: Date.now(), pmcBits, signature }, 4); }
     catch { console.error('[Interlock] PMC snapshot unavailable'); }
     wsService.sendPmcBits(machineId, pmcBits, signature);
+    // 알림: 머시닝 모드 신호 기억, 등록한 메시지 신호가 켜지는 순간 푸시
+    void pushAlertMonitor.onPmcBits(machineId, pmcBits).catch(() => console.error('[Push] PMC message check failed'));
   });
 
   // Handle alarms from agents
@@ -417,11 +421,16 @@ function setupMqttHandlers(): void {
       type: type === 'occurred' ? 'occur' : 'clear',
     });
 
-    // Web Push — 알람 발생 시에만 발송
+    // Web Push — 알람 발생 시에만, 템플릿의 머시닝 모드 신호가 세팅 모드면 보내지 않는다
     if (type === 'occurred') {
-      const machine = await prisma.machine.findUnique({ where: { machineId }, select: { name: true } });
-      const machineName = machine?.name ?? machineId;
-      void pushService.sendAlarmNotification(machineId, machineName, alarmNo, normalizedAlarmMsg);
+      const mode = await pushAlertMonitor.modeState(machineId).catch(() => 'unknown' as const);
+      if (modeAllowsPush(mode)) {
+        const machine = await prisma.machine.findUnique({ where: { machineId }, select: { name: true } });
+        const machineName = machine?.name ?? machineId;
+        void pushService.sendAlarmNotification(machineId, machineName, alarmNo, normalizedAlarmMsg);
+      } else {
+        console.log(`[Push] Alarm ${alarmNo} on ${machineId} not sent: setting mode`);
+      }
     }
 
     // Publish to Redis for other server instances

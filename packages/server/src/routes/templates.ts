@@ -19,6 +19,8 @@ import multer from 'multer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createAuditLog } from './audit';
+import { validatePushConfig, withPushAddrs } from '../lib/pushAlerts';
+import { pushAlertMonitor } from '../lib/pushAlertRuntime';
 const router = Router();
 
 // Equipment photos shown in the dashboard machine detail. One photo per template, keyed by the stable UUID.
@@ -83,6 +85,7 @@ router.get('/', asyncHandler(async (
       schedulerConfig: true,
       capabilities: true,
       extraPmcAddrs: true,
+      pushConfig: true,
       isActive: true,
       createdAt: true,
       updatedAt: true,
@@ -119,7 +122,8 @@ router.get('/:id', asyncHandler(async (
     });
   }
 
-  return res.json({ success: true, data: template });
+  // 에이전트가 이 응답으로 템플릿을 받는다 — 알림용 PMC 주소도 계속 읽도록 합쳐 준다.
+  return res.json({ success: true, data: withPushAddrs(template) });
 }));
 
 /**
@@ -144,6 +148,12 @@ router.post('/',
           message: 'templateId, name, cncType, seriesName은 필수입니다.',
         },
       });
+    }
+
+    let pushConfig: Prisma.InputJsonValue;
+    try { pushConfig = validatePushConfig(body.pushConfig) as unknown as Prisma.InputJsonValue; }
+    catch (error) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: (error as Error).message } });
     }
 
     // Check for duplicate templateId
@@ -181,6 +191,7 @@ router.post('/',
         extraPmcAddrs:         (body.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
         schedulerConfig:       (body.schedulerConfig ?? {}) as Prisma.InputJsonValue,
         capabilities:          (body.capabilities ?? {}) as Prisma.InputJsonValue,
+        pushConfig,
         createdBy:             req.user?.username || '',
       },
     });
@@ -241,6 +252,7 @@ router.put('/:id',
       toolLifeConfig?: object;
       capabilities?: object;
       extraPmcAddrs?: unknown[];
+      pushConfig?: object;
     };
 
     const updateData: TemplateUpdateInput = {};
@@ -249,7 +261,7 @@ router.put('/:id',
       'interlockModules', 'remoteControlInterlock', 'virtualPanel',
       'panelLayout', 'topBarInterlock', 'schedulerConfig',
       'offsetConfig', 'counterConfig', 'toolLifeConfig',
-      'capabilities', 'extraPmcAddrs',
+      'capabilities', 'extraPmcAddrs', 'pushConfig',
     ] as const;
     const strFields = ['templateId', 'version', 'name', 'description', 'cncType', 'seriesName'] as const;
 
@@ -258,6 +270,12 @@ router.put('/:id',
     }
     for (const f of jsonFields) {
       if (body[f] !== undefined) (updateData as Record<string, unknown>)[f] = body[f];
+    }
+    if (body.pushConfig !== undefined) {
+      try { updateData.pushConfig = validatePushConfig(body.pushConfig); }
+      catch (error) {
+        return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: (error as Error).message } });
+      }
     }
 
     const expected = new Date(String(body.expectedUpdatedAt ?? body.updatedAt ?? ''));
@@ -272,6 +290,7 @@ router.put('/:id',
       }
       const updated = await persistTemplateUpdate(existing, updateData as Prisma.TemplateUpdateManyMutationInput, expected,
         { ...req.user!, ipAddress: req.ip || '' });
+      pushAlertMonitor.invalidate();
       return res.json({ success: true, data: updated });
     });
   })

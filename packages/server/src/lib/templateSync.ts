@@ -11,6 +11,7 @@
 //   4. routes/templates.ts (GET select, PUT jsonFields)
 //   5. Agent TemplateModel.cs
 //   6. 이 파일의 import(create/update)·export 및 templateSync 왕복 회귀 검사
+//   (pushConfig는 서버만 쓰고 에이전트에는 주소만 extraPmcAddrs로 합쳐 내려준다 — lib/pushAlerts.ts)
 
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -21,6 +22,7 @@ import { randomUUID } from 'node:crypto';
 import { recoverTemplateFileOperations } from './templatePersistence';
 import { serialDataWrite } from './serialDataWrite';
 import { templateFilename } from './templateIdentityRules';
+import { validatePushConfig } from './pushAlerts';
 
 const TEMPLATES_DIR = process.env.TEMPLATES_DIR || path.resolve(process.cwd(), '../../templates');
 export const templateDirectory = () => TEMPLATES_DIR;
@@ -53,6 +55,7 @@ type TemplateFileData = {
   schedulerConfig: unknown;
   capabilities: unknown;
   extraPmcAddrs?: unknown;
+  pushConfig?: unknown;
 };
 
 /**
@@ -92,6 +95,7 @@ async function syncTemplateFiles(): Promise<void> {
 
         // A pmcMessages list in older files is ignored: operator messages are read from the CNC itself.
         validateTemplateFields(data, file);
+        const pushConfig = validatePushConfig(data.pushConfig) as unknown as Prisma.InputJsonValue;
 
         await prisma.template.upsert({
           where: { templateId: data.templateId },
@@ -116,6 +120,7 @@ async function syncTemplateFiles(): Promise<void> {
             schedulerConfig:       (data.schedulerConfig ?? {}) as Prisma.InputJsonValue,
             capabilities:          (data.capabilities ?? {}) as Prisma.InputJsonValue,
             extraPmcAddrs:         (data.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
+            pushConfig,
             isActive:              true,
           },
           create: {
@@ -140,6 +145,7 @@ async function syncTemplateFiles(): Promise<void> {
             schedulerConfig:       (data.schedulerConfig ?? {}) as Prisma.InputJsonValue,
             capabilities:          (data.capabilities ?? {}) as Prisma.InputJsonValue,
             extraPmcAddrs:         (data.extraPmcAddrs ?? []) as Prisma.InputJsonValue,
+            pushConfig,
             isActive:              true,
             createdBy:             'file-sync',
           },
@@ -191,6 +197,7 @@ export async function exportTemplateToFile(template: Record<string, unknown>): P
       schedulerConfig:        template.schedulerConfig,
       capabilities:           template.capabilities,
       extraPmcAddrs:          template.extraPmcAddrs,
+      pushConfig:             template.pushConfig ?? { machiningMode: null, messages: [] },
     };
 
     const filePath = path.join(TEMPLATES_DIR, safeFilename(templateId));

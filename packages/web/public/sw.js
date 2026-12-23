@@ -15,7 +15,7 @@ self.addEventListener('push', (event) => {
     body: data.body || '',
     icon: '/star.png',
     badge: '/star.png',
-    tag: `alarm-${data.machineId || 'unknown'}`,
+    tag: data.tag || `alarm-${data.machineId || 'unknown'}`,
     renotify: true,
     requireInteraction: true,
     data: { url: '/', machineId: data.machineId },

@@ -923,3 +923,17 @@ html #root .vx-ncv-empty :is(.text-sm, .text-xs) {
     flex: 1 0 auto;
   }
 }
+
+/* 프로그램 읽기 화면 복사 방지 (components/CopyGuard.tsx) */
+.copy-guard,
+.copy-guard * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+@media print {
+  .copy-guard {
+    visibility: hidden !important;
+  }
+}

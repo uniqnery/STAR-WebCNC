@@ -768,7 +768,25 @@ export const notificationApi = {
 
   unsubscribe: (endpoint: string) =>
     api.post('/api/notifications/unsubscribe', { endpoint }),
+
+  /** 이 기기 알림 설정(받을 장비·받지 않는 시간). endpoint는 주소가 아니라 본문으로 보낸다. */
+  getDevice: (endpoint: string) =>
+    api.post<PushDevicePreference>('/api/notifications/device', { endpoint }),
+
+  saveDevice: (endpoint: string, preference: PushDevicePreference) =>
+    api.put<PushDevicePreference>('/api/notifications/device', { endpoint, ...preference }),
+
+  testDevice: (endpoint: string) =>
+    api.post('/api/notifications/device/test', { endpoint }),
 };
+
+export interface PushDevicePreference {
+  allMachines: boolean;
+  machineIds: string[];
+  quietEnabled: boolean;
+  quietStart: string; // HH:mm, 서버 PC 시각 기준
+  quietEnd: string;
+}
 
 export const diagnosticsApi = {
   /** 시스템 전체 연결 상태 조회 */

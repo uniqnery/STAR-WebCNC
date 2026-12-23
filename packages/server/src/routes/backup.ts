@@ -344,8 +344,8 @@ router.get('/status/:backupId', authenticate, async (req: Request, res: Response
   }
 });
 
-// Download backup file
-router.get('/download/:backupId', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+// Download backup file — 프로그램·파라미터 유출을 막기 위해 관리자·본사 엔지니어만 받는다(받은 기록은 감사 로그).
+router.get('/download/:backupId', authenticate, requireRole(['ADMIN', 'HQ_ENGINEER']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { backupId } = req.params;
 
@@ -365,6 +365,16 @@ router.get('/download/:backupId', authenticate, async (req: Request, res: Respon
     }
 
     const fileBuffer = await fs.readFile(backup.filePath);
+    await createAuditLog({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'backup.download',
+      targetType: 'machine',
+      targetId: backup.machineId,
+      params: { backupId, type: backup.type, fileName: backup.fileName, size: fileBuffer.length },
+      result: 'success',
+      ipAddress: req.ip || 'unknown',
+    });
     res.setHeader('Content-Type', 'application/zip');
     res.attachment(backup.fileName);
     res.setHeader('Content-Length', fileBuffer.length);

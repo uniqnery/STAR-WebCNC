@@ -14,6 +14,14 @@ const roots: string[] = [];
 it('uses this installation media control port instead of another server default', () => {
   const environment = manager.environment({ version: '2.0.0', release: 'C:/test/release', data: 'C:/test/data', settings: { id: 'test-installation', ports: { mediaApi: 19001 }, external: { enabled: false } } });
   expect(environment.CAMERA_MEDIA_API_PORT).toBe('19001');
+  expect(environment.VAPID_PUBLIC_KEY).toBe('');
+  expect(environment.VAPID_PRIVATE_KEY).toBe('');
+});
+it('passes this installation Web Push keys to the API', () => {
+  const push = deployment.pushKeys();
+  const environment = manager.environment({ version: '2.0.0', release: 'C:/test/release', data: 'C:/test/data', settings: { id: 'test-installation', ports: { mediaApi: 19001 }, external: { enabled: false }, push } });
+  expect(environment.VAPID_PUBLIC_KEY).toBe(push.publicKey);
+  expect(environment.VAPID_PRIVATE_KEY).toBe(push.privateKey);
 });
 it('uses newline acknowledgements on Windows named pipes without closing the caller early', async () => {
   const name = 'SmartThinkingPro-check-' + deployment.secret().slice(0, 16);

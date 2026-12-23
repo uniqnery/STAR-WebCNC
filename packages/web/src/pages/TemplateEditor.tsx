@@ -13,6 +13,8 @@ import {
   type ToolLifeColumn,
   type ToolLifeEntry,
   type ToolLifePathConfig,
+  type PushConfig,
+  type PushMessageConfig,
 } from '../stores/templateStore';
 
 // ═══════════════════════════════════════════════════════════
@@ -891,6 +893,92 @@ function SectionCapabilities({ data, update }: { data: CncTemplate; update: (pat
   );
 }
 
+// ── Section 8: 알림 설정 (머시닝 모드 조건, PMC 신호 메시지 알림) ──
+const PUSH_ADDR = /^[A-Za-z]\d+\.\d+$/;
+function pushUid() { return `pm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; }
+
+function ContactSelect({ value, onChange }: { value: 'A' | 'B'; onChange: (v: 'A' | 'B') => void }) {
+  return (
+    <select value={value} onChange={e => onChange(e.target.value === 'B' ? 'B' : 'A')}
+      className="w-14 px-1 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900">
+      <option value="A">A접점</option>
+      <option value="B">B접점</option>
+    </select>
+  );
+}
+
+function PushAddrInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  const bad = value.trim() !== '' && !PUSH_ADDR.test(value.trim());
+  return (
+    <input value={value} onChange={e => onChange(e.target.value.toUpperCase())} placeholder={placeholder}
+      title={bad ? 'PMC 주소 형식: R6000.0' : undefined}
+      className={`w-24 px-2 py-1 text-xs font-mono rounded text-slate-900 bg-slate-100 border ${bad ? 'border-red-500' : 'border-slate-300'}`} />
+  );
+}
+
+function SectionPushConfig({ data, update }: { data: CncTemplate; update: (path: string, v: unknown) => void }) {
+  const cfg: PushConfig = { machiningMode: data.pushConfig?.machiningMode ?? null, messages: data.pushConfig?.messages ?? [] };
+  const mode = cfg.machiningMode;
+  const setMessages = (messages: PushMessageConfig[]) => update('pushConfig', { ...cfg, messages });
+  const setMessage = (id: string, patch: Partial<PushMessageConfig>) =>
+    setMessages(cfg.messages.map(m => m.id === id ? { ...m, ...patch } : m));
+
+  return (
+    <div className="pt-3 space-y-4">
+      <div>
+        <div className="text-xs font-semibold text-slate-700 mb-1">머시닝 모드 신호</div>
+        <p className="text-[10px] text-gray-500 mb-2">
+          이 신호가 켜져 있을 때(머시닝 모드)만 이 장비의 알람·메시지 알림을 보냅니다. 꺼져 있으면 세팅 모드로 보고 보내지 않습니다.
+          비워 두면 항상 보냅니다. 신호를 읽을 수 없을 때도 놓치지 않도록 보냅니다.
+        </p>
+        <div className="flex items-center gap-2">
+          <PushAddrInput value={mode?.pmcAddr ?? ''} placeholder="R6000.0"
+            onChange={v => update('pushConfig', { ...cfg, machiningMode: v.trim() ? { pmcAddr: v.trim(), contact: mode?.contact ?? 'A' } : null })} />
+          <ContactSelect value={mode?.contact ?? 'A'}
+            onChange={c => mode && update('pushConfig', { ...cfg, machiningMode: { ...mode, contact: c } })} />
+          {!mode && <span className="text-[10px] text-gray-500">미설정 — 모드와 관계없이 보냄</span>}
+        </div>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-xs font-semibold text-slate-700">알림 메시지 ({cfg.messages.length})</span>
+          <button
+            onClick={() => setMessages([...cfg.messages, { id: pushUid(), enabled: true, pmcAddr: '', contact: 'A', messageNo: '', text: '' }])}
+            className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded hover:bg-slate-200">+ 메시지 추가</button>
+        </div>
+        <p className="text-[10px] text-gray-500 mb-2">
+          PMC 신호가 꺼짐에서 켜짐으로 바뀌는 순간 "[메시지 번호] 알림 문구"로 한 번 보냅니다. 켜져 있는 동안에는 다시 보내지 않습니다.
+          예: R6100.0 / A접점 / 2001 / 카운트 업 완료
+        </p>
+        {cfg.messages.length === 0 ? (
+          <div className="text-xs text-gray-500 italic py-1">등록된 메시지가 없습니다.</div>
+        ) : (
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[10px] text-gray-500 px-0.5">
+              <span className="w-8">사용</span><span className="w-24">PMC 주소</span><span className="w-14">접점</span>
+              <span className="w-20">메시지 번호</span><span className="flex-1">알림 문구</span><span className="w-6" />
+            </div>
+            {cfg.messages.map(m => (
+              <div key={m.id} className="flex items-center gap-2">
+                <input type="checkbox" checked={m.enabled} onChange={e => setMessage(m.id, { enabled: e.target.checked })} className="w-8" />
+                <PushAddrInput value={m.pmcAddr} placeholder="R6100.0" onChange={v => setMessage(m.id, { pmcAddr: v.trim() })} />
+                <ContactSelect value={m.contact} onChange={c => setMessage(m.id, { contact: c })} />
+                <input value={m.messageNo} onChange={e => setMessage(m.id, { messageNo: e.target.value.slice(0, 16) })} placeholder="2001"
+                  className="w-20 px-2 py-1 text-xs font-mono bg-slate-100 border border-slate-300 rounded text-slate-900" />
+                <input value={m.text} onChange={e => setMessage(m.id, { text: e.target.value.slice(0, 100) })} placeholder="카운트 업 완료"
+                  className={`flex-1 min-w-0 px-2 py-1 text-xs bg-slate-100 border rounded text-slate-900 ${m.text.trim() ? 'border-slate-300' : 'border-red-500'}`} />
+                <button onClick={() => setMessages(cfg.messages.filter(x => x.id !== m.id))}
+                  className="w-6 px-1.5 py-0.5 text-[10px] text-red-700 hover:text-red-500" title="삭제">x</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ═══════════════════════════════════════════════════════════
 //  Main Page Component
 // ═══════════════════════════════════════════════════════════
@@ -918,6 +1006,7 @@ export function TemplateEditor() {
     schedulerConfig: false,
     toolLifeConfig: false,
     capabilities: false,
+    pushConfig: false,
   });
 
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
@@ -1132,6 +1221,10 @@ export function TemplateEditor() {
 
             <CollapsibleSection title="7. 기능 플래그 (Capabilities)" expanded={expanded.capabilities} onToggle={() => toggleSection('capabilities')}>
               <SectionCapabilities data={formData} update={updateField} />
+            </CollapsibleSection>
+
+            <CollapsibleSection title="8. 알림 설정 (푸시)" expanded={expanded.pushConfig} onToggle={() => toggleSection('pushConfig')}>
+              <SectionPushConfig data={formData} update={updateField} />
             </CollapsibleSection>
           </div>
         ) : (

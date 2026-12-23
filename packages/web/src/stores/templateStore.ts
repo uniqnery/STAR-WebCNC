@@ -273,6 +273,14 @@ export interface Capabilities {
   hasYAxis: boolean;
 }
 
+// ── Section 10: 알림 설정 (서버가 푸시에 사용) ─────────────────
+export interface PushSignal { pmcAddr: string; contact: 'A' | 'B' }
+export interface PushMessageConfig extends PushSignal { id: string; enabled: boolean; messageNo: string; text: string }
+export interface PushConfig {
+  machiningMode: PushSignal | null;   // 켜져 있을 때만(머시닝 모드) 그 장비 알림을 보낸다
+  messages: PushMessageConfig[];      // 신호가 켜지는 순간 "[번호] 문구" 알림
+}
+
 // ── Full Template ─────────────────────────────────────────
 export interface CncTemplate {
   id: string;
@@ -292,6 +300,7 @@ export interface CncTemplate {
   offsetConfig?: OffsetConfig;                 // 오프셋 표시 설정
   counterConfig?: CounterConfig;               // 카운터 필드 설정
   toolLifeConfig?: ToolLifeConfig;             // 공구 수명 설정
+  pushConfig?: PushConfig;                     // 알림 설정
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -539,6 +548,7 @@ function createDefaultTemplate(): CncTemplate {
     offsetConfig: { toolCount: 64, pageSize: 16 },
     counterConfig: { fields: [] },
     toolLifeConfig: { paths: [] },
+    pushConfig: { machiningMode: null, messages: [] },
     createdAt: now,
     updatedAt: now,
     createdBy: '',

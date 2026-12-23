@@ -2,7 +2,8 @@ import { afterEach, expect, it } from 'vitest';
 import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
-const { safeDataDirectory, selectPorts, hash, verifyInstallKey } = require('../../../installer/runtime/deployment.cjs');
+const { safeDataDirectory, selectPorts, hash, verifyInstallKey, pushKeys, ensurePushKeys } = require('../../../installer/runtime/deployment.cjs');
+const webpush = require('web-push');
 let server: net.Server | undefined;
 afterEach(async () => { if (server?.listening) await new Promise<void>(r => server!.close(() => r())); server = undefined; });
 it('rejects overlapping program/data directories and drive roots', () => {
@@ -28,4 +29,24 @@ it('accepts grouped keys, rejects missing/wrong keys and checks the verifier onl
   expect(verifyInstallKey('WXYZ'.repeat(8), fingerprint)).toBe(false);
   expect(verifyInstallKey(canonical, 'bad verifier')).toBe(false);
   expect(verifyInstallKey('0'.repeat(32), fingerprint)).toBe(false);
+});
+
+it('creates per-installation Web Push keys that web-push accepts', () => {
+  for (let n = 0; n < 20; n++) {
+    const keys = pushKeys();
+    expect(Buffer.from(keys.publicKey, 'base64url')).toHaveLength(65);
+    expect(Buffer.from(keys.privateKey, 'base64url')).toHaveLength(32);
+    expect(() => webpush.setVapidDetails('mailto:noreply@example.com', keys.publicKey, keys.privateKey)).not.toThrow();
+  }
+  expect(pushKeys().privateKey).not.toBe(pushKeys().privateKey);
+});
+it('creates Web Push keys once and keeps them on later updates', () => {
+  const settings: { push?: { publicKey: string; privateKey: string } } = {};
+  expect(ensurePushKeys(settings)).toBe(true);
+  const first = { ...settings.push };
+  expect(ensurePushKeys(settings)).toBe(false);
+  expect(settings.push).toEqual(first);
+  const broken = { push: { publicKey: '', privateKey: 'x' } };
+  expect(ensurePushKeys(broken)).toBe(true);
+  expect(broken.push.publicKey).not.toBe('');
 });

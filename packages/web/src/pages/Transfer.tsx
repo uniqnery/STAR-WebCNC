@@ -1073,7 +1073,7 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
                       {backup.createdBy}
                     </td>
                     <td className="px-3 py-2">
-                      {['COMPLETED', 'PARTIAL'].includes(backup.status) ? (
+                      {canTransfer && ['COMPLETED', 'PARTIAL'].includes(backup.status) ? (
                         <button
                           onClick={() => handleBackupDownload(backup.id, backup.fileName)}
                           className="text-blue-700 hover:text-blue-500 text-sm"

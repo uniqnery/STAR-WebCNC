@@ -40,6 +40,7 @@ model User {
   fileOperationHistories FileOperationHistory[]
   userActivityHistories  UserActivityHistory[]
   programRepositoryFiles ProgramRepositoryFile[]
+  pushSubscriptions      PushSubscription[]
 
   @@map("users")
 }
@@ -186,6 +187,9 @@ model Template {
 
   // Extra PMC addresses to always collect (e.g. SIMTOS-specific signals)
   extraPmcAddrs Json @default("[]") @map("extra_pmc_addrs")
+
+  // 알람 푸시 조건(머시닝 모드 신호)과 PMC 신호 메시지 알림
+  pushConfig Json @default("{}") @map("push_config")
 
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
@@ -551,9 +555,18 @@ model PushSubscription {
   endpoint  String   @unique
   p256dh    String
   auth      String
+  // 알림 설정은 기기(구독)마다 따로 둔다. 켠 계정을 함께 저장해 그 계정만 설정을 바꾼다.
+  userId       String?  @map("user_id")
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  allMachines  Boolean  @default(true) @map("all_machines") // true면 나중에 추가된 장비도 받는다
+  machineIds   String[] @default([]) @map("machine_ids")    // allMachines=false일 때 받을 장비(MC-001 등)
+  quietEnabled Boolean  @default(false) @map("quiet_enabled")
+  quietStart   String   @default("22:00") @map("quiet_start") // HH:mm, 서버 PC 시각 기준
+  quietEnd     String   @default("07:00") @map("quiet_end")   // 시작보다 이르면 밤을 넘긴다
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@index([userId])
   @@map("push_subscriptions")
 }
 

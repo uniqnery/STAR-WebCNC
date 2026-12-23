@@ -29,7 +29,8 @@ export const config = {
   vapid: {
     publicKey: process.env.VAPID_PUBLIC_KEY || '',
     privateKey: process.env.VAPID_PRIVATE_KEY || '',
-    subject: process.env.VAPID_SUBJECT || 'mailto:admin@star-webcnc.local',
+    // 애플 푸시는 .local 같은 내부 주소를 거부(BadJwtToken)하므로 일반 도메인 형식을 쓴다.
+    subject: process.env.VAPID_SUBJECT || 'mailto:noreply@example.com',
   },
 
   // Cookie

@@ -36,6 +36,20 @@ function normalizeInstallKey(value) {
 function verifyInstallKey(value, fingerprint) {
   try { return /^[a-f0-9]{64}$/.test(fingerprint) && hash(normalizeInstallKey(value)) === fingerprint; } catch { return false; }
 }
+// Web Push(VAPID) 키: 업체 설치마다 한 번 만들어 installation.json에 보관하고, 업데이트 때는 그대로 쓴다.
+// 키가 바뀌면 이미 켜 둔 알림 구독이 모두 끊기므로 있는 키는 절대 다시 만들지 않는다.
+function pushKeys() {
+  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const jwk = privateKey.export({ format: 'jwk' });
+  const publicKey = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]).toString('base64url');
+  return { publicKey, privateKey: jwk.d };
+}
+function ensurePushKeys(settings) {
+  if (typeof settings.push?.publicKey === 'string' && typeof settings.push?.privateKey === 'string'
+    && settings.push.publicKey && settings.push.privateKey) return false;
+  settings.push = pushKeys();
+  return true;
+}
 function retireAgentAutostartSwitch(settings, data) {
   if (!Object.hasOwn(settings, 'cncEnabled')) return null;
   const backup = path.join(data, 'backups', `agent-autostart-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
@@ -44,4 +58,4 @@ function retireAgentAutostartSwitch(settings, data) {
   delete settings.cncEnabled;
   return backup;
 }
-module.exports = { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, normalizeInstallKey, verifyInstallKey, retireAgentAutostartSwitch };
+module.exports = { safeDataDirectory, selectPorts, available, readJson, writeJson, hash, secret, normalizeInstallKey, verifyInstallKey, retireAgentAutostartSwitch, pushKeys, ensurePushKeys };
