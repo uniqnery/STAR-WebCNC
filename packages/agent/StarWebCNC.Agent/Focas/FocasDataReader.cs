@@ -699,12 +699,82 @@ public class FocasDataReader
         return alarms;
     }
 
+    // CNC 계통 수 (cnc_getpath의 최대 계통). 연결 핸들마다 한 번 읽는다. 실패하면 1.
+    private ushort _pathCountHandle;
+    private int _pathCount = 1;
+    private const int MaxSupportedPaths = 10; // FOCAS 계통 번호 상한
+
+    /// <summary>CNC가 가진 계통 수(1~10). 템플릿 설정과 상관없이 CNC에서 직접 읽는다.</summary>
+    public int PathCount
+    {
+        get
+        {
+            if (!_connection.IsConnected) return 1;
+            var handle = _connection.Handle;
+            if (_pathCountHandle == handle) return _pathCount;
+            int count = 1;
+            try
+            {
+                if (Focas1.cnc_getpath(handle, out short _, out short max) == Focas1.EW_OK)
+                    count = Math.Clamp((int)max, 1, MaxSupportedPaths);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "cnc_getpath failed; reading PATH1 only"); }
+            _pathCountHandle = handle;
+            _pathCount = count;
+            _logger.LogInformation("[PATHS] CNC path count={Count}", count);
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// 모든 계통의 알람을 읽어 합친다. 알람은 계통마다 따로 있다
+    /// (실측 2026-12-23: SR-20J2B PATH2 Z2 소프트 OT501/503은 PATH1에서 보이지 않음, EX1002는 PATH1에만).
+    /// 같은 번호가 여러 계통에 있으면 한 건으로 합치고 계통 목록을 남긴다. 한 계통이라도 읽기에 실패하면 false.
+    /// 끝나면 항상 PATH1로 되돌린다.
+    /// </summary>
     public bool TryReadAlarms(out List<AlarmInfo> alarms)
     {
         alarms = new List<AlarmInfo>();
         if (!_connection.IsConnected)
             return false;
 
+        int paths = PathCount;
+        var merged = new List<AlarmInfo>();
+        try
+        {
+            for (int path = 1; path <= paths; path++)
+            {
+                if (paths > 1)
+                {
+                    short sp = Focas1.cnc_setpath(_connection.Handle, (short)path);
+                    if (sp != Focas1.EW_OK)
+                    {
+                        _logger.LogWarning("cnc_setpath({Path}) for alarms failed: {ErrorCode}", path, sp);
+                        return false;
+                    }
+                }
+                if (!TryReadAlarmsOnCurrentPath(out var found)) return false;
+                foreach (var alarm in found)
+                {
+                    var same = merged.FirstOrDefault(a => a.AlarmNo == alarm.AlarmNo);
+                    if (same == null) { alarm.Paths.Add(path); merged.Add(alarm); }
+                    else if (!same.Paths.Contains(path)) same.Paths.Add(path);
+                }
+            }
+        }
+        finally
+        {
+            if (paths > 1)
+                try { Focas1.cnc_setpath(_connection.Handle, 1); } catch { }
+        }
+        foreach (var alarm in merged) alarm.MultiPathCnc = paths > 1;
+        alarms = merged;
+        return true;
+    }
+
+    private bool TryReadAlarmsOnCurrentPath(out List<AlarmInfo> alarms)
+    {
+        alarms = new List<AlarmInfo>();
         try
         {
             // cnc_rdalmmsg2 는 ODBALMMSG2 단일 구조체 (내부에 msg1..msg10)를 받음
@@ -2607,6 +2677,19 @@ public class AlarmInfo
     public short Type { get; set; }
     public short Axis { get; set; }
     public string Message { get; set; } = "";
+    /// <summary>알람이 떠 있는 계통 번호 (1부터).</summary>
+    public List<int> Paths { get; } = new();
+    /// <summary>CNC가 2계통 이상인지. 1계통 CNC는 계통 표시를 붙이지 않는다.</summary>
+    public bool MultiPathCnc { get; set; }
+
+    /// <summary>
+    /// 서버·화면으로 보내는 문구. 다계통 CNC에서 PATH1이 아닌 계통의 알람이면 끝에 계통을 붙인다
+    /// (예: "(Z)- OVERTRAVEL ( SOFT 1 ) [PATH2]", 두 계통 모두면 "[PATH1,2]").
+    /// </summary>
+    public string DisplayMessage =>
+        !MultiPathCnc || Paths.Count == 0 || (Paths.Count == 1 && Paths[0] == 1)
+            ? Message
+            : $"{Message} [PATH{string.Join(",", Paths.OrderBy(p => p))}]";
 
     public string Category => Type switch
     {

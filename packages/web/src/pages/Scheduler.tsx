@@ -505,7 +505,7 @@ export function Scheduler() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
+              <div className="shrink-0 h-24 lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} machineId={selectedMachineId || undefined} /></div>
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">
                 {TABS.map((tab) => (
                   <button

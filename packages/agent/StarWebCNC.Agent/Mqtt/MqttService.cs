@@ -440,6 +440,8 @@ public class OperatorMsgData
     public int    Number  { get; set; }
     public short  MsgType { get; set; }
     public string Message { get; set; } = "";
+    /// <summary>메시지가 보인 계통 (여러 계통에 같은 메시지면 처음 본 계통).</summary>
+    public int    Path    { get; set; } = 1;
 }
 
 public class AlarmEventMessage : MqttMessage

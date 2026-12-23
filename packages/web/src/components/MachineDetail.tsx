@@ -12,6 +12,8 @@ import { ncDataApi, productionApi } from '../lib/api';
 import { parsePopData, type PopData } from '../lib/popData';
 import { programKey } from '../lib/productionItems';
 import { MachineRunTimeline } from './pop/MachineProductionOverview';
+import { AlarmGuideDialog } from './AlarmGuideDialog';
+import type { Alarm } from '../stores/machineStore';
 
 const timestamp = (value: string) => new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 const cycle = (value?: number) => typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -104,6 +106,7 @@ export function MachineDetail({ machineId, production, onClose }: {
   const [data, setData] = useState<PopData | null>(null);
   const [error, setError] = useState(false);
   const [badPhoto, setBadPhoto] = useState(false);
+  const [guideAlarm, setGuideAlarm] = useState<Alarm | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -186,11 +189,18 @@ export function MachineDetail({ machineId, production, onClose }: {
         <section className="rounded-lg border border-slate-200 bg-white p-3">
           <h3 className="vx-section-title font-semibold">현재 알람</h3>
           {alarms.length || messages.length ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm">
-            {alarms.map(alarm => <li key={alarm.id} className="rounded bg-red-50 p-2 text-red-700">
-              <b>{alarm.alarmNo}</b> {alarm.alarmMsg}<br /><span className="text-xs">{timestamp(alarm.occurredAt)}</span>
+            {alarms.map(alarm => <li key={alarm.id} className="flex items-start gap-2 rounded bg-red-50 p-2 text-red-700">
+              <div className="min-w-0 flex-1">
+                <b>{alarm.category ?? ''}{alarm.category ? String(alarm.alarmNo).padStart(4, '0') : alarm.alarmNo}</b> {alarm.alarmMsg}<br /><span className="text-xs">{timestamp(alarm.occurredAt)}</span>
+              </div>
+              <button type="button" onClick={() => setGuideAlarm(alarm)}
+                className="alarm-guide-button shrink-0 rounded bg-[#8c3a44] px-2 py-1 text-xs font-medium text-white hover:bg-[#76303a]">상세보기</button>
             </li>)}
-            {messages.map(message => <li key={`${message.msgType}-${message.number}-${message.message}`} className="rounded bg-amber-50 p-2 text-amber-800">
-              <b>MSG{message.number > 0 ? ` ${message.number}` : ''}</b> {message.message}
+            {messages.map(message => <li key={`${message.msgType}-${message.number}-${message.message}`} className="flex items-start gap-2 rounded bg-amber-50 p-2 text-amber-800">
+              <div className="min-w-0 flex-1"><b>MSG{message.number > 0 ? ` ${message.number}` : ''}</b> {message.message}</div>
+              {message.number > 0 && <button type="button"
+                onClick={() => setGuideAlarm({ id: `msg-${message.number}`, alarmNo: message.number, alarmMsg: message.message, category: 'OP', occurredAt: '' })}
+                className="alarm-guide-button shrink-0 rounded bg-[#8a6420] px-2 py-1 text-xs font-medium text-white hover:bg-[#74531a]">상세보기</button>}
             </li>)}
           </ul> :<p className="mt-1 text-sm text-slate-600">{!online || telemetry?.alarmActive ? '알람 상세 확인 불가' : '활성 알람 없음'}</p>}
         </section>
@@ -216,5 +226,6 @@ export function MachineDetail({ machineId, production, onClose }: {
         </nav>
       </div>
     </div>
+    {guideAlarm && <AlarmGuideDialog key={guideAlarm.id} machineId={machineId} alarm={guideAlarm} onClose={() => setGuideAlarm(null)} />}
   </dialog>;
 }

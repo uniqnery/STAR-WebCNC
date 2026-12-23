@@ -42,6 +42,8 @@ public class DataCollectorService : BackgroundService
     // alarmNo → AlarmInfo: raise 시 전체 정보를 보존, clear 시 category/typeCode 로그에 사용
     private readonly Dictionary<int, AlarmInfo> _activeAlarms = new();
     private bool _alarmStateInitialized;
+    // 모든 계통 기준 알람 여부 (마지막 알람 읽기 결과). cnc_statinfo는 PATH1만 보므로 경광등 빨강은 이것과 합친다.
+    private volatile bool _alarmOnAnyPath;
     private DateTime _lastAlarmSnapshot = DateTime.MinValue;
     private static readonly TimeSpan AlarmSnapshotInterval = TimeSpan.FromSeconds(10);
 
@@ -455,7 +457,7 @@ public class DataCollectorService : BackgroundService
             var info = _dataReader.ReadProgramInfo();
             int? original = info?.MainProgram > 0 ? info.MainProgram : info?.CurrentProgram;
             bool? green = status == null ? null : status.Run == 2 || status.Run == 3;
-            bool? red = status?.HasAlarm;
+            bool? red = status == null ? null : status.HasAlarm || _alarmOnAnyPath;
             try { _counterJournal.Observe(new CounterSample {
                 ProgramNo = context?.ProgramNo ?? (original.HasValue ? $"O{original:D4}" : null),
                 ExecutingProgramNo = info != null ? $"O{info.CurrentProgram:D4}" : null,
@@ -493,7 +495,7 @@ public class DataCollectorService : BackgroundService
                 PartsCount = _telemetryCounts.Parts,
                 PresetCount = _telemetryCounts.Preset,
                 CycleTime = _telemetryCounts.CycleTime,
-                AlarmActive = status?.HasAlarm ?? false,
+                AlarmActive = (status?.HasAlarm ?? false) || _alarmOnAnyPath,
                 AbsolutePosition = absolutePos,
                 MachinePosition = machinePos,
                 Path1 = path1,
@@ -519,6 +521,7 @@ public class DataCollectorService : BackgroundService
         if (!_connection.IsConnected) return;
 
         if (!_dataReader.TryReadAlarms(out var currentAlarms)) return;
+        _alarmOnAnyPath = currentAlarms.Count > 0;
 
         var currentAlarmNos = currentAlarms.Select(a => a.AlarmNo).ToHashSet();
         var stateChanged = false;
@@ -549,15 +552,15 @@ public class DataCollectorService : BackgroundService
                 EventId       = Guid.NewGuid().ToString(),
                 Type          = "occurred",
                 AlarmNo       = alarm.AlarmNo,
-                AlarmMsg      = alarm.Message,
+                AlarmMsg      = alarm.DisplayMessage,
                 Category      = alarm.Category,
                 AlarmTypeCode = alarm.Type,
             };
             _mqttService.PublishAlarmAsync(alarmEvent).GetAwaiter().GetResult();
 
             _logger.LogWarning(
-                "[ALARM-RAISED] no={No} cat={Cat}(typeCode={TypeCode}) axis={Ax} msg={Msg}",
-                alarm.AlarmNo, alarm.Category, alarm.Type, alarm.Axis, alarm.Message);
+                "[ALARM-RAISED] no={No} cat={Cat}(typeCode={TypeCode}) axis={Ax} paths={Paths} msg={Msg}",
+                alarm.AlarmNo, alarm.Category, alarm.Type, alarm.Axis, string.Join(",", alarm.Paths), alarm.Message);
 
             // PS 타입(typeCode=3) 추가 관찰 로그 — #3006 매크로 오퍼레이터 메시지 후보
             if (alarm.Type == 3)
@@ -616,7 +619,7 @@ public class DataCollectorService : BackgroundService
             Alarms = alarms.Select(alarm => new AlarmSnapshotItem
             {
                 AlarmNo = alarm.AlarmNo,
-                AlarmMsg = alarm.Message,
+                AlarmMsg = alarm.DisplayMessage,
                 Category = alarm.Category,
                 AlarmTypeCode = alarm.Type,
             }).ToList(),

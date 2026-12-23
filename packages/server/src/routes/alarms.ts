@@ -2,6 +2,7 @@
 
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { alarmCategoryOf } from '../lib/alarmCategory';
 import { authenticate } from '../middleware/auth';
 
 const router = Router();
@@ -59,6 +60,7 @@ router.get('/', async (req: Request, res: Response) => {
         alarmNo: alarm.alarmNo,
         alarmMsg: alarm.alarmMsg,
         alarmType: alarm.alarmType,
+        category: alarmCategoryOf(undefined, alarm.category),
         occurredAt: alarm.occurredAt.toISOString(),
         clearedAt: alarm.clearedAt?.toISOString(),
         acknowledgedBy: alarm.acknowledgedByUser?.username,
@@ -187,6 +189,7 @@ export async function storeAlarm(data: {
   alarmNo: number;
   alarmMsg: string;
   type: 'occur' | 'clear';
+  category?: string;
 }): Promise<void> {
   try {
     const machine = await prisma.machine.findUnique({
@@ -215,6 +218,7 @@ export async function storeAlarm(data: {
             alarmNo: data.alarmNo,
             alarmMsg: data.alarmMsg,
             alarmType: 'ALARM',
+            category: data.category,
             occurredAt: new Date(),
           },
         });

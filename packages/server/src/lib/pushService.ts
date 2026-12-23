@@ -3,6 +3,7 @@
 
 import webpush from 'web-push';
 import { config } from '../config';
+import { alarmPushBody, type PushAlarm } from './alarmPush';
 import { prisma } from './prisma';
 
 let initialized = false;
@@ -68,7 +69,11 @@ async function deliver(subscriptions: StoredSubscription[], payload: string) {
 }
 
 /** 기기별 설정(받을 장비, 받지 않는 시간)을 지켜 보낸다. 지워졌거나 비활성인 계정이 켠 기기는 보내지 않는다(계정 없는 예전 구독은 보낸다). */
-async function sendToSubscribers(machineId: string, kind: string, content: { title: string; body: string; tag: string }) {
+/** 알림을 누르면 열 화면 — 대시보드에서 그 장비 상세보기 카드를 연다(장비 번호만 넣는다). */
+export const machineDetailUrl = (machineId: string) => `/?machine=${encodeURIComponent(machineId)}`;
+
+async function sendToSubscribers(machineId: string, kind: string,
+  content: { title: string; body: string; tag: string; url?: string; actions?: Array<{ action: string; title: string }> }) {
   ensureInit();
   if (!initialized) return;
   const now = new Date();
@@ -95,21 +100,24 @@ export const pushService = {
     return initialized;
   },
 
-  /** 장비 알람 — 제목 "🔴 장비 알람", 내용 "[번호] 문구". */
-  async sendAlarmNotification(machineId: string, machineName: string, alarmNo: number, alarmMsg: string): Promise<void> {
+  /** 장비 알람 — 제목 "장비명 알람", 내용 "[EX1002] 문구"(계통 표시 없음). */
+  async sendAlarmNotification(machineId: string, machineName: string, alarm: PushAlarm): Promise<void> {
     await sendToSubscribers(machineId, 'Alarm', {
-      title: `🔴 ${machineName} 알람`,
-      body: alarmMsg ? `[${alarmNo}] ${alarmMsg}` : `[${alarmNo}]`,
+      title: `${machineName} 알람`,
+      body: alarmPushBody(alarm),
       tag: `alarm-${machineId}`,
+      url: machineDetailUrl(machineId),
+      actions: [{ action: 'detail', title: '상세보기' }],
     });
   },
 
-  /** 템플릿에 등록한 PMC 신호 메시지 — 제목 "🟡 장비 메시지", 내용 "[번호] 문구"(번호가 없으면 문구만). */
+  /** 템플릿에 등록한 PMC 신호 메시지 — 제목 "장비명 메시지", 내용 "[번호] 문구"(번호가 없으면 문구만). */
   async sendMachineMessage(machineId: string, machineName: string, messageNo: string, text: string): Promise<void> {
     await sendToSubscribers(machineId, 'Message', {
-      title: `🟡 ${machineName} 메시지`,
+      title: `${machineName} 메시지`,
       body: messageNo ? `[${messageNo}] ${text}` : text,
       tag: `message-${machineId}-${messageNo || text}`,
+      url: machineDetailUrl(machineId),
     });
   },
 

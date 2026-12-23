@@ -1,9 +1,10 @@
-// Alarms Page - Alarm History and Real-time Monitoring
+// 알람 관리 — 실시간 알람과 이력. 각 줄의 [상세보기]로 원인·정비 조치·메모 기록을 본다(해제된 알람 포함).
 
 import { useState, useEffect, useCallback } from 'react';
 import { useMachineStore } from '../stores/machineStore';
 import { alarmApi } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { AlarmGuideDialog } from '../components/AlarmGuideDialog';
 
 interface AlarmRecord {
   id: string;
@@ -11,50 +12,12 @@ interface AlarmRecord {
   alarmNo: number;
   alarmMsg: string;
   alarmType: 'WARNING' | 'ALARM' | 'CRITICAL';
+  category?: string; // EX, SV, PS … (서버가 정규화한 값)
   occurredAt: string;
   clearedAt?: string;
   acknowledgedBy?: string;
   acknowledgedAt?: string;
 }
-
-// --- Mock Data ---
-const MOCK_ALARMS: AlarmRecord[] = [
-  {
-    id: 'alm-001', machineId: 'SR-20J-01', alarmNo: 1001, alarmMsg: 'SERVO ALARM: X AXIS EXCESS ERROR',
-    alarmType: 'ALARM', occurredAt: '2026-02-03T09:15:00Z',
-  },
-  {
-    id: 'alm-002', machineId: 'SR-38B-02', alarmNo: 2010, alarmMsg: 'OVERTRAVEL: +Z AXIS',
-    alarmType: 'CRITICAL', occurredAt: '2026-02-03T08:42:00Z',
-  },
-  {
-    id: 'alm-003', machineId: 'SR-20J-02', alarmNo: 85, alarmMsg: 'APC ALARM: PROGRAM NOT FOUND (O4500)',
-    alarmType: 'WARNING', occurredAt: '2026-02-03T07:30:00Z', clearedAt: '2026-02-03T07:35:00Z',
-    acknowledgedBy: 'admin', acknowledgedAt: '2026-02-03T07:36:00Z',
-  },
-  {
-    id: 'alm-004', machineId: 'SR-38B-01', alarmNo: 300, alarmMsg: 'OVERHEAT WARNING: SPINDLE MOTOR',
-    alarmType: 'WARNING', occurredAt: '2026-02-02T16:20:00Z', clearedAt: '2026-02-02T16:45:00Z',
-  },
-  {
-    id: 'alm-005', machineId: 'SR-20J-01', alarmNo: 510, alarmMsg: 'TOOL LIFE: T0305 EXCEEDED',
-    alarmType: 'WARNING', occurredAt: '2026-02-02T14:10:00Z',
-  },
-  {
-    id: 'alm-006', machineId: 'SR-38B-02', alarmNo: 750, alarmMsg: 'CHUCK PRESSURE LOW',
-    alarmType: 'ALARM', occurredAt: '2026-02-02T11:55:00Z', clearedAt: '2026-02-02T12:20:00Z',
-    acknowledgedBy: 'operator1', acknowledgedAt: '2026-02-02T12:00:00Z',
-  },
-  {
-    id: 'alm-007', machineId: 'SR-20J-02', alarmNo: 1020, alarmMsg: 'SERVO ALARM: Z AXIS FEEDBACK ERROR',
-    alarmType: 'ALARM', occurredAt: '2026-02-01T22:30:00Z', clearedAt: '2026-02-01T23:10:00Z',
-    acknowledgedBy: 'admin', acknowledgedAt: '2026-02-01T22:35:00Z',
-  },
-  {
-    id: 'alm-008', machineId: 'SR-38B-01', alarmNo: 60, alarmMsg: 'BAR FEEDER: MATERIAL END',
-    alarmType: 'WARNING', occurredAt: '2026-02-01T18:00:00Z', clearedAt: '2026-02-01T18:20:00Z',
-  },
-];
 
 export function Alarms() {
   const machines = useMachineStore((state) => state.machines);
@@ -63,6 +26,8 @@ export function Alarms() {
 
   const [alarms, setAlarms] = useState<AlarmRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [guideAlarm, setGuideAlarm] = useState<AlarmRecord | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'history'>('all');
   const [machineFilter, setMachineFilter] = useState<string>(selectedMachineId || '');
 
@@ -76,23 +41,15 @@ export function Alarms() {
       });
       if (response.success && response.data) {
         setAlarms(response.data as AlarmRecord[]);
+        setLoadError(null);
       } else {
-        // Fallback to mock data
-        let filtered = machineFilter
-          ? MOCK_ALARMS.filter((a) => a.machineId === machineFilter)
-          : MOCK_ALARMS;
-        if (filter === 'active') filtered = filtered.filter((a) => !a.clearedAt);
-        if (filter === 'history') filtered = filtered.filter((a) => !!a.clearedAt);
-        setAlarms(filtered);
+        setAlarms([]);
+        setLoadError(response.error?.message ?? '알람 이력을 불러오지 못했습니다.');
       }
     } catch (err) {
       console.error('Failed to load alarms:', err);
-      let filtered = machineFilter
-        ? MOCK_ALARMS.filter((a) => a.machineId === machineFilter)
-        : MOCK_ALARMS;
-      if (filter === 'active') filtered = filtered.filter((a) => !a.clearedAt);
-      if (filter === 'history') filtered = filtered.filter((a) => !!a.clearedAt);
-      setAlarms(filtered);
+      setAlarms([]);
+      setLoadError('알람 이력을 불러오지 못했습니다.');
     } finally {
       setIsLoading(false);
     }
@@ -110,6 +67,7 @@ export function Alarms() {
         machineId: lastAlarm.machineId,
         alarmNo: lastAlarm.alarmNo,
         alarmMsg: lastAlarm.alarmMsg,
+        category: lastAlarm.category,
         alarmType: lastAlarm.type === 'cleared' ? 'WARNING' : 'ALARM',
         occurredAt: new Date().toISOString(),
         clearedAt: lastAlarm.type === 'cleared' ? new Date().toISOString() : undefined,
@@ -250,6 +208,12 @@ export function Alarms() {
                   로딩 중...
                 </td>
               </tr>
+            ) : loadError ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-rose-600">
+                  {loadError}
+                </td>
+              </tr>
             ) : alarms.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
@@ -263,12 +227,18 @@ export function Alarms() {
                   alarm={alarm}
                   machines={machines}
                   onAcknowledge={handleAcknowledge}
+                  onGuide={setGuideAlarm}
                 />
               ))
             )}
           </tbody>
         </table>
       </div>
+      {guideAlarm && (
+        <AlarmGuideDialog machineId={guideAlarm.machineId}
+          alarm={{ alarmNo: guideAlarm.alarmNo, alarmMsg: guideAlarm.alarmMsg, category: guideAlarm.category }}
+          onClose={() => setGuideAlarm(null)} />
+      )}
     </div>
   );
 }
@@ -319,10 +289,12 @@ function AlarmRow({
   alarm,
   machines,
   onAcknowledge,
+  onGuide,
 }: {
   alarm: AlarmRecord;
   machines: any[];
   onAcknowledge: (id: string) => void;
+  onGuide: (alarm: AlarmRecord) => void;
 }) {
   const machine = machines.find((m) => m.machineId === alarm.machineId);
   const isActive = !alarm.clearedAt;
@@ -339,7 +311,7 @@ function AlarmRow({
       </td>
       <td className="px-4 py-3">
         <span className={`font-mono font-bold ${isActive ? 'text-red-600' : 'text-gray-600'}`}>
-          #{alarm.alarmNo}
+          {alarm.category ? `${alarm.category}${String(alarm.alarmNo).padStart(4, '0')}` : `#${alarm.alarmNo}`}
         </span>
       </td>
       <td className="px-4 py-3 text-gray-900 dark:text-white">
@@ -358,6 +330,9 @@ function AlarmRow({
         )}
       </td>
       <td className="px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => onGuide(alarm)}
+          className="alarm-guide-button shrink-0 rounded bg-[#8c3a44] px-2 py-1 text-xs font-medium text-white hover:bg-[#76303a]">상세보기</button>
         {isActive && !alarm.acknowledgedAt && (
           <button
             onClick={() => onAcknowledge(alarm.id)}
@@ -371,6 +346,7 @@ function AlarmRow({
             {alarm.acknowledgedBy}
           </span>
         )}
+        </div>
       </td>
     </tr>
   );

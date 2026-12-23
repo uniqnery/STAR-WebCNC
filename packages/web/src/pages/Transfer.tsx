@@ -11,9 +11,9 @@ import { FileListPanel } from '../components/filemanager/FileListPanel';
 import { TransferArrows } from '../components/filemanager/TransferArrows';
 import { TransferQueuePanel } from '../components/filemanager/TransferQueuePanel';
 import { GCodeViewer } from '../components/filemanager/GCodeViewer';
-import { MOCK_GCODE_CONTENT } from '../components/filemanager/mockFileData';
 import { MachineTopBar } from '../components/MachineTopBar';
 import type { FileEntry, TransferDirection } from '../stores/fileStore';
+import { FileSize } from '../components/FileSize';
 
 type TransferTab = 'transfer' | 'backup';
 
@@ -665,15 +665,13 @@ function TransferSection({ machineId, canTransfer }: { machineId: string; canTra
     try {
       const res = await fileApi.readFile('TRANSFER_SHARE', '', file.name);
       if (!res.success) {
-        const fallback = MOCK_GCODE_CONTENT[file.name] ?? '';
-        openViewer(file.name, fallback || `오류: ${(res as { error?: { message?: string } }).error?.message ?? '파일 읽기 실패'}`, false, 'TRANSFER_SHARE', machineId);
+        openViewer(file.name, `오류: ${(res as { error?: { message?: string } }).error?.message ?? '파일 읽기 실패'}`, false, 'TRANSFER_SHARE', machineId);
         return;
       }
       const content = (res.data as { content?: string })?.content ?? '';
       openViewer(file.name, content || '(내용 없음)', false, 'TRANSFER_SHARE', machineId);
     } catch {
-      const fallback = MOCK_GCODE_CONTENT[file.name] ?? '';
-      openViewer(file.name, fallback || '파일을 읽을 수 없습니다', false, 'TRANSFER_SHARE', machineId);
+      openViewer(file.name, '파일을 읽을 수 없습니다', false, 'TRANSFER_SHARE', machineId);
     }
   }, [openViewer, machineId]);
 
@@ -1059,7 +1057,7 @@ function BackupSection({ machineId, canTransfer }: { machineId: string; canTrans
                       {backup.fileName}
                     </td>
                     <td className="px-3 py-2 text-sm text-slate-600 whitespace-nowrap">
-                      {backup.status === 'PARTIAL' ? '부분 완료 · ' + formatFileSize(backup.fileSize) : backup.status === 'COMPLETED' ? formatFileSize(backup.fileSize) : (
+                      {backup.status === 'PARTIAL' ? <>부분 완료 · <FileSize bytes={backup.fileSize} empty="0 B" /></> : backup.status === 'COMPLETED' ? <FileSize bytes={backup.fileSize} empty="0 B" /> : (
                         <BackupProgressStatus backup={backup} live={live[backup.id]} />
                       )}
                     </td>
@@ -1176,8 +1174,3 @@ function BackupProgressStatus({ backup, live }: { backup: BackupRecord; live?: B
   );
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}

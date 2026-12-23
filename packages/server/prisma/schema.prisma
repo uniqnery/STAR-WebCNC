@@ -41,6 +41,9 @@ model User {
   userActivityHistories  UserActivityHistory[]
   programRepositoryFiles ProgramRepositoryFile[]
   pushSubscriptions      PushSubscription[]
+  alarmMemosCreated      AlarmGuideMemo[]       @relation("AlarmMemoCreatedBy")
+  alarmMemosUpdated      AlarmGuideMemo[]       @relation("AlarmMemoUpdatedBy")
+  alarmMemosDeleted      AlarmGuideMemo[]       @relation("AlarmMemoDeletedBy")
 
   @@map("users")
 }
@@ -129,6 +132,7 @@ model Machine {
   userActivityHistories  UserActivityHistory[]
   programRepositoryFiles ProgramRepositoryFile[]
 
+  alarmMemos AlarmGuideMemo[]
   @@map("machines")
 }
 
@@ -188,7 +192,7 @@ model Template {
   // Extra PMC addresses to always collect (e.g. SIMTOS-specific signals)
   extraPmcAddrs Json @default("[]") @map("extra_pmc_addrs")
 
-  // 알람 푸시 조건(머시닝 모드 신호)과 PMC 신호 메시지 알림
+  // 알람 푸시 조건(알림 조건 AND)과 PMC 신호 메시지 알림
   pushConfig Json @default("{}") @map("push_config")
 
   isActive  Boolean  @default(true) @map("is_active")
@@ -198,6 +202,8 @@ model Template {
 
   // Relations
   machines Machine[]
+  alarmGuides AlarmGuide[]
+  alarmMemos  AlarmGuideMemo[]
 
   @@map("templates")
 }
@@ -582,4 +588,58 @@ model GlobalSetting {
   updatedBy String?  @map("updated_by")
 
   @@map("global_settings")
+}
+
+// 알람 조치 목록 — 장비 알람은 템플릿별(templateDbId), FANUC 알람은 공통(templateDbId 없음, scopeKey "common").
+// 원본은 템플릿 폴더의 alarm-guides/*.json 파일이며 엑셀로 가져오고 내보낸다 (lib/alarmGuides.ts).
+model AlarmGuide {
+  id                String   @id @default(uuid())
+  scopeKey          String   @map("scope_key") // "common" 또는 템플릿 DB id
+  templateDbId      String?  @map("template_id")
+  category          String // EX, MC, PS, SV, OT ...
+  alarmNo           Int      @map("alarm_no")
+  nameOriginal      String   @default("") @map("name_original")
+  nameKo            String   @default("") @map("name_ko")
+  cause             String   @default("")
+  operatorAction    String   @default("") @map("operator_action")
+  maintenanceAction String   @default("") @map("maintenance_action")
+  resetMethod       String   @default("") @map("reset_method")
+  severity          String   @default("")
+  manualRef         String   @default("") @map("manual_ref")
+  note              String   @default("")
+  controllers       String   @default("") // 공통 목록만 사용. 비우면 모든 컨트롤러
+  sortOrder         Int      @default(0) @map("sort_order")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  template Template? @relation(fields: [templateDbId], references: [id], onDelete: Cascade)
+
+  @@unique([scopeKey, category, alarmNo])
+  @@index([scopeKey, alarmNo])
+  @@map("alarm_guides")
+}
+
+// 현장 조치 메모 — 이 서버 DB에만 저장한다(파일·설치본에 넣지 않고 목록 가져오기에도 지워지지 않음).
+// 같은 템플릿을 쓰는 장비끼리 함께 보인다. 삭제는 숨김으로만 처리하고 작성·수정·삭제한 사람을 남긴다.
+model AlarmGuideMemo {
+  id           String    @id @default(uuid())
+  templateDbId String?   @map("template_id")
+  machineDbId  String?   @map("machine_id") // 작성한 장비
+  category     String
+  alarmNo      Int       @map("alarm_no")
+  text         String
+  createdById  String    @map("created_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedById  String?   @map("updated_by_id")
+  updatedAt    DateTime? @map("updated_at")
+  deletedById  String?   @map("deleted_by_id")
+  deletedAt    DateTime? @map("deleted_at")
+
+  template  Template? @relation(fields: [templateDbId], references: [id], onDelete: SetNull)
+  machine   Machine?  @relation(fields: [machineDbId], references: [id], onDelete: SetNull)
+  createdBy User      @relation("AlarmMemoCreatedBy", fields: [createdById], references: [id])
+  updatedBy User?     @relation("AlarmMemoUpdatedBy", fields: [updatedById], references: [id])
+  deletedBy User?     @relation("AlarmMemoDeletedBy", fields: [deletedById], references: [id])
+
+  @@index([templateDbId, category, alarmNo])
+  @@map("alarm_guide_memos")
 }

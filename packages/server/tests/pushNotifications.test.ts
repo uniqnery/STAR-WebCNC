@@ -55,7 +55,7 @@ it('sends an alarm only to devices that chose the machine and are not in quiet h
   store.rows.set('https://push/deleted', { endpoint: 'https://push/deleted', ...base, ...defaults, user: { isActive: true, deletedAt: new Date() } });
   store.rows.set('https://push/legacy', { endpoint: 'https://push/legacy', ...base, ...defaults, userId: null, user: null });
   vi.useFakeTimers(); vi.setSystemTime(at(12, 0));
-  try { await pushService.sendAlarmNotification('MC-001', '1호기', 1000, 'TEST'); } finally { vi.useRealTimers(); }
+  try { await pushService.sendAlarmNotification('MC-001', '1호기', { alarmNo: 1000, alarmMsg: 'TEST' }); } finally { vi.useRealTimers(); }
   expect(store.sent.sort()).toEqual(['https://push/all', 'https://push/legacy']);
 });
 

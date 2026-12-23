@@ -34,10 +34,14 @@ import diagnosticsRoutes from './routes/diagnostics';
 import settingsRoutes from './routes/settings';
 import cameraRoutes from './routes/camera';
 import notificationRoutes from './routes/notifications';
+import alarmGuideRoutes from './routes/alarmGuides';
+import { syncAlarmGuidesFromFiles } from './lib/alarmGuideStore';
 import { errorHandler } from './middleware/error';
 import { pushService } from './lib/pushService';
 import { pushAlertMonitor } from './lib/pushAlertRuntime';
 import { gateAllowsPush } from './lib/pushAlerts';
+import { alarmCategoryOf } from './lib/alarmCategory';
+import { createFirstAlarmPush } from './lib/alarmPush';
 
 // Services
 import { wsService } from './lib/websocket';
@@ -295,6 +299,7 @@ app.use('/api/diagnostics', diagnosticsRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/camera', cameraRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/alarm-guides', alarmGuideRoutes);
 
 // Error Handler (must be last middleware)
 // Packaged installs serve the built web app on the API origin. Development stays unchanged.
@@ -332,6 +337,8 @@ async function initializeServices(): Promise<void> {
 
     // Sync templates from files → DB (파일이 원본)
     await syncTemplatesFromFiles();
+    // 알람 조치 목록 파일 → DB (템플릿 다음: 템플릿을 찾아 연결한다)
+    await syncAlarmGuidesFromFiles().catch(error => console.error('[AlarmGuide] sync failed:', error));
 
     console.log('[Server] All services initialized');
   } catch (err) {
@@ -383,6 +390,19 @@ function setupMqttHandlers(): void {
     void pushAlertMonitor.onPmcBits(machineId, pmcBits).catch(() => console.error('[Push] PMC message check failed'));
   });
 
+  // 알람 푸시 — 장비마다 첫 알람만 바로 보내고, 그 알람이 해제될 때까지 추가 알람은 보내지 않는다.
+  // 템플릿 알림 조건(AND)을 만족하지 않아 못 보낸 알람은 첫 알람으로 치지 않는다.
+  const alarmPush = createFirstAlarmPush(async (machineId, alarm) => {
+    const gate = await pushAlertMonitor.gateState(machineId).catch(() => 'unknown' as const);
+    if (!gateAllowsPush(gate)) {
+      console.log(`[Push] Alarm ${alarm.alarmNo} on ${machineId} not sent: push condition not met`);
+      return false;
+    }
+    const machine = await prisma.machine.findUnique({ where: { machineId }, select: { name: true } });
+    await pushService.sendAlarmNotification(machineId, machine?.name ?? machineId, alarm);
+    return true;
+  });
+
   // Handle alarms from agents
   mqttService.on<AlarmMessage>(TOPICS.AGENT_ALARM, async (_topic, message) => {
     const { machineId, alarmNo, alarmMsg, type, category, alarmTypeCode, alarms } = message;
@@ -392,7 +412,8 @@ function setupMqttHandlers(): void {
     if (type === 'snapshot') {
       if (!Array.isArray(alarms)) return;
 
-      const changes = await reconcileAlarmSnapshot({ machineId, alarms });
+      const changes = await reconcileAlarmSnapshot({ machineId,
+        alarms: alarms.map(alarm => ({ ...alarm, category: alarmCategoryOf(alarm.alarmTypeCode, alarm.category) })) });
       for (const alarm of changes.occurred) {
         wsService.sendAlarm(machineId, { ...alarm, type: 'occurred' });
       }
@@ -409,9 +430,10 @@ function setupMqttHandlers(): void {
 
     if ((type !== 'occurred' && type !== 'cleared') || alarmNo === undefined) return;
     const normalizedAlarmMsg = alarmMsg ?? '';
+    const alarmCategory = alarmCategoryOf(alarmTypeCode, category);
 
     // Forward to WebSocket clients
-    wsService.sendAlarm(machineId, { alarmNo, alarmMsg: normalizedAlarmMsg, type, category, alarmTypeCode });
+    wsService.sendAlarm(machineId, { alarmNo, alarmMsg: normalizedAlarmMsg, type, category: alarmCategory, alarmTypeCode });
 
     // Store alarm in database
     await storeAlarm({
@@ -419,19 +441,12 @@ function setupMqttHandlers(): void {
       alarmNo,
       alarmMsg: normalizedAlarmMsg,
       type: type === 'occurred' ? 'occur' : 'clear',
+      category: alarmCategory,
     });
 
-    // Web Push — 알람 발생 시에만, 템플릿의 머시닝 모드 신호가 세팅 모드면 보내지 않는다
-    if (type === 'occurred') {
-      const gate = await pushAlertMonitor.gateState(machineId).catch(() => 'unknown' as const);
-      if (gateAllowsPush(gate)) {
-        const machine = await prisma.machine.findUnique({ where: { machineId }, select: { name: true } });
-        const machineName = machine?.name ?? machineId;
-        void pushService.sendAlarmNotification(machineId, machineName, alarmNo, normalizedAlarmMsg);
-      } else {
-        console.log(`[Push] Alarm ${alarmNo} on ${machineId} not sent: push condition not met`);
-      }
-    }
+    // Web Push — 장비의 첫 알람만 보낸다
+    if (type === 'occurred') void alarmPush.occurred(machineId, { alarmNo, alarmMsg: normalizedAlarmMsg, category: alarmCategory });
+    else alarmPush.cleared(machineId, alarmNo);
 
     // Publish to Redis for other server instances
     await redisService.publish(REDIS_KEYS.CHANNEL_ALARM, message);

@@ -80,7 +80,7 @@ export function Monitoring() {
             />
           </div>
           <div className="shrink-0 h-24 max-lg:portrait:h-auto max-lg:portrait:min-h-24 max-lg:portrait:flex-1 lg:h-auto lg:flex-1 lg:min-h-0">
-            <AlarmStrip alarms={activeAlarms} messages={operatorMessages} />
+            <AlarmStrip alarms={activeAlarms} messages={operatorMessages} machineId={selectedMachineId || undefined} />
           </div>
           {/* NC 탭 바 — 카메라 탭 제외 (우측 패널에 이미 표시) */}
           <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200">

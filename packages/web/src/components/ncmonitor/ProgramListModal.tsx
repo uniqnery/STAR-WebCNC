@@ -7,6 +7,7 @@ import { GCodeLine } from '../filemanager/GCodeLine';
 import { commandApi } from '../../lib/api';
 import { PagePortal } from '../PagePortal';
 import { CopyGuard } from '../CopyGuard';
+import { FileSize } from '../FileSize';
 
 interface ProgramEntry {
   programNo: string;   // "O0001"
@@ -156,8 +157,8 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
                     onClick={() => handlePathChange(p)}
                     className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
                       selectedPath === p
-                        ? 'bg-cyan-700 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-100'
+                        ? 'border border-[var(--operator-accent)] bg-[var(--operator-accent)] text-white'
+                        : 'border border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
                     PATH{p}
@@ -182,7 +183,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
               <button
                 disabled={!canOpen}
                 onClick={() => highlighted && void openProgram(highlighted)}
-                className="px-3 py-1 text-xs font-medium rounded bg-slate-100 text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="px-3 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 열기
               </button>
@@ -190,7 +191,7 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
             <button
               disabled={!canSelect}
               onClick={() => void selectProgram()}
-              className="px-3 py-1 text-xs font-medium rounded bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="px-3 py-1 text-xs font-medium rounded border border-[var(--operator-accent)] bg-[var(--operator-accent)] text-white enabled:hover:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               {selecting ? '선택 중...' : '선택'}
             </button>
@@ -249,11 +250,11 @@ export function ProgramListModal({ machineId, activePath, onClose }: ProgramList
                         <td className="px-3">
                           <div className={`flex items-center gap-1.5 font-mono font-semibold ${p.isProtected ? 'text-gray-500' : 'text-slate-900'}`}>
                             <FileIcon />
-                            <span>{p.programNo}{p.comment ? <span className="ml-1.5 font-normal text-slate-700">({p.comment})</span> : null}{p.isProtected ? <span className="ml-2 text-[10px] text-yellow-500">🔒 보호</span> : null}</span>
+                            <span>{p.programNo}{p.comment ? <span className="ml-1.5 font-normal text-slate-700">({p.comment})</span> : null}{p.isProtected ? <span className="ml-2 text-[10px] font-medium text-[#8a6420]">🔒 보호</span> : null}</span>
                           </div>
                         </td>
                         <td className="px-3 text-gray-500 text-right tabular-nums">
-                          {p.size ? `${p.size}B` : '—'}
+                          <FileSize bytes={p.size} empty="—" />
                         </td>
                       </tr>
                     ))}

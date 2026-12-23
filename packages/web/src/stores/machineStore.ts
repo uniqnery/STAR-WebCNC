@@ -491,12 +491,12 @@ async function loadActiveAlarmsFromDb(
           if (!res.success || !Array.isArray(res.data)) return;
           newActiveAlarms[m.machineId] = (res.data as Array<{
             id: string; alarmNo: number; alarmMsg: string;
-            alarmType?: string; occurredAt: string;
+            category?: string; occurredAt: string;
           }>).map((a) => ({
             id:         a.id,
             alarmNo:    a.alarmNo,
             alarmMsg:   a.alarmMsg,
-            category:   a.alarmType ?? undefined,
+            category:   a.category || undefined,
             occurredAt: a.occurredAt,
           }));
         } catch { /* 개별 머신 실패 무시 */ }
@@ -871,7 +871,7 @@ export const useMachineStore = create<MachineState>((set, get) => ({
         set({ error: res.error?.message || '장비 목록을 불러올 수 없습니다.' });
       }
     } catch {
-      // Server unavailable — keep mock/localStorage
+      // 서버 연결 실패 — 저장해 둔 장비 목록을 유지한다
       if (generation === machineReadGeneration && !get().machines.length) set({ error: '서버 연결에 실패했습니다.' });
     }
   },

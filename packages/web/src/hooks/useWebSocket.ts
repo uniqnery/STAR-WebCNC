@@ -25,6 +25,7 @@ export interface AlarmEvent {
   machineId: string;
   alarmNo: number;
   alarmMsg: string;
+  category?: string; // 서버가 보내면 EX 등
   type: 'occurred' | 'cleared';
   timestamp: string;
 }

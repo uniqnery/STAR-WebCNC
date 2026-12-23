@@ -1,6 +1,6 @@
 import { authApi } from './lib/api';
 import { useEffect, Component, ReactNode, useState, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { canViewAuditLog, useAuthStore } from './stores/authStore';
 import { useFeatureStore } from './stores/featureStore';
 import { useScreenTheme } from './stores/screenThemeStore';
@@ -23,6 +23,7 @@ import { Settings } from './pages/Settings';
 import { AccountSettings } from './pages/AccountSettings';
 import { InstallationSettings } from './pages/InstallationSettings';
 import { TemplateEditor } from './pages/TemplateEditor';
+import { AlarmGuides } from './pages/AlarmGuides';
 const FactoryStudioEditor = lazy(() => import('./components/factory/FactoryStudioEditor').then(module => ({ default: module.FactoryStudioEditor })));
 import { PanelEditor } from './pages/PanelEditor';
 import { MachineAdmin } from './pages/MachineAdmin';
@@ -208,11 +209,18 @@ function WsConnector() {
 }
 
 // Protected Route wrapper
+// 푸시 알림으로 연 장비 상세보기 주소(/?machine=…)는 로그인 뒤 그 화면으로 돌아온다.
+const AFTER_LOGIN_KEY = 'star-after-login';
+const isMachineDetailUrl = (url: string) => /^\/\?machine=[^&/]+$/.test(url);
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const mustChangePassword = useAuthStore(state => state.user?.mustChangePassword);
+  const location = useLocation();
 
   if (!isAuthenticated) {
+    const target = location.pathname + location.search;
+    if (isMachineDetailUrl(target)) sessionStorage.setItem(AFTER_LOGIN_KEY, target);
     return <Navigate to="/login" replace />;
   }
 
@@ -225,10 +233,27 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    const saved = sessionStorage.getItem(AFTER_LOGIN_KEY);
+    sessionStorage.removeItem(AFTER_LOGIN_KEY);
+    return <Navigate to={saved && isMachineDetailUrl(saved) ? saved : '/'} replace />;
   }
 
   return <>{children}</>;
+}
+
+/** 앱이 이미 열려 있을 때 푸시 알림을 누르면 서비스 워커가 보낸 주소로 이동한다(public/sw.js). */
+function PushNavigation() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const url = event.data?.type === 'open-url' ? String(event.data.url ?? '') : '';
+      if (isMachineDetailUrl(url)) navigate(url);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate]);
+  return null;
 }
 
 function ScrollToTop() {
@@ -255,6 +280,7 @@ function App() {
   return (
     <ErrorBoundary>
       <ScrollToTop />
+      <PushNavigation />
       <WsConnector />
       <Routes>
       {/* Public Routes */}
@@ -397,6 +423,15 @@ function App() {
       />
 
       {/* Hidden admin routes (URL access only, not in sidebar) */}
+      <Route
+        path="/admin/alarm-guides"
+        element={
+          <ProtectedRoute>
+            <AlarmGuides />
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/admin/templates"
         element={

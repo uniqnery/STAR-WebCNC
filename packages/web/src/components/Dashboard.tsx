@@ -1,6 +1,7 @@
 // Dashboard Component
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMachineStore } from '../stores/machineStore';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { machineApi, productionApi } from '../lib/api';
@@ -43,6 +44,16 @@ export function Dashboard() {
   const telemetryMap = useMachineStore(state => state.telemetryMap);
   const [detailMachineId, setDetailMachineId] = useState<string | null>(null);
   const openMachine = (id: string) => { selectMachine(id); setDetailMachineId(id); };
+  // 푸시 알림으로 열면(/?machine=MC-001) 그 장비 상세보기를 바로 띄우고 주소에서 지운다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedMachine = searchParams.get('machine');
+  const machineCount = machines.length;
+  useEffect(() => {
+    if (!requestedMachine || machineCount === 0) return;
+    if (useMachineStore.getState().machines.some(m => m.machineId === requestedMachine)) openMachine(requestedMachine);
+    setSearchParams(params => { params.delete('machine'); return params; }, { replace: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedMachine, machineCount]);
   const [production, setProduction] = useState<{ data: PopData; at: number } | null>(null);
   const [selectedProductKey, setSelectedProductKey] = useState<string>();
   const [productionError, setProductionError] = useState(false);

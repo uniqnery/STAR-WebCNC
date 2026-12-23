@@ -20,6 +20,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createAuditLog } from './audit';
 import { readPushConfig, validatePushConfig, withPushAddrs } from '../lib/pushAlerts';
+import { renameTemplateGuideFile } from '../lib/alarmGuideStore';
 import { pushAlertMonitor } from '../lib/pushAlertRuntime';
 const router = Router();
 
@@ -292,6 +293,9 @@ router.put('/:id',
       const updated = await persistTemplateUpdate(existing, updateData as Prisma.TemplateUpdateManyMutationInput, expected,
         { ...req.user!, ipAddress: req.ip || '' });
       pushAlertMonitor.invalidate();
+      if (updateData.templateId !== undefined && updateData.templateId !== existing.templateId) {
+        await renameTemplateGuideFile(existing.templateId, existing.id).catch(() => console.error('[AlarmGuide] rename file failed'));
+      }
       return res.json({ success: true, data: updated });
     });
   })

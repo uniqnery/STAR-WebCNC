@@ -12,6 +12,8 @@ namespace StarWebCNC.Agent.Focas;
 /// so no message has to be registered in a template.
 /// It runs on its own thread with its own FOCAS handle: a call that waits inside the library (seen with
 /// cnc_rdopmsg3 while a #3006 macro message waits) stalls only this reader, never the main FOCAS loop.
+/// Every CNC path is read (macro messages belong to the path whose program raised them) and the results are
+/// merged: the same type, number and text shown on several paths is kept once, with the first path it was seen on.
 /// </summary>
 public sealed class OperatorMessageReader : IDisposable
 {
@@ -72,14 +74,16 @@ public sealed class OperatorMessageReader : IDisposable
                 token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
                 continue;
             }
-            _logger.LogInformation("[OPMSG] connected on its own FOCAS handle");
+            int paths = 1;
+            try { if (Focas1.cnc_getpath(handle, out short _, out short max) == Focas1.EW_OK) paths = Math.Clamp((int)max, 1, 10); } catch { }
+            _logger.LogInformation("[OPMSG] connected on its own FOCAS handle (paths={Paths})", paths);
             bool? full = null; // cnc_rdopmsg3 (256 chars) where supported, else cnc_rdopmsg2 (64 chars)
             int failures = 0;
             try
             {
                 while (!token.IsCancellationRequested && failures < 5)
                 {
-                    var read = Read(handle, ref full, out short code);
+                    var read = ReadAllPaths(handle, paths, ref full, out short code);
                     if (read == null)
                     {
                         failures++;
@@ -98,6 +102,31 @@ public sealed class OperatorMessageReader : IDisposable
             Volatile.Write(ref _messages, null);
             if (!token.IsCancellationRequested) token.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
         }
+    }
+
+    private List<OperatorMsgData>? ReadAllPaths(ushort handle, int paths, ref bool? full, out short code)
+    {
+        code = Focas1.EW_OK;
+        if (paths <= 1) return Read(handle, ref full, out code);
+        var merged = new List<OperatorMsgData>();
+        try
+        {
+            for (int path = 1; path <= paths; path++)
+            {
+                code = Focas1.cnc_setpath(handle, (short)path);
+                if (code != Focas1.EW_OK) return null;
+                var read = Read(handle, ref full, out code);
+                if (read == null) return null;
+                foreach (var m in read)
+                {
+                    if (merged.Any(x => x.MsgType == m.MsgType && x.Number == m.Number && x.Message == m.Message)) continue;
+                    m.Path = path;
+                    merged.Add(m);
+                }
+            }
+        }
+        finally { try { Focas1.cnc_setpath(handle, 1); } catch { } }
+        return merged.OrderBy(m => m.MsgType).ThenBy(m => m.Number).ThenBy(m => m.Path).ToList();
     }
 
     private List<OperatorMsgData>? Read(ushort handle, ref bool? full, out short code)
@@ -148,12 +177,12 @@ public sealed class OperatorMessageReader : IDisposable
     private void Publish(List<OperatorMsgData> now)
     {
         var before = Volatile.Read(ref _messages);
-        string Key(OperatorMsgData m) => $"{m.MsgType}/{m.Number}/{m.Message}";
+        string Key(OperatorMsgData m) => $"{m.Path}/{m.MsgType}/{m.Number}/{m.Message}";
         if (before != null && before.Select(Key).SequenceEqual(now.Select(Key))) return;
         var previous = before?.Select(Key).ToHashSet() ?? new HashSet<string>();
         var current = now.Select(Key).ToHashSet();
         foreach (var m in now.Where(m => !previous.Contains(Key(m))))
-            _logger.LogInformation("[OPMSG] shown type={Type} no={No} msg={Msg}", m.MsgType, m.Number, m.Message);
+            _logger.LogInformation("[OPMSG] shown path={Path} type={Type} no={No} msg={Msg}", m.Path, m.MsgType, m.Number, m.Message);
         if (before != null)
             foreach (var m in before.Where(m => !current.Contains(Key(m))))
                 _logger.LogInformation("[OPMSG] cleared type={Type} no={No} msg={Msg}", m.MsgType, m.Number, m.Message);

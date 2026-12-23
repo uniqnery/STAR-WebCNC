@@ -255,9 +255,13 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 주의:
 
 - operator message API(`cnc_rdopmsg*`)는 FOCAS 수집 루프에 넣지 않는다. 아래 별도 스레드에서만 읽는다.
+- 알람 구분(2026-12-23): `cnc_rdalmmsg2` type 15는 EX(장비 외부 알람, PMC 1000번대 — 실측 MC-001 1002 BAR FEEDER ALARM typeCode=15)인데 Agent `AlarmInfo.Category` 표에 없어 `UNKNOWN`으로 발행된다. 서버 `lib/alarmCategory.ts`가 typeCode로 구분을 다시 계산해 저장·화면·알람 조치 목록 대조에 쓴다(Agent 미수정). 8은 MC(매크로 알람 #3000, 예: 3727).
+- **알람은 계통마다 따로 읽어야 한다 (2026-12-23 실측·수정).** `cnc_rdalmmsg2`와 `cnc_statinfo`의 alarm은 현재 선택된 계통만 본다. MC-003(SR-20J2B, 32i-B 2계통)의 PATH2 Z2 소프트 OT501/OT503은 PATH1에서 `num=0`, `statinfo.alarm=0`이었고 PATH2에서만 보였다. MC-001 EX1002(PMC 외부 알람)는 PATH1에만 있었다. 그래서 Agent는 `cnc_getpath`의 최대 계통(1~10, 템플릿 MaxPaths와 무관)만큼 `cnc_setpath`로 돌며 알람을 읽어 합치고 끝나면 PATH1로 되돌린다(`FocasDataReader.TryReadAlarms`). 한 계통이라도 읽기에 실패하면 그 주기는 실패로 처리해 알람을 해제하지 않는다. 같은 번호가 여러 계통에 있으면 한 건으로 합친다(서버가 장비+번호로 알람을 관리하므로). 다계통 CNC에서 PATH1이 아닌 계통의 알람은 문구 끝에 `[PATH2]`, `[PATH1,2]`처럼 계통을 붙여 보낸다. 경광등 빨강(`alarmActive`, 생산 이력 red)은 PATH1 `statinfo.alarm` 또는 모든 계통 알람 목록 중 하나라도 있으면 켜진다. 3계통 설비도 같은 코드로 읽힌다. 단, 텔레메트리의 좌표·모달 등 계통별 상세(path1/path2)는 아직 2계통까지만 보낸다.
 - 알람 푸시(2026-12-23): 서버는 occurred 이벤트에만 보내고, 템플릿 `pushConfig.conditions`(알림 조건, AND) 중 하나라도 pmc_bits에서 불만족이면(예: 세팅 모드) 보내지 않는다. 템플릿에 등록한 PMC 신호 메시지(`pushConfig.messages`)는 pmc_bits에서 꺼짐→켜짐을 서버가 찾아 보낸다. 이 주소들은 Agent 수정 없이 서버가 `GET /api/templates/:id` 응답의 `extraPmcAddrs`에 합쳐 수집 대상에 넣는다(`lib/pushAlerts.ts`).
 
 ### 운영자 메시지 읽기 (2026-12-18)
+
+- 2026-12-23: 운영자 메시지도 별도 핸들에서 모든 계통(`cnc_getpath` 최대 계통)을 `cnc_setpath`로 돌며 읽고 합친다. 같은 종류·번호·문구가 여러 계통에 보이면 한 건만 남기고 처음 본 계통을 `path`로 함께 보낸다. 실측 시점에는 MC-001·MC-003 모두 메시지가 없어 PMC 외부 메시지가 계통마다 중복되는지는 아직 확인하지 못했다.
 
 구현 위치: `Focas/OperatorMessageReader.cs` (`DataCollectorService`가 시작/종료)
 

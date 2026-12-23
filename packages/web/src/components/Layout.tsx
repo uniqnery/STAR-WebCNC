@@ -267,6 +267,18 @@ export function Layout({ children }: LayoutProps) {
                           </Link>
                         </li>
                       )}
+                      {isHqEngineerOnly && (
+                        <li>
+                          <Link
+                            to="/admin/alarm-guides"
+                            onClick={handleNavClick}
+                            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm max-lg:text-lg max-lg:font-semibold ${location.pathname === '/admin/alarm-guides' ? 'bg-[#24436d] text-white' : 'text-slate-300 hover:bg-[#1a365e] hover:text-white'}`}
+                          >
+                            <AlarmIcon className="w-4 h-4" />
+                            <span>알람 조치 목록</span>
+                          </Link>
+                        </li>
+                      )}
                       <li>
                         <Link
                           to="/admin/panel-editor"

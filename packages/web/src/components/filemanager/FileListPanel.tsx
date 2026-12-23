@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
 import type { FileEntry } from '../../stores/fileStore';
+import { FileSize } from '../FileSize';
 
 // 파일 행 높이(px)
 const ROW_HEIGHT_PX = 30;
@@ -31,13 +32,6 @@ interface FileListPanelProps {
   showComment?: boolean;
   /** 코멘트 표시 시 프로그램 번호 대신 실제 파일명 표시 */
   showActualFileName?: boolean;
-}
-
-function formatFileSize(bytes?: number | null): string {
-  if (!bytes || bytes <= 0) return '--';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 // CNC dates arrive as CNC local time without an offset; both parse as local wall-clock time.
@@ -252,7 +246,7 @@ export function FileListPanel({
                   </span>
                 </div>
                 <div className="text-right text-slate-600 text-xs whitespace-nowrap">
-                  {formatFileSize(file.size)}
+                  <FileSize bytes={file.size} />
                 </div>
                 <div className="text-right text-slate-600 text-xs whitespace-nowrap" title={file.modifiedAt ? new Date(file.modifiedAt).toLocaleString() : undefined}>
                   {formatDate(file.modifiedAt)}

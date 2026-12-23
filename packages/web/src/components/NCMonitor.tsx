@@ -1,7 +1,7 @@
 // NCMonitor - 실제 FANUC CNC 화면 레이아웃 공용 컴포넌트
 // Scheduler, RemoteControl 좌측에서 동일하게 사용
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PathData, useMachineTelemetry, useControlLock } from '../stores/machineStore';
 import { useCamerasForMachine, useCameraStore } from '../stores/cameraStore';
 import { commandApi } from '../lib/api';
@@ -10,7 +10,6 @@ import { OffsetView } from './ncmonitor/OffsetView';
 import { CountView } from './ncmonitor/CountView';
 import { ToolLifeView } from './ncmonitor/ToolLifeView';
 import { ProgramListModal } from './ncmonitor/ProgramListModal';
-import { PagePortal } from './PagePortal';
 
 export type MonitorTab = 'monitor' | 'camera' | 'offset' | 'count' | 'tool-life';
 
@@ -89,6 +88,63 @@ export function NCMonitor({ path1, path2, machineMode, mode, machineId, activeTa
   );
 }
 
+/** MDI 지령 확인. 열리면 [기록]에 포커스가 가서 엔터 한 번으로 기록, Esc·바깥 클릭은 취소. */
+function MdiConfirmDialog({ program, path, onConfirm, onCancel }: {
+  program: string; path: 1 | 2; onConfirm: () => void; onCancel: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const d = dialog.current;
+    if (d && !d.open) d.showModal();
+    confirm.current?.focus();
+    return () => { if (d?.open) d.close(); };
+  }, []);
+  const blocks = program.split(';').map((b) => b.trim()).filter(Boolean);
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="mdi-confirm-title"
+      onCancel={(e) => { e.preventDefault(); onCancel(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (e.repeat) return; // 입력칸에서 누르고 있던 엔터의 키 반복으로 기록되지 않게
+        if (document.activeElement === confirm.current) onConfirm();
+        else (document.activeElement as HTMLElement | null)?.click();
+      }}
+      className="operator-main m-auto w-[min(92vw,22rem)] rounded-xl border border-slate-200 bg-white p-0 text-[color:var(--operator-ink)] shadow-xl backdrop:bg-black/55"
+    >
+      <div className="p-4 sm:p-5">
+        <p className="text-xs font-bold tracking-wide text-[color:var(--operator-accent)]">MDI · PATH{path}</p>
+        <h2 id="mdi-confirm-title" className="text-lg font-semibold">MDI 지령 확인</h2>
+        <pre className="mt-3 max-h-[40dvh] overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900">
+          {blocks.join('\n')}
+        </pre>
+        <p className="mt-2 text-xs text-slate-500">사이클 스타트는 조작반에서 실행</p>
+        <div className="mt-4 flex gap-2">
+          <button
+            ref={confirm}
+            type="button"
+            onClick={onConfirm}
+            className="flex-1 rounded bg-[var(--operator-accent)] px-3 py-2 text-sm font-semibold text-white outline-none hover:brightness-90 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white focus:ring-2 focus:ring-inset focus:ring-white"
+          >
+            기록
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none hover:bg-slate-50 focus:border-slate-500 focus:ring-1 focus:ring-slate-400"
+          >
+            취소
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 // ============================================================
 // 모니터 뷰
 // ============================================================
@@ -146,7 +202,7 @@ function MonitorView({
     setMdiSending(true);
     setMdiConfirm(false);
     try {
-      await commandApi.sendAndWait(machineId, 'WRITE_MDI', { program: mdiInput.trim(), path: activePath }, 10_000);
+      await commandApi.sendAndWait(machineId, 'WRITE_MDI', { program: mdiInput.trim().toUpperCase(), path: activePath }, 10_000);
       setMdiInput('');
     } finally {
       setMdiSending(false);
@@ -332,10 +388,14 @@ function MonitorView({
             <input
               type="text"
               value={mdiInput}
-              onChange={(e) => setMdiInput(e.target.value)}
+              // CNC는 소문자를 받지 않으므로 MDI 입력은 대문자로만 받는다.
+              onChange={(e) => setMdiInput(e.target.value.toUpperCase())}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && inputEnabled && mdiInput.trim()) setMdiConfirm(true);
+                if (e.key === 'Enter' && !e.repeat && inputEnabled && mdiInput.trim()) { e.preventDefault(); setMdiConfirm(true); }
               }}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               disabled={!inputEnabled}
               placeholder=""
               className="flex-1 min-w-0 bg-gray-700 border border-gray-600 focus:border-blue-500 text-white placeholder:text-gray-600 text-[11px] max-lg:text-xs font-mono px-2 py-0.5 rounded outline-none disabled:opacity-40 disabled:cursor-not-allowed"
@@ -363,34 +423,12 @@ function MonitorView({
 
       {/* MDI 확인 다이얼로그 */}
       {mdiConfirm && (
-        <PagePortal>
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="bg-white border border-amber-300 rounded-lg p-5 w-80 max-w-[92vw] shadow-2xl">
-            <div className="text-amber-800 font-bold text-sm max-lg:text-xs mb-2">MDI 지령 확인</div>
-            <div className="text-slate-700 text-xs mb-1">다음 내용을 MDI 버퍼에 기록합니다:</div>
-            <pre className="bg-slate-100 rounded p-2 text-green-800 text-xs font-mono mb-4 whitespace-pre-wrap break-all">
-              {mdiInput.trim().replace(/;/g, '\n')}
-            </pre>
-            <div className="text-gray-500 text-[10px] max-lg:text-xs mb-4">
-              ※ 사이클 스타트는 별도 조작반에서 실행하세요.
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setMdiConfirm(false)}
-                className="px-3 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
-              >
-                취소
-              </button>
-              <button
-                onClick={() => void sendMdi()}
-                className="px-3 py-1 text-xs bg-amber-800 text-white rounded hover:bg-amber-900 font-bold"
-              >
-                기록
-              </button>
-            </div>
-          </div>
-        </div>
-        </PagePortal>
+        <MdiConfirmDialog
+          program={mdiInput.trim().toUpperCase()}
+          path={activePath}
+          onConfirm={() => void sendMdi()}
+          onCancel={() => setMdiConfirm(false)}
+        />
       )}
     </div>
   );

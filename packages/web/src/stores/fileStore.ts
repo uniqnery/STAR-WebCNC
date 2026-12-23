@@ -370,56 +370,17 @@ export const useFileStore = create<FileState>((set, get) => ({
           // CNC→PC: 서버가 Agent에 다운로드 명령을 보낸 상태 (TRANSFERRING 유지)
           // file_downloaded WS 이벤트를 받으면 machineStore에서 DONE 처리
         } else {
-          throw new Error('transfer failed');
+          throw new Error(res.error?.message || '전송 요청 실패');
         }
       })
-      .catch(() => {
-        // API 실패 시 Mock 시뮬레이션 fallback
-        jobs.forEach((job, idx) => {
-          const delay = idx * 1500;
-
-          setTimeout(() => {
-            set((state) => ({
-              transferQueue: state.transferQueue.map((j) =>
-                j.id === job.id ? { ...j, progress: 70 } : j
-              ),
-            }));
-          }, delay + 500);
-
-          setTimeout(() => {
-            set((state) => ({
-              transferQueue: state.transferQueue.map((j) =>
-                j.id === job.id ? { ...j, status: 'DONE', progress: 100 } : j
-              ),
-            }));
-
-            // PC→CNC: CNC 목록에 파일 추가 (Mock)
-            if (direction === 'PC_TO_CNC') {
-              const shareFile = get().shareFiles.find((f) => f.name === job.fileName);
-              if (shareFile) {
-                set((state) => ({
-                  cncFiles: [...state.cncFiles.filter((f) => f.name !== shareFile.programNo), {
-                    ...shareFile,
-                    name: shareFile.programNo || shareFile.name.replace('.nc', ''),
-                  }],
-                }));
-              }
-            }
-            // CNC→PC: Share 목록에 파일 추가 (Mock)
-            if (direction === 'CNC_TO_PC') {
-              const cncFile = get().cncFiles.find((f) => f.name === job.fileName);
-              if (cncFile) {
-                const pcName = `${cncFile.name}.nc`;
-                set((state) => ({
-                  shareFiles: [...state.shareFiles.filter((f) => f.name !== pcName), {
-                    ...cncFile,
-                    name: pcName,
-                  }],
-                }));
-              }
-            }
-          }, delay + 1000);
-        });
+      .catch((error: unknown) => {
+        // 서버가 전송을 접수하지 못하면 실패로 표시한다 (완료로 꾸미지 않는다).
+        const message = error instanceof Error && error.message ? error.message : '전송 요청 실패';
+        set((state) => ({
+          transferQueue: state.transferQueue.map((j) =>
+            jobs.some((jb) => jb.id === j.id) && j.status !== 'DONE' ? { ...j, status: 'ERROR', progress: 0, error: message } : j
+          ),
+        }));
       });
   },
 

@@ -250,7 +250,7 @@ export function RemoteControl() {
                   hideTabs
                 />
               </div>
-              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} /></div>
+              <div className="shrink-0 h-24 max-lg:landscape:h-auto max-lg:landscape:flex-1 max-lg:landscape:min-h-[22px] lg:h-auto lg:flex-1 lg:min-h-0"><AlarmStrip alarms={activeAlarms} messages={operatorMessages} machineId={selectedMachineId || undefined} /></div>
               {/* NC 탭 바 */}
               <div className="shrink-0 flex rounded-lg overflow-hidden border border-slate-200 max-lg:landscape:h-6">
                 {TABS.map((tab) => (

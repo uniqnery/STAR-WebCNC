@@ -815,3 +815,65 @@ export const factoryViewApi = {
   get: () => api.get<{ view: PersonalView | null }>('/api/settings/factory-view'),
   save: (view: PersonalView) => api.put<{ view: PersonalView }>('/api/settings/factory-view', view),
 };
+
+// 알람 조치 목록·현장 메모 (서버 routes/alarmGuides.ts)
+export interface AlarmGuideItem {
+  category: string; alarmNo: number; nameOriginal: string; nameKo: string; cause: string;
+  operatorAction: string; maintenanceAction: string; resetMethod: string; severity: string;
+  manualRef: string; note: string; controllers: string;
+}
+export interface AlarmGuideMemo {
+  id: string; text: string; createdAt: string; updatedAt: string | null;
+  createdBy: string | null; updatedBy: string | null; machineName: string | null;
+  canEdit: boolean; canDelete: boolean; // 수정: 작성한 본인 / 삭제: 본인·대표 관리자·본사 엔지니어
+}
+export interface AlarmGuideLookup {
+  category: string | null; label: string; source: 'template' | 'common' | null; templateName: string;
+  guide: AlarmGuideItem | null; memos: AlarmGuideMemo[]; canWriteMemo: boolean;
+}
+export interface AlarmGuideScope {
+  scope: string; kind: 'template' | 'common'; name: string; templateId: string | null; seriesName: string | null;
+  machines: Array<{ machineId: string; name: string }>; count: number; updatedAt: string | null;
+}
+export interface AlarmGuideImportResult {
+  applied: boolean; errorCount: number; errors: Array<{ row: number; message: string }>;
+  summary: { total: number; added: number; changed: number; removed: number; unchanged: number };
+}
+export interface UnregisteredAlarm {
+  templateDbId: string; templateName: string; category: string | null; alarmNo: number; alarmMsg: string;
+  count: number; lastAt: string | null; machines: string[];
+}
+
+async function downloadFile(path: string): Promise<{ success: boolean; blob?: Blob; fileName?: string }> {
+  const { accessToken, testRole } = useAuthStore.getState();
+  const headers: Record<string, string> = {};
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (testRole) headers['X-Role-Test'] = testRole;
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers, credentials: 'include' });
+  if (!response.ok) return { success: false };
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  return { success: true, blob: await response.blob(), fileName: encoded ? decodeURIComponent(encoded) : 'alarm-guide.xlsx' };
+}
+
+export const alarmGuideApi = {
+  lookup: (machineId: string, alarmNo: number, category?: string) => {
+    const params = new URLSearchParams({ machineId, alarmNo: String(alarmNo) });
+    if (category) params.set('category', category);
+    return api.get<AlarmGuideLookup>(`/api/alarm-guides/lookup?${params.toString()}`);
+  },
+  addMemo: (machineId: string, alarmNo: number, category: string | undefined, text: string) =>
+    api.post<{ id: string }>('/api/alarm-guides/memos', { machineId, alarmNo, category, text }),
+  updateMemo: (id: string, text: string) => api.put<{ id: string }>(`/api/alarm-guides/memos/${id}`, { text }),
+  deleteMemo: (id: string) => api.delete(`/api/alarm-guides/memos/${id}`),
+  scopes: () => api.get<AlarmGuideScope[]>('/api/alarm-guides/scopes'),
+  items: (scope: string) => api.get<{ scope: string; kind: string; name: string; items: AlarmGuideItem[] }>(`/api/alarm-guides/${encodeURIComponent(scope)}/items`),
+  unregistered: () => api.get<UnregisteredAlarm[]>('/api/alarm-guides/unregistered'),
+  importFile: (scope: string, file: File, apply: boolean) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return api.postForm<AlarmGuideImportResult>(`/api/alarm-guides/${encodeURIComponent(scope)}/import${apply ? '?apply=1' : ''}`, form);
+  },
+  exportFile: (scope: string) => downloadFile(`/api/alarm-guides/${encodeURIComponent(scope)}/export`),
+  formFile: (kind: 'template' | 'common') => downloadFile(`/api/alarm-guides/form/${kind}`),
+};
