@@ -1153,10 +1153,7 @@
     "R551.0"
   ],
   "pushConfig": {
-    "machiningMode": {
-      "pmcAddr": "X47.5",
-      "contact": "A"
-    },
+    "conditions": [],
     "messages": []
   }
 }

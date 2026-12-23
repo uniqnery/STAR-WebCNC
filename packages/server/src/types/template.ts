@@ -24,7 +24,7 @@ export interface TemplateDefinition {
   capabilities: unknown;
   /** 추가 PMC 모니터링 주소 — 인터락/스페셜 메뉴 전용 (e.g. SIMTOS R6035.0) */
   extraPmcAddrs: string[];
-  /** 알림 설정 — 머시닝 모드 신호, PMC 신호 메시지 알림 (lib/pushAlerts.ts). 없으면 기본값 */
+  /** 알림 설정 — 알림 조건(AND), PMC 신호 메시지 알림 (lib/pushAlerts.ts). 없으면 기본값 */
   pushConfig?: unknown;
 }
 

@@ -1,5 +1,7 @@
 // 템플릿 알림 설정(pushConfig)
-// - machiningMode: 이 신호가 켜져 있을 때(머시닝 모드)만 그 장비의 알람·메시지 알림을 보낸다. 꺼져 있으면 세팅 모드로 보고 보내지 않는다.
+// - conditions: 알림 조건. 등록한 신호가 모두 켜져 있을 때(AND)만 그 장비의 알람·메시지 알림을 보낸다.
+//   예: 머시닝 모드 신호, 자동운전 신호. 비어 있으면 모든 알림을 보낸다.
+//   예전 형식 machiningMode(신호 1개)는 조건 1줄로 읽는다.
 // - messages: 등록한 PMC 신호가 꺼짐 → 켜짐으로 바뀌는 순간 "[번호] 문구" 알림을 한 번 보낸다.
 // 신호 값은 에이전트가 보내는 화면용 PMC 비트(pmcBits)에서 읽는다. 템플릿을 에이전트에 내려줄 때 이 주소들을 읽을 목록에 합친다.
 
@@ -8,27 +10,41 @@ import { isValidPmcAddr } from '../types/template';
 export type Contact = 'A' | 'B';
 export interface PushSignal { pmcAddr: string; contact: Contact }
 export interface PushMessage extends PushSignal { id: string; enabled: boolean; messageNo: string; text: string }
-export interface PushConfig { machiningMode: PushSignal | null; messages: PushMessage[] }
+export interface PushCondition extends PushSignal { id: string; label: string }
+export interface PushConfig { conditions: PushCondition[]; messages: PushMessage[] }
 
 export const MAX_PUSH_MESSAGES = 50;
+export const MAX_PUSH_CONDITIONS = 10;
+const emptyConfig = (): PushConfig => ({ conditions: [], messages: [] });
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const contactOf = (value: unknown): Contact => (value === 'B' ? 'B' : 'A');
 
 /** 저장 전에 검사한다. 잘못된 값이면 무엇이 틀렸는지 한국어로 throw한다. 비어 있으면 기본값. */
 export function validatePushConfig(raw: unknown): PushConfig {
-  if (raw === undefined || raw === null) return { machiningMode: null, messages: [] };
+  if (raw === undefined || raw === null) return emptyConfig();
   if (!isObject(raw)) throw new Error('알림 설정 형식이 올바르지 않습니다.');
-  let machiningMode: PushSignal | null = null;
-  if (raw.machiningMode !== undefined && raw.machiningMode !== null) {
-    const mode = raw.machiningMode;
-    if (!isObject(mode)) throw new Error('머시닝 모드 신호 형식이 올바르지 않습니다.');
-    const addr = typeof mode.pmcAddr === 'string' ? mode.pmcAddr.trim().toUpperCase() : '';
-    if (addr) {
-      if (!isValidPmcAddr(addr)) throw new Error(`머시닝 모드 신호 주소가 올바르지 않습니다: ${addr} (예: R6000.0)`);
-      if (mode.contact !== undefined && mode.contact !== 'A' && mode.contact !== 'B') throw new Error('머시닝 모드 신호 접점은 A 또는 B입니다.');
-      machiningMode = { pmcAddr: addr, contact: contactOf(mode.contact) };
-    }
-  }
+  // 예전 형식(machiningMode 하나)은 조건 1줄로 바꿔 읽는다
+  const rawConditions = raw.conditions !== undefined && raw.conditions !== null
+    ? raw.conditions
+    : (isObject(raw.machiningMode) ? [{ ...raw.machiningMode, label: '머시닝 모드' }] : []);
+  if (!Array.isArray(rawConditions)) throw new Error('알림 조건 목록 형식이 올바르지 않습니다.');
+  const conditionIds = new Set<string>();
+  const conditions: PushCondition[] = [];
+  rawConditions.forEach((item, index) => {
+    const row = `알림 조건 ${index + 1}번째 줄`;
+    if (!isObject(item)) throw new Error(`${row} 형식이 올바르지 않습니다.`);
+    const pmcAddr = typeof item.pmcAddr === 'string' ? item.pmcAddr.trim().toUpperCase() : '';
+    const label = typeof item.label === 'string' ? item.label.trim() : '';
+    if (!pmcAddr) { if (label) throw new Error(`${row}: PMC 주소를 입력하세요.`); return; } // 빈 줄은 버린다
+    if (!isValidPmcAddr(pmcAddr)) throw new Error(`${row}: PMC 주소가 올바르지 않습니다: ${pmcAddr} (예: R6000.0)`);
+    if (item.contact !== undefined && item.contact !== 'A' && item.contact !== 'B') throw new Error(`${row}: 접점은 A 또는 B입니다.`);
+    if (label.length > 30) throw new Error(`${row}: 메모는 30자까지입니다.`);
+    let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : `pc-${index + 1}`;
+    while (conditionIds.has(id)) id = `${id}-${index + 1}`;
+    conditionIds.add(id);
+    conditions.push({ id, pmcAddr, contact: contactOf(item.contact), label });
+  });
+  if (conditions.length > MAX_PUSH_CONDITIONS) throw new Error(`알림 조건은 ${MAX_PUSH_CONDITIONS}개까지 등록할 수 있습니다.`);
   const list = raw.messages ?? [];
   if (!Array.isArray(list)) throw new Error('알림 메시지 목록 형식이 올바르지 않습니다.');
   if (list.length > MAX_PUSH_MESSAGES) throw new Error(`알림 메시지는 ${MAX_PUSH_MESSAGES}개까지 등록할 수 있습니다.`);
@@ -49,18 +65,18 @@ export function validatePushConfig(raw: unknown): PushConfig {
     ids.add(id);
     return { id, enabled: item.enabled !== false, pmcAddr, contact: contactOf(item.contact), messageNo, text };
   });
-  return { machiningMode, messages };
+  return { conditions, messages };
 }
 
 /** DB에 저장된 값을 읽을 때 — 틀린 값이 있어도 서버가 멈추지 않게 기본값으로 둔다. */
 export function readPushConfig(raw: unknown): PushConfig {
-  try { return validatePushConfig(raw); } catch { return { machiningMode: null, messages: [] }; }
+  try { return validatePushConfig(raw); } catch { return emptyConfig(); }
 }
 
 /** 에이전트가 계속 읽어야 하는 알림용 PMC 주소. */
 export function pushConfigAddrs(config: PushConfig): string[] {
   return [...new Set([
-    ...(config.machiningMode ? [config.machiningMode.pmcAddr] : []),
+    ...config.conditions.map(c => c.pmcAddr),
     ...config.messages.filter(m => m.enabled).map(m => m.pmcAddr),
   ])];
 }
@@ -82,9 +98,22 @@ export function signalOn(bits: Record<string, number> | undefined, signal: PushS
   return signal.contact === 'A' ? value === 1 : value === 0;
 }
 
-export type ModeState = 'machining' | 'setting' | 'unknown' | 'unset';
-/** 알림을 보내도 되는 상태인가. 세팅 모드만 막는다. 신호를 모르거나 등록하지 않았으면 놓치지 않도록 보낸다. */
-export const modeAllowsPush = (state: ModeState) => state !== 'setting';
+/** 알림 조건 상태 — met: 모두 만족, blocked: 하나라도 불만족, unknown: 값을 모르는 조건이 있음, unset: 조건 없음. */
+export type GateState = 'met' | 'blocked' | 'unknown' | 'unset';
+/** 알림을 보내도 되는가. 조건이 확실히 불만족일 때만 막는다. 값을 모르면 알림을 놓치지 않도록 보낸다. */
+export const gateAllowsPush = (state: GateState) => state !== 'blocked';
+
+/** AND 판정 — 하나라도 꺼져 있으면 blocked(다른 값을 몰라도), 모르는 값이 있으면 unknown. */
+export function gateFrom(bits: Record<string, number> | undefined, conditions: PushCondition[]): GateState {
+  if (!conditions.length) return 'unset';
+  let unknown = false;
+  for (const condition of conditions) {
+    const on = signalOn(bits, condition);
+    if (on === false) return 'blocked';
+    if (on === null) unknown = true;
+  }
+  return unknown ? 'unknown' : 'met';
+}
 
 export const SIGNAL_FRESH_MS = 5000;   // 이보다 오래된 PMC 값은 모르는 것으로 본다
 export const MESSAGE_REPEAT_MS = 30000; // 같은 메시지 신호가 깜박일 때 다시 보내지 않는 시간
@@ -121,16 +150,15 @@ export class PushAlertMonitor {
     return pending;
   }
 
-  private stateFrom(config: PushConfig | null, machineId: string): ModeState {
-    if (!config?.machiningMode) return 'unset';
+  private stateFrom(config: PushConfig | null, machineId: string): GateState {
+    if (!config?.conditions.length) return 'unset';
     const latest = this.latest.get(machineId);
     if (!latest || this.now() - latest.at > SIGNAL_FRESH_MS) return 'unknown';
-    const on = signalOn(latest.bits, config.machiningMode);
-    return on === null ? 'unknown' : on ? 'machining' : 'setting';
+    return gateFrom(latest.bits, config.conditions);
   }
 
-  /** 지금 이 장비가 머시닝 모드인가(알람 알림을 보낼 때 묻는다). */
-  async modeState(machineId: string): Promise<ModeState> {
+  /** 지금 이 장비의 알림 조건 상태(알람 알림을 보낼 때 묻는다). */
+  async gateState(machineId: string): Promise<GateState> {
     return this.stateFrom(await this.config(machineId), machineId);
   }
 
@@ -139,7 +167,7 @@ export class PushAlertMonitor {
     this.latest.set(machineId, { bits, at: this.now() });
     const config = await this.config(machineId);
     if (!config) return;
-    const allowed = modeAllowsPush(this.stateFrom(config, machineId));
+    const allowed = gateAllowsPush(this.stateFrom(config, machineId));
     for (const message of config.messages) {
       if (!message.enabled) continue;
       const key = `${machineId}|${message.id}|${message.pmcAddr}|${message.contact}`;

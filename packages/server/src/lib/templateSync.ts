@@ -197,7 +197,7 @@ export async function exportTemplateToFile(template: Record<string, unknown>): P
       schedulerConfig:        template.schedulerConfig,
       capabilities:           template.capabilities,
       extraPmcAddrs:          template.extraPmcAddrs,
-      pushConfig:             template.pushConfig ?? { machiningMode: null, messages: [] },
+      pushConfig:             template.pushConfig ?? { conditions: [], messages: [] },
     };
 
     const filePath = path.join(TEMPLATES_DIR, safeFilename(templateId));

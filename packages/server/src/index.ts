@@ -37,7 +37,7 @@ import notificationRoutes from './routes/notifications';
 import { errorHandler } from './middleware/error';
 import { pushService } from './lib/pushService';
 import { pushAlertMonitor } from './lib/pushAlertRuntime';
-import { modeAllowsPush } from './lib/pushAlerts';
+import { gateAllowsPush } from './lib/pushAlerts';
 
 // Services
 import { wsService } from './lib/websocket';
@@ -423,13 +423,13 @@ function setupMqttHandlers(): void {
 
     // Web Push — 알람 발생 시에만, 템플릿의 머시닝 모드 신호가 세팅 모드면 보내지 않는다
     if (type === 'occurred') {
-      const mode = await pushAlertMonitor.modeState(machineId).catch(() => 'unknown' as const);
-      if (modeAllowsPush(mode)) {
+      const gate = await pushAlertMonitor.gateState(machineId).catch(() => 'unknown' as const);
+      if (gateAllowsPush(gate)) {
         const machine = await prisma.machine.findUnique({ where: { machineId }, select: { name: true } });
         const machineName = machine?.name ?? machineId;
         void pushService.sendAlarmNotification(machineId, machineName, alarmNo, normalizedAlarmMsg);
       } else {
-        console.log(`[Push] Alarm ${alarmNo} on ${machineId} not sent: setting mode`);
+        console.log(`[Push] Alarm ${alarmNo} on ${machineId} not sent: push condition not met`);
       }
     }
 

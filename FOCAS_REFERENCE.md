@@ -255,7 +255,7 @@ Agent의 `DataCollectorService`와 `FocasDataReader` 로그 수준을 `Debug`로
 주의:
 
 - operator message API(`cnc_rdopmsg*`)는 FOCAS 수집 루프에 넣지 않는다. 아래 별도 스레드에서만 읽는다.
-- 알람 푸시(2026-12-23): 서버는 occurred 이벤트에만 보내고, 템플릿 `pushConfig.machiningMode` 신호(pmc_bits)가 꺼져 있으면(세팅 모드) 보내지 않는다. 템플릿에 등록한 PMC 신호 메시지(`pushConfig.messages`)는 pmc_bits에서 꺼짐→켜짐을 서버가 찾아 보낸다. 이 주소들은 Agent 수정 없이 서버가 `GET /api/templates/:id` 응답의 `extraPmcAddrs`에 합쳐 수집 대상에 넣는다(`lib/pushAlerts.ts`).
+- 알람 푸시(2026-12-23): 서버는 occurred 이벤트에만 보내고, 템플릿 `pushConfig.conditions`(알림 조건, AND) 중 하나라도 pmc_bits에서 불만족이면(예: 세팅 모드) 보내지 않는다. 템플릿에 등록한 PMC 신호 메시지(`pushConfig.messages`)는 pmc_bits에서 꺼짐→켜짐을 서버가 찾아 보낸다. 이 주소들은 Agent 수정 없이 서버가 `GET /api/templates/:id` 응답의 `extraPmcAddrs`에 합쳐 수집 대상에 넣는다(`lib/pushAlerts.ts`).
 
 ### 운영자 메시지 읽기 (2026-12-18)
 

@@ -15,6 +15,7 @@ import {
   type ToolLifePathConfig,
   type PushConfig,
   type PushMessageConfig,
+  type PushConditionConfig,
 } from '../stores/templateStore';
 
 // ═══════════════════════════════════════════════════════════
@@ -893,9 +894,9 @@ function SectionCapabilities({ data, update }: { data: CncTemplate; update: (pat
   );
 }
 
-// ── Section 8: 알림 설정 (머시닝 모드 조건, PMC 신호 메시지 알림) ──
+// ── Section 8: 알림 설정 (알림 조건 AND, PMC 신호 메시지 알림) ──
 const PUSH_ADDR = /^[A-Za-z]\d+\.\d+$/;
-function pushUid() { return `pm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; }
+function pushUid(prefix = 'pm') { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; }
 
 function ContactSelect({ value, onChange }: { value: 'A' | 'B'; onChange: (v: 'A' | 'B') => void }) {
   return (
@@ -916,9 +917,21 @@ function PushAddrInput({ value, onChange, placeholder }: { value: string; onChan
   );
 }
 
+/** 저장된 값(예전 machiningMode 형식 포함)을 편집용 형식으로 맞춘다. */
+function pushConfigOf(raw: unknown): PushConfig {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<PushConfig> & { machiningMode?: { pmcAddr?: string; contact?: 'A' | 'B' } | null };
+  const conditions = Array.isArray(value.conditions) ? value.conditions
+    : value.machiningMode?.pmcAddr
+      ? [{ id: 'pc-1', pmcAddr: value.machiningMode.pmcAddr, contact: value.machiningMode.contact === 'B' ? 'B' as const : 'A' as const, label: '머시닝 모드' }]
+      : [];
+  return { conditions, messages: Array.isArray(value.messages) ? value.messages : [] };
+}
+
 function SectionPushConfig({ data, update }: { data: CncTemplate; update: (path: string, v: unknown) => void }) {
-  const cfg: PushConfig = { machiningMode: data.pushConfig?.machiningMode ?? null, messages: data.pushConfig?.messages ?? [] };
-  const mode = cfg.machiningMode;
+  const cfg = pushConfigOf(data.pushConfig);
+  const setConditions = (conditions: PushConditionConfig[]) => update('pushConfig', { ...cfg, conditions });
+  const setCondition = (id: string, patch: Partial<PushConditionConfig>) =>
+    setConditions(cfg.conditions.map(c => c.id === id ? { ...c, ...patch } : c));
   const setMessages = (messages: PushMessageConfig[]) => update('pushConfig', { ...cfg, messages });
   const setMessage = (id: string, patch: Partial<PushMessageConfig>) =>
     setMessages(cfg.messages.map(m => m.id === id ? { ...m, ...patch } : m));
@@ -926,18 +939,36 @@ function SectionPushConfig({ data, update }: { data: CncTemplate; update: (path:
   return (
     <div className="pt-3 space-y-4">
       <div>
-        <div className="text-xs font-semibold text-slate-700 mb-1">머시닝 모드 신호</div>
-        <p className="text-[10px] text-gray-500 mb-2">
-          이 신호가 켜져 있을 때(머시닝 모드)만 이 장비의 알람·메시지 알림을 보냅니다. 꺼져 있으면 세팅 모드로 보고 보내지 않습니다.
-          비워 두면 항상 보냅니다. 신호를 읽을 수 없을 때도 놓치지 않도록 보냅니다.
-        </p>
-        <div className="flex items-center gap-2">
-          <PushAddrInput value={mode?.pmcAddr ?? ''} placeholder="R6000.0"
-            onChange={v => update('pushConfig', { ...cfg, machiningMode: v.trim() ? { pmcAddr: v.trim(), contact: mode?.contact ?? 'A' } : null })} />
-          <ContactSelect value={mode?.contact ?? 'A'}
-            onChange={c => mode && update('pushConfig', { ...cfg, machiningMode: { ...mode, contact: c } })} />
-          {!mode && <span className="text-[10px] text-gray-500">미설정 — 모드와 관계없이 보냄</span>}
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-xs font-semibold text-slate-700">알림 조건 ({cfg.conditions.length})</span>
+          <button disabled={cfg.conditions.length >= 10}
+            onClick={() => setConditions([...cfg.conditions, { id: pushUid('pc'), pmcAddr: '', contact: 'A', label: '' }])}
+            className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-700 rounded hover:bg-slate-200 disabled:opacity-40">+ 조건 추가</button>
         </div>
+        <p className="text-[10px] text-gray-500 mb-2">
+          등록한 조건을 모두 만족할 때(AND)만 이 장비의 알람·메시지 알림을 보냅니다. 하나라도 만족하지 않으면 보내지 않습니다.
+          A접점은 신호가 1일 때, B접점은 0일 때 만족입니다. 비워 두면 항상 보냅니다. 신호를 읽을 수 없을 때는 놓치지 않도록 보냅니다.
+          예: X47.5 / B접점 / 머시닝 모드
+        </p>
+        {cfg.conditions.length === 0 ? (
+          <div className="text-xs text-gray-500 italic py-1">조건 없음 — 모든 알림을 보냅니다.</div>
+        ) : (
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[10px] text-gray-500 px-0.5">
+              <span className="w-24">PMC 주소</span><span className="w-14">접점</span><span className="flex-1">메모</span><span className="w-6" />
+            </div>
+            {cfg.conditions.map(c => (
+              <div key={c.id} className="flex items-center gap-2">
+                <PushAddrInput value={c.pmcAddr} placeholder="X47.5" onChange={v => setCondition(c.id, { pmcAddr: v.trim() })} />
+                <ContactSelect value={c.contact} onChange={v => setCondition(c.id, { contact: v })} />
+                <input value={c.label} onChange={e => setCondition(c.id, { label: e.target.value.slice(0, 30) })} placeholder="머시닝 모드"
+                  className="flex-1 min-w-0 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded text-slate-900" />
+                <button onClick={() => setConditions(cfg.conditions.filter(x => x.id !== c.id))}
+                  className="w-6 px-1.5 py-0.5 text-[10px] text-red-700 hover:text-red-500" title="삭제">x</button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div>

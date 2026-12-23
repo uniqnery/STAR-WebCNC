@@ -19,7 +19,7 @@ import multer from 'multer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createAuditLog } from './audit';
-import { validatePushConfig, withPushAddrs } from '../lib/pushAlerts';
+import { readPushConfig, validatePushConfig, withPushAddrs } from '../lib/pushAlerts';
 import { pushAlertMonitor } from '../lib/pushAlertRuntime';
 const router = Router();
 
@@ -94,7 +94,8 @@ router.get('/', asyncHandler(async (
     orderBy: { createdAt: 'asc' },
   });
 
-  return res.json({ success: true, data: templates });
+  // 예전 형식(machiningMode)도 편집 화면이 쓰는 조건 목록 형식으로 바꿔 보낸다
+  return res.json({ success: true, data: templates.map(t => ({ ...t, pushConfig: readPushConfig(t.pushConfig) })) });
 }));
 
 /**
@@ -123,7 +124,7 @@ router.get('/:id', asyncHandler(async (
   }
 
   // 에이전트가 이 응답으로 템플릿을 받는다 — 알림용 PMC 주소도 계속 읽도록 합쳐 준다.
-  return res.json({ success: true, data: withPushAddrs(template) });
+  return res.json({ success: true, data: withPushAddrs({ ...template, pushConfig: readPushConfig(template.pushConfig) }) });
 }));
 
 /**

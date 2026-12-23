@@ -276,8 +276,9 @@ export interface Capabilities {
 // ── Section 10: 알림 설정 (서버가 푸시에 사용) ─────────────────
 export interface PushSignal { pmcAddr: string; contact: 'A' | 'B' }
 export interface PushMessageConfig extends PushSignal { id: string; enabled: boolean; messageNo: string; text: string }
+export interface PushConditionConfig extends PushSignal { id: string; label: string }
 export interface PushConfig {
-  machiningMode: PushSignal | null;   // 켜져 있을 때만(머시닝 모드) 그 장비 알림을 보낸다
+  conditions: PushConditionConfig[];  // 알림 조건 — 모두 만족할 때(AND)만 그 장비 알림을 보낸다. 비우면 항상 보냄
   messages: PushMessageConfig[];      // 신호가 켜지는 순간 "[번호] 문구" 알림
 }
 
@@ -548,7 +549,7 @@ function createDefaultTemplate(): CncTemplate {
     offsetConfig: { toolCount: 64, pageSize: 16 },
     counterConfig: { fields: [] },
     toolLifeConfig: { paths: [] },
-    pushConfig: { machiningMode: null, messages: [] },
+    pushConfig: { conditions: [], messages: [] },
     createdAt: now,
     updatedAt: now,
     createdBy: '',

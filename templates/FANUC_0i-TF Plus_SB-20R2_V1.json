@@ -1021,10 +1021,7 @@
     "R6035.0"
   ],
   "pushConfig": {
-    "machiningMode": {
-      "pmcAddr": "R6000.0",
-      "contact": "A"
-    },
+    "conditions": [],
     "messages": []
   }
 }
